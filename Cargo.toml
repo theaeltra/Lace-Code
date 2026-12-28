@@ -13,6 +13,7 @@ lace-editor = { path = "crates/lace-editor" }
 lace-client = { path = "crates/lace-client" }
 lace-link = { path = "crates/lace-link" }
 lace-proto = { path = "crates/lace-proto" }
+lace-term = { path = "crates/lace-term" }
 
 [profile.release]
 lto = true

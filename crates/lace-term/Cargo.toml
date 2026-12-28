@@ -1,0 +1,13 @@
+[package]
+name = "lace-term"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+alacritty_terminal = { version = "0.26.0", default-features = false }
+regex = "1.13.2"
+
+[dev-dependencies]
+fastrand = "2.5.0"
