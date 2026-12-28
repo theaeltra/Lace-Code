@@ -24,8 +24,8 @@ The whole product depends on this, so it comes before any interface work.
 - [x] Handshake and frames, with tests for wrong secrets, replays, oversized frames, and slow connections
 - [x] Bootstrap script, tested against a local listener in Termux
 - [x] Control socket: hand over, status, shutdown
-- [ ] Minimal app: setup checklist, connect, list `~/projects`, show timings and a log that can be copied
-- [ ] CI that builds, signs, and checks the APK. Creating the signing key and secrets needs the owner's approval.
+- [x] Minimal app: setup checklist, connect, list `~/projects`, show timings and a log that can be copied
+- [x] CI that builds, signs, and checks the APK. The owner approved the signing key.
 
 **Phone test**
 

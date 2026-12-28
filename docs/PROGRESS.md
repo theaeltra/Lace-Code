@@ -4,9 +4,10 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 0. The Rust side is done and tested in Termux with the real script and a real host process. Both ends ran inside Termux, so the connection from a separate app is still unproven.
-- **Next task:** `lace-jni` and the minimal app, then the APK build in CI.
-- **Waiting for the owner:** before the first signed APK, he must approve a signing key and the GitHub secrets.
+- **Phase:** 0. All code is written. The Rust side is tested in Termux. The app is compiled, unit tested, and signed in CI, but it has never run on a phone.
+- **Next task:** the phone test below. Phase 0 is a gate, so Phase 1 starts after it passes.
+- **Waiting for the owner:** results of the phone test, best with the text from "Copy log".
+- **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
 
@@ -16,10 +17,18 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Same file, one edit and reparse | Termux, release build | 4.0 ms |
 | 2026-12 | Loopback round trip, 64 bytes | Within Termux | median 47 µs, 99th percentile 187 µs |
 | 2026-12 | Bash receives 5 MB over `/dev/tcp` | Within Termux | 48 ms |
+| 2026-12 | Host built by CI: first install and connection | Within Termux | 332 ms |
+| 2026-12 | Same, already installed | Within Termux | 92 ms |
 
 ## Waiting for phone test
 
-Nothing yet.
+The list in Phase 0 of `docs/ROADMAP.md`. Order that needs the fewest reinstalls:
+
+1. Install and follow only the screen. The setting for external apps is still off on this phone, so all steps appear.
+2. Note the connection time, then swipe the app away and open it again. The log should show the same process number.
+3. Repeat with Termux in the background, after a force stop, and before Termux was opened after a restart.
+4. Screen off for 30 minutes, then open the app again.
+5. Install the next build over this one. The helper version should change.
 
 ## Open problems
 
@@ -28,7 +37,8 @@ Nothing yet.
 | Starting the host from a separate app is untested | Read in Termux's documentation and source only. Phase 0. |
 | `opencode acp` does not answer `session/new` | OpenCode 2.5.1, two tries of 60 seconds, one in an empty folder. `initialize` works. Phase 5 gate. |
 | A full disk during installation is untested | The script handles it, but Termux offers no simple way to simulate it |
-| Crates were compiled in Termux, not with the NDK | CI in Phase 0 and 1 will show |
+| Editor and terminal crates were compiled in Termux, not with the NDK | CI in Phase 1 will show. The Phase 0 crates build with the NDK. |
+| Dismissing the permission dialog without an answer may show "Android no longer asks" | Android reports both cases the same way. The app settings still work. |
 
 ## Changes to the plan
 

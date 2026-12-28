@@ -34,7 +34,7 @@ Android isolates apps from each other, so Lace cannot open files in Termux's hom
 | `crates/lace-jni` | Conversion between Kotlin and Rust types | Logic. If it needs a test, it belongs elsewhere. |
 | `crates/lace-editor` | Text buffer, undo, cursors, selections, find, folding, highlighting, theme scopes | Android types, pixels, I/O |
 | `crates/lace-term` | Terminal grid, scrollback, selection, key encoding | PTYs, drawing |
-| `crates/lace-client` | Starting the host, handing over the binary, accepting the connection | UI state |
+| `crates/lace-client` | Starting the host, handing over the binary, accepting the connection. `Session` turns it into events for `lace-jni`. | UI state |
 | `crates/lace-link` | Handshake, requests, and streams, shared by client and host | Methods |
 | `crates/lace-proto` | Message types, frame format, authentication | I/O |
 | `crates/lace-host` | Everything that touches Termux: files, processes, Git, LSP, agents | UI wording, theme logic |
