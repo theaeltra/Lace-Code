@@ -7,7 +7,7 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
-use lace_editor::{Document, Highlighter, Language, Motion, Style, Utf16Pos};
+use lace_editor::{Document, Highlighter, Language, LineEnding, Motion, Style, Utf16Pos};
 
 use crate::{failed, next_handle};
 
@@ -129,7 +129,7 @@ fn state<'local>(
     handle: jlong,
     out: JLongArray<'local>,
 ) -> Result<()> {
-    let values: Option<[jlong; 14]> = with(handle, |document| {
+    let values: Option<[jlong; 15]> = with(handle, |document| {
         document.refresh();
         let (anchor, head) = document.selection();
         let caret = document.locate(head);
@@ -150,12 +150,88 @@ fn state<'local>(
             document.is_saved().into(),
             document.can_undo().into(),
             document.can_redo().into(),
+            (document.line_ending() == LineEnding::Crlf).into(),
         ])
     });
     match values {
         Some(values) => out.set_region(env, 0, &values),
         None => Ok(()),
     }
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn snapshot(handle: jlong, out: jlong[]) -> jbyte[],
+};
+
+/// Only the cheap copy is made under the lock, so typing goes on.
+fn snapshot<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    out: JLongArray<'local>,
+) -> Result<JByteArray<'local>> {
+    let Some(snapshot) = with(handle, |document| Some(document.snapshot())) else {
+        return Ok(JByteArray::null());
+    };
+    out.set_region(env, 0, &[snapshot.state().cast_signed()])?;
+    env.byte_array_from_slice(&snapshot.to_bytes())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn mark_saved(handle: jlong, state: jlong),
+};
+
+fn mark_saved<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    state: jlong,
+) -> Result<()> {
+    with(handle, |document| {
+        document.mark_saved(state.cast_unsigned())
+    });
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn reload(handle: jlong, content: jbyte[], saved: jboolean) -> jboolean,
+};
+
+/// False when the content is not UTF-8.
+fn reload<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    content: JByteArray<'local>,
+    saved: jboolean,
+) -> Result<jboolean> {
+    let content = env.convert_byte_array(&content)?;
+    Ok(with(handle, |document| {
+        let replaced = document.replace_all(&content).is_ok();
+        if replaced && saved {
+            let state = document.snapshot().state();
+            document.mark_saved(state);
+        }
+        replaced
+    }))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn language_name(file_name: JString) -> JString,
+};
+
+/// Empty for plain text.
+fn language_name<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    file_name: JString<'local>,
+) -> Result<JString<'local>> {
+    let language = Language::from_file_name(&file_name.try_to_string(env)?);
+    env.new_string(language.map_or("", Language::name))
 }
 
 const _: NativeMethod = native_method! {

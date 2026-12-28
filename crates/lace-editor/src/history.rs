@@ -164,8 +164,15 @@ impl History {
         self.undo.push(group);
     }
 
-    pub fn mark_saved(&mut self) {
-        self.saved = self.state;
+    /// Names the current text. Undo and redo come back to the same number.
+    pub fn state(&self) -> u64 {
+        self.state
+    }
+
+    /// `state` may be older than the current one, if the user typed while
+    /// saving.
+    pub fn mark_saved(&mut self, state: u64) {
+        self.saved = state;
         self.open = false;
     }
 

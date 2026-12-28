@@ -155,7 +155,7 @@ mod tests {
     }
 
     fn text(document: &Document) -> String {
-        String::from_utf8(document.to_bytes()).unwrap()
+        String::from_utf8(document.snapshot().to_bytes()).unwrap()
     }
 
     fn caret(document: &Document) -> usize {

@@ -34,6 +34,23 @@ impl Selection {
     }
 }
 
+/// The text at one moment. Turning it into bytes does not hold up typing.
+pub struct Snapshot {
+    buffer: Buffer,
+    state: u64,
+}
+
+impl Snapshot {
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.buffer.to_bytes()
+    }
+
+    /// For `Document::mark_saved` once these bytes are on disk.
+    pub fn state(&self) -> u64 {
+        self.state
+    }
+}
+
 /// One open file.
 pub struct Document {
     pub(crate) buffer: Buffer,
@@ -75,8 +92,11 @@ impl Document {
         Ok((document, highlighter))
     }
 
-    pub fn to_bytes(&self) -> Vec<u8> {
-        self.buffer.to_bytes()
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            buffer: self.buffer.clone(),
+            state: self.history.state(),
+        }
     }
 
     pub fn version(&self) -> u64 {
@@ -100,8 +120,9 @@ impl Document {
         self.history.is_saved()
     }
 
-    pub fn mark_saved(&mut self) {
-        self.history.mark_saved();
+    /// `state` comes from the snapshot that was written.
+    pub fn mark_saved(&mut self, state: u64) {
+        self.history.mark_saved(state);
     }
 
     pub fn can_undo(&self) -> bool {
@@ -210,6 +231,42 @@ impl Document {
             self.history.seal();
         }
         self.edit(self.selection.range(), text, kind, None);
+    }
+
+    /// Takes over the content of the file after another program changed it, or
+    /// unsaved text from a backup. It is one undo step, and the cursor stays
+    /// with its text.
+    pub fn replace_all(&mut self, bytes: &[u8]) -> Result<(), NotUtf8> {
+        let new = Buffer::from_bytes(bytes)?;
+        self.end_composition();
+        self.buffer.adopt_format(&new);
+        let old = self.buffer.text().to_string();
+        let new = new.text().to_string();
+        let (prefix, suffix) = common(&old, &new);
+        let changed = &old[prefix..old.len() - suffix];
+        let inserted = &new[prefix..new.len() - suffix];
+        if changed.is_empty() && inserted.is_empty() {
+            return Ok(());
+        }
+        let start = old[..prefix].chars().count();
+        let end = start + changed.chars().count();
+        let new_end = start + inserted.chars().count();
+        let moved = |pos: CharPos| match pos.0 {
+            pos if pos >= end => CharPos(pos - end + new_end),
+            pos => CharPos(pos.min(new_end)),
+        };
+        let after = Selection {
+            anchor: moved(self.selection.anchor),
+            head: moved(self.selection.head),
+        };
+        self.edit(
+            CharPos(start)..CharPos(end),
+            inserted,
+            EditKind::Single,
+            Some(after),
+        );
+        self.epoch += 1;
+        Ok(())
     }
 
     /// A new line with the indent of the current one.

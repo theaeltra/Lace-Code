@@ -71,6 +71,24 @@ impl Language {
         })
     }
 
+    /// The name shown to the user.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rust => "Rust",
+            Self::Kotlin => "Kotlin",
+            Self::JavaScript => "JavaScript",
+            Self::TypeScript => "TypeScript",
+            Self::Tsx => "TypeScript JSX",
+            Self::Python => "Python",
+            Self::Json => "JSON",
+            Self::Toml => "TOML",
+            Self::Markdown => "Markdown",
+            Self::Html => "HTML",
+            Self::Css => "CSS",
+            Self::Bash => "Shell Script",
+        }
+    }
+
     pub(super) fn grammar(self) -> &'static Grammar {
         static GRAMMARS: [LazyLock<Grammar>; 12] = [
             LazyLock::new(|| {

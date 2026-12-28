@@ -5,7 +5,7 @@ fn open(text: &str) -> Document {
 }
 
 fn text(document: &Document) -> String {
-    String::from_utf8(document.to_bytes()).unwrap()
+    String::from_utf8(document.snapshot().to_bytes()).unwrap()
 }
 
 fn at(document: &mut Document, pos: usize) {
@@ -168,7 +168,8 @@ fn moving_the_cursor_starts_a_new_undo_step() {
 fn a_saved_file_is_clean_again_after_undo() {
     let mut document = open("a");
     document.insert("b");
-    document.mark_saved();
+    let state = document.snapshot().state();
+    document.mark_saved(state);
     document.insert("c");
     assert!(!document.is_saved());
     document.undo();
@@ -178,6 +179,48 @@ fn a_saved_file_is_clean_again_after_undo() {
     // A different edit is not the saved text, though the count is the same.
     document.insert("x");
     assert!(!document.is_saved());
+}
+
+#[test]
+fn typing_while_a_save_runs_stays_unsaved() {
+    let mut document = open("a");
+    document.insert("b");
+    let snapshot = document.snapshot();
+    document.insert("c");
+    assert_eq!(snapshot.to_bytes(), b"ba");
+    document.mark_saved(snapshot.state());
+    assert!(!document.is_saved());
+    assert_eq!(text(&document), "bca");
+}
+
+#[test]
+fn new_content_keeps_the_cursor_with_its_text() {
+    let mut document = open("one\ntwo\nthree\n");
+    at(&mut document, 10);
+    let epoch = document.epoch();
+    document.replace_all(b"zero\none\ntwo\nthree\n").unwrap();
+    assert_eq!(text(&document), "zero\none\ntwo\nthree\n");
+    assert_eq!(head(&document), 15);
+    assert_ne!(document.epoch(), epoch);
+    document.undo();
+    assert_eq!(text(&document), "one\ntwo\nthree\n");
+}
+
+#[test]
+fn new_content_brings_its_own_format() {
+    let mut document = open("a\nb\n");
+    let content = "\u{feff}a\r\nc\r\n".as_bytes();
+    document.replace_all(content).unwrap();
+    assert_eq!(document.snapshot().to_bytes(), content);
+}
+
+#[test]
+fn new_content_that_is_not_text_changes_nothing() {
+    let mut document = open("a\n");
+    let version = document.version();
+    assert!(document.replace_all(b"b\xff").is_err());
+    assert_eq!(document.version(), version);
+    assert_eq!(text(&document), "a\n");
 }
 
 #[test]

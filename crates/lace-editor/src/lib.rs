@@ -14,7 +14,7 @@ mod rows;
 mod spans;
 
 pub use buffer::{LineEnding, NotUtf8};
-pub use document::{Document, Selection};
+pub use document::{Document, Selection, Snapshot};
 pub use highlight::{Highlighter, Language, Style};
 pub use movement::Motion;
 pub use position::{CharPos, Utf16Pos};

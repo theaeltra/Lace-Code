@@ -549,7 +549,7 @@ mod tests {
                 for _ in 0..12 {
                     let document = &mut opened.0;
                     for _ in 0..random.usize(1..4) {
-                        let len = document.to_bytes().len();
+                        let len = document.snapshot().to_bytes().len();
                         let start = random.usize(..=len);
                         let end = (start + random.choice([0, 0, 1, 9]).unwrap()).min(len);
                         document.select(Utf16Pos(start), Utf16Pos(end));

@@ -28,7 +28,8 @@ impl fmt::Display for NotUtf8 {
 impl std::error::Error for NotUtf8 {}
 
 /// The text with `\n` line endings. The file's own ending and byte order mark
-/// are kept aside and restored by `to_bytes`.
+/// are kept aside and restored by `to_bytes`. Cloning is cheap.
+#[derive(Clone)]
 pub(crate) struct Buffer {
     text: Rope,
     version: u64,
@@ -85,6 +86,12 @@ impl Buffer {
             }
         }
         bytes
+    }
+
+    /// Saves from now on look like the file `other` came from.
+    pub fn adopt_format(&mut self, other: &Self) {
+        self.ending = other.ending;
+        self.bom = other.bom;
     }
 
     pub fn text(&self) -> &Rope {

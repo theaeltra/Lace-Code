@@ -148,3 +148,83 @@ fn close<'local>(_env: &mut Env<'local>, _this: JObject<'local>, handle: jlong) 
     }
     Ok(())
 }
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn open(handle: jlong, id: jlong, method: JString, params: JString),
+};
+
+fn open<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    id: jlong,
+    method: JString<'local>,
+    params: JString<'local>,
+) -> Result<()> {
+    let method = method.try_to_string(env)?;
+    let params = params.try_to_string(env)?;
+    let params = serde_json::from_str(&params).map_err(failed)?;
+    if let Some(session) = session(handle) {
+        session.open(id, &method, params);
+    }
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn push(handle: jlong, id: jlong, bytes: jbyte[]) -> jboolean,
+};
+
+/// Blocks while the host is behind. False once the request is over.
+fn push<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    id: jlong,
+    bytes: JByteArray<'local>,
+) -> Result<bool> {
+    let bytes = env.convert_byte_array(&bytes)?;
+    let Some(session) = session(handle) else {
+        return Ok(false);
+    };
+    Ok(runtime()?.block_on(session.push(id, &bytes)))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn finish(handle: jlong, id: jlong),
+};
+
+fn finish<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    id: jlong,
+) -> Result<()> {
+    if let Some(session) = session(handle) {
+        session.finish(id);
+    }
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn pull(handle: jlong, id: jlong) -> jbyte[],
+};
+
+/// Blocks. Returns null at the end of the content.
+fn pull<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    id: jlong,
+) -> Result<JByteArray<'local>> {
+    let Some(session) = session(handle) else {
+        return Ok(JByteArray::null());
+    };
+    match runtime()?.block_on(session.pull(id)) {
+        Some(bytes) => env.byte_array_from_slice(&bytes),
+        None => Ok(JByteArray::null()),
+    }
+}

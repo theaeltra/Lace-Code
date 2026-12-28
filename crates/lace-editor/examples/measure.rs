@@ -24,7 +24,7 @@ fn main() {
     let worker = std::thread::spawn(move || while highlighter.step() {});
     std::thread::sleep(Duration::from_secs(3));
 
-    let middle = document.to_bytes().len() / 2;
+    let middle = document.snapshot().to_bytes().len() / 2;
     document.select(Utf16Pos(middle), Utf16Pos(middle));
     let mut times = Vec::new();
     for i in 0..600 {
