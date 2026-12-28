@@ -84,7 +84,19 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             R.string.command_palette,
             Shortcut("P", KeyEvent.KEYCODE_P, ctrl = true, shift = true),
             worksInTerminal = true,
-        ) { workbench.isPaletteOpen = true },
+        ) { workbench.openQuick(">") },
+        WorkbenchCommand(
+            "workbench.action.quickOpen",
+            R.string.go_to_file,
+            Shortcut("P", KeyEvent.KEYCODE_P, ctrl = true),
+            isEnabled = hasProject,
+        ) { workbench.openQuick("") },
+        WorkbenchCommand(
+            "workbench.action.gotoLine",
+            R.string.go_to_line,
+            Shortcut("G", KeyEvent.KEYCODE_G, ctrl = true),
+            isEnabled = hasText,
+        ) { workbench.openQuick(":") },
         WorkbenchCommand(
             "workbench.action.files.openFolder",
             R.string.open_folder,

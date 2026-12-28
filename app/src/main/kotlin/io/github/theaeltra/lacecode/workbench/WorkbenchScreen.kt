@@ -86,6 +86,7 @@ internal fun WorkbenchScreen(workbench: Workbench) {
             project == null -> StartScreen(workbench)
             else -> Shell(workbench, project, isWide, drawerWidth)
         }
+        workbench.quick?.let { if (browser == null) QuickOpen(workbench, it) }
         Column(Modifier.align(Alignment.BottomCenter)) {
             TransferBar(workbench.transfers)
             NoticeBar(workbench.notices)
@@ -182,25 +183,28 @@ private fun TitleBar(workbench: Workbench, project: Project) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconAction(Codicon.Menu, R.string.toggle_side_bar) { workbench.toggleSideBar() }
-        Box(
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .combinedClickable(
                     onLongClickLabel = stringResource(R.string.copy_path),
                     onLongClick = { workbench.copyPath(file?.path ?: project.root) },
-                    onClickLabel = stringResource(R.string.show_explorer),
-                    onClick = { workbench.showSideBar() },
+                    onClickLabel = stringResource(R.string.go_to_file),
+                    onClick = { workbench.openQuick("") },
                 )
                 .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.CenterStart,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = HostText.display(file?.path?.name ?: project.name),
+                modifier = Modifier.weight(1f, fill = false),
                 color = LaceTheme.colors["titleBar.activeForeground"],
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Glyph(Codicon.ChevronDown, size = 12.dp)
         }
         IconAction(Codicon.Terminal, R.string.toggle_panel) { workbench.togglePanel() }
         IconAction(Codicon.Sparkle, R.string.open_agent) { workbench.openAgent() }

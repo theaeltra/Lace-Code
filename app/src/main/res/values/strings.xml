@@ -302,4 +302,12 @@
     <string name="stop">Stop</string>
     <string name="paste_lines">Paste %1$d lines?</string>
     <string name="paste_lines_help">Each line may run at once as a command.</string>
+    <string name="go_to_file">Go to File…</string>
+    <string name="go_to_line">Go to Line…</string>
+    <string name="go_to_line_number">Go to line %1$d</string>
+    <string name="type_a_line">Type a line number from 1 to %1$d</string>
+    <string name="looking_for_files">Looking for files…</string>
+    <string name="no_files_found">No matching files</string>
+    <string name="type_for_commands">Type &gt; to see the commands</string>
+    <string name="quick_open_hint">File name, &gt; for commands, : for a line</string>
 </resources>

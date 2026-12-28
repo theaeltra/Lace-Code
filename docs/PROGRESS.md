@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
-- **Done in Phase 4:** `find.files` in the host (tested in Termux).
-- **Next task:** Command Palette and Quick Open in the app, then the rest of Phase 4 in order.
+- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host).
+- **Next task:** project search and replace with preview, then the rest of Phase 4 in order.
 - **Waiting for the owner:** a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -35,6 +35,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
 | 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
+| 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
 | 2026-12 | Key press to screen, 176 characters | Phone, dev-22 | median 14.5 ms, 95th percentile 20.5 ms, max 27.4 ms |
@@ -55,6 +56,10 @@ Builds dev-4 to dev-27, Termux 0.118.3, Android 16:
 - Terminal in dev-27: the owner was given a list with typing, `opencode`, `vim`, `htop`, `lazygit`, long output, selecting and pasting, links, several terminals, swiping the app away, rotation, and emoji. He reports no problems. No log.
 
 ## Waiting for phone test
+
+Phase 4, first build after dev-28:
+
+1. Tap the file name in the title bar, or press Ctrl+P: recent files first, then a few letters of a name, `name:12`, `:12`, and `>` for commands. The keyboard comes up, and after closing the cursor is back in the text.
 
 For the end of Phase 2:
 

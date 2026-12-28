@@ -67,7 +67,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         private set
 
     var page by mutableStateOf(Page.Main)
-    var isPaletteOpen by mutableStateOf(false)
+    var quick by mutableStateOf<QuickInput?>(null)
+        private set
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
@@ -200,6 +201,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             return false
         }
         find.close()
+        quick?.stop()
+        quick = null
         view?.show(null, null)
         shown = null
         project = null
@@ -296,6 +299,38 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             if (!keep) delay(DOUBLE_TAP_MS)
             isDrawerOpen = false
         }
+    }
+
+    /** Opens a file and goes to [line] in it. Both numbers start at 1, 0 means none. */
+    fun openAt(path: HostPath, line: Int, column: Int, keep: Boolean = line > 0) {
+        val project = project ?: return
+        if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
+        openFile(path, keep)
+        goTo(line, column)
+    }
+
+    fun goTo(line: Int, column: Int) {
+        if (line <= 0) return
+        activeFile?.target = LineTarget(line, column.coerceAtLeast(1))
+        goToTarget()
+    }
+
+    private var isQuickFromTerminal = false
+
+    /** [start] can be `>` for commands or `:` for a line. */
+    fun openQuick(start: String) {
+        if (quick == null) isQuickFromTerminal = isTerminalFocused
+        quick?.stop()
+        val editors = project?.editors
+        val recent = editors?.recent.orEmpty().filter { it != editors?.active?.path }
+        quick = QuickInput(scope, host.search, project?.root, recent, start)
+    }
+
+    fun closeQuick() {
+        val quick = quick ?: return
+        quick.stop()
+        this.quick = null
+        (if (isQuickFromTerminal) terminalView else view)?.requestFocus()
     }
 
     /** Shows [file] in [view]. Called whenever one of them may have changed. */
@@ -431,13 +466,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                     return@launch
                 }
                 hideKeyboard()
-                if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
-                openFile(path, keep = true)
-                if (link.line > 0) {
-                    project.editors.open.firstOrNull { it.path == path }?.target =
-                        LineTarget(link.line, link.column.coerceAtLeast(1))
-                    goToTarget()
-                }
+                openAt(path, link.line, link.column, keep = true)
             }
         }
     }

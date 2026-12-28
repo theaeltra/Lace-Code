@@ -49,6 +49,7 @@ internal data class Session(
     val files: List<SavedFile> = emptyList(),
     val active: String? = null,
     val expanded: Set<HostPath> = emptySet(),
+    val recent: List<HostPath> = emptyList(),
 )
 
 /** Unsaved text, with the version of the file it started from. */
@@ -107,6 +108,7 @@ internal class ProjectStorage(private val folder: File) {
             files = (0 until files.length()).mapNotNull { index -> files.optJSONObject(index)?.let(::savedFile) },
             active = json.optString("active").ifEmpty { null },
             expanded = json.paths("expanded").toSet(),
+            recent = json.paths("recent"),
         )
     }
 
@@ -126,6 +128,7 @@ internal class ProjectStorage(private val folder: File) {
             .put("files", files)
             .putOpt("active", session.active)
             .put("expanded", session.expanded.json())
+            .put("recent", session.recent.json())
         replace(sessionFile, json.toString().toByteArray())
     }
 

@@ -51,6 +51,7 @@ class AppStorageTest {
             ),
             active = "2",
             expanded = setOf(root.child("src")),
+            recent = listOf(root.child("y"), root.child("z")),
         )
         storage.project(root).save(session)
         assertEquals(session, storage.project(root).session())

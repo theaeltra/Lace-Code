@@ -302,4 +302,12 @@
     <string name="stop">Hentikan</string>
     <string name="paste_lines">Tempel %1$d baris?</string>
     <string name="paste_lines_help">Setiap baris bisa langsung dijalankan sebagai perintah.</string>
+    <string name="go_to_file">Buka File Cepat…</string>
+    <string name="go_to_line">Ke Baris…</string>
+    <string name="go_to_line_number">Ke baris %1$d</string>
+    <string name="type_a_line">Ketik nomor baris dari 1 sampai %1$d</string>
+    <string name="looking_for_files">Mencari file…</string>
+    <string name="no_files_found">Tidak ada file yang cocok</string>
+    <string name="type_for_commands">Ketik &gt; untuk melihat perintah</string>
+    <string name="quick_open_hint">Nama file, &gt; untuk perintah, : untuk baris</string>
 </resources>

@@ -320,6 +320,25 @@ class EditorsTest {
     }
 
     @Test
+    fun remembersTheFilesUsedLast() {
+        files["/p/a.rs"] = "a"
+        files["/p/b.rs"] = "b"
+        run { editors ->
+            editors.opened(a)
+            editors.opened(b)
+            editors.opened(a)
+            assertEquals(listOf(a, b), editors.recent)
+            editors.onMoved(b, HostPath("/p/c.rs"))
+            assertTrue(editors.flushNow())
+        }
+        run { editors ->
+            assertEquals(listOf(a, HostPath("/p/c.rs")), editors.recent)
+            editors.onDeleted(a)
+            assertEquals(listOf(HostPath("/p/c.rs")), editors.recent)
+        }
+    }
+
+    @Test
     fun loadsAgainAfterAReconnect() = run { editors ->
         files["/p/a.rs"] = "one"
         files.failure = "disconnected"

@@ -43,6 +43,10 @@ internal class Editors(
     var active by mutableStateOf<OpenFile?>(null)
         private set
 
+    /** The files used last in this project, the newest first. They may be closed or gone. */
+    var recent: List<HostPath> = emptyList()
+        private set
+
     /** Waits for the user to say what happens to its unsaved text. */
     var closing by mutableStateOf<OpenFile?>(null)
 
@@ -74,6 +78,7 @@ internal class Editors(
             }
         }
         for (id in backups) restoreText(id, isNew = id !in saved)
+        recent = (recent + session.recent).distinct().take(MAX_RECENT)
         isRestored = true
         // The user may have opened a file while the tabs were read.
         active = active ?: open.find { it.id == session.active } ?: open.firstOrNull()
@@ -116,6 +121,7 @@ internal class Editors(
     fun activate(file: OpenFile) {
         capturePlace()
         active = file
+        recent = (listOf(file.path) + recent).distinct().take(MAX_RECENT)
         load(file)
         saveSession()
     }
@@ -270,6 +276,7 @@ internal class Editors(
             },
             active = active?.id,
             expanded = expanded(),
+            recent = recent,
         )
         try {
             withContext(disk) { storage.save(session) }
@@ -489,6 +496,7 @@ internal class Editors(
     fun onMoved(from: HostPath, to: HostPath) {
         // What was there before was replaced.
         open.filter { it.path.isIn(to) && !it.path.isIn(from) && !it.isDirty }.forEach(::closeNow)
+        recent = recent.map { it.moved(from, to) }.distinct()
         for (file in open.filter { it.path.isIn(from) }) {
             file.path = file.path.moved(from, to)
             // The unsaved text names its file.
@@ -500,6 +508,7 @@ internal class Editors(
     }
 
     fun onDeleted(path: HostPath) {
+        recent = recent.filter { !it.isIn(path) }
         for (file in open.filter { it.path.isIn(path) }) if (file.isDirty) markDeleted(file) else closeNow(file)
     }
 
@@ -507,6 +516,7 @@ internal class Editors(
         const val MAX_SIZE = 20L * 1024 * 1024
         private const val BACKUP_DELAY_MS = 700L
         private const val SESSION_DELAY_MS = 1_000L
+        private const val MAX_RECENT = 50
 
         /** The same test as Git: a zero byte near the start. */
         fun isBinary(bytes: ByteArray) = (0 until minOf(bytes.size, 8_000)).any { bytes[it] == 0.toByte() }
