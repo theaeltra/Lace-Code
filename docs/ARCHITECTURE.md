@@ -158,6 +158,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D9 | VS Code themes and snippets, no JavaScript extensions | Large library of data, no Node extension host | Many extensions will not work. To be reviewed later, see the roadmap. |
 | D10 | Baselines for agent turns are stored outside Git | Works in folders without Git and never touches the index or stash | Needs size limits |
 | D11 | Text is laid out on a grid of cells in Rust, like a terminal | Wrapping, cursor movement, and hit testing run and are tested in Termux. Kotlin only draws. | The code font must be monospaced. Scripts whose letters join, such as Arabic, are drawn as one run, and the cursor inside them is approximate. |
+| D12 | The open project, tabs, and connection belong to the application object, not to a view model | Unsaved text survives when Android recreates or destroys the activity | Views must be released explicitly |
 
 ### Rejected
 

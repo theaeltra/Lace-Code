@@ -60,14 +60,14 @@ The whole product depends on this, so it comes before any interface work.
 
 ## Phase 2: projects and files
 
-- [ ] App shell from `docs/DESIGN.md`: title bar, tabs, drawer, status bar, key row, wide layouts
-- [ ] Command registry, used by every menu and shortcut
-- [ ] Start screen, folder browser, recents, restore of the last session (FIL-1, FIL-2)
-- [ ] Explorer with all file actions, drag, multi-select, trash, and undo (FIL-3 to FIL-5)
+- [ ] App shell from `docs/DESIGN.md`: title bar, tabs, drawer, status bar, key row, wide layouts. Built, waiting for the phone test.
+- [x] Command registry, used by every menu and shortcut
+- [ ] Start screen, folder browser, recents, restore of the last session (FIL-1, FIL-2). Built, waiting for the phone test.
+- [ ] Explorer with all file actions, drag, multi-select, trash, and undo (FIL-3 to FIL-5). Drag and multi-select are missing, the rest is built.
 - [ ] Import, share target, export (FIL-6, FIL-7)
-- [ ] Watching, external changes, conflict choice (FIL-8, EDT-4)
-- [ ] Safe save and hot exit (EDT-2, EDT-3)
-- [ ] Reconnect without losing state (CON-5)
+- [ ] Watching, external changes, conflict choice (FIL-8, EDT-4). Compare is missing, the rest is built.
+- [ ] Safe save and hot exit (EDT-2, EDT-3). Built, waiting for the phone test.
+- [ ] Reconnect without losing state (CON-5). Built, waiting for the phone test.
 - [ ] Editing features and find in file (EDT-1, EDT-5, EDT-7 to EDT-11)
 - [ ] New empty project, shared storage notice (FIL-9 in part, FIL-10)
 

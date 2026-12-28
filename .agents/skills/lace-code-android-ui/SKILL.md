@@ -9,7 +9,7 @@ Read `docs/DESIGN.md` before changing anything visible. If the design does not c
 
 ## Structure
 
-- One activity. State lives in view models and flows from Rust. Composables receive values and send commands.
+- One activity. State lives in `Workbench` and `HostClient`, which belong to `LaceApp` and outlive the activity. Composables receive values and send commands.
 - Each user action is an entry in the command registry: id, title, icon, enabled condition, action. Use VS Code's id when the same command exists, such as `workbench.action.quickOpen`.
 - Menus, the palette, shortcuts, and the key row run command ids. They do not call functions directly.
 - Colors come from `LaceTheme` by VS Code color id. No `Color(0x…)` outside the theme files.

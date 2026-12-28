@@ -5,9 +5,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 ## Now
 
 - **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
-- **Done in Phase 2:** the host reads, saves, moves, copies, trashes, restores, and watches files. Tested in Termux, also on shared storage (`cargo test -p lace-host --test files -- --ignored`). The app does not use it yet.
-- **Next task:** the app shell on top of it: streams in Kotlin, start screen, folder browser, explorer, tabs, and saving.
-- **Waiting for the owner:** the screen-off test, whenever it suits him.
+- **Done in Phase 2:** the host's file operations, and the first usable app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The logic behind saving, closing, and moving is covered by JVM tests in CI with a fake host. **The screens have never been seen on a phone.**
+- **Next task:** fix what the owner finds in the test below. Then drag and multi-select in the explorer, import and export, Compare for conflicts, and the editing features.
+- **Waiting for the owner:** the test of the app shell (dev-15 or later), and the screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -43,6 +43,18 @@ Builds dev-4 to dev-9, Termux 0.118.3, Android 16:
 - Editor in dev-9: the owner reports typing, selection, and the test screen work, after being asked to try three keyboards. He did not name the keyboards.
 
 ## Waiting for phone test
+
+App shell, from dev-15:
+
+- Open Folder, choose a project, open files, edit, and save. Check the result from Termux.
+- Explorer: new file and folder, rename, duplicate, cut and paste, delete with Undo.
+- Key row: Esc, Tab, arrows, and Ctrl followed by a letter from the soft keyboard.
+- Kill the app while there is unsaved text. It must be back on the next start.
+- Change an open file from Termux, once without and once with unsaved text in the app.
+- Run `exit` in Termux from its notification while the app is open. The app must connect again by itself.
+- Rotation, and a tablet or landscape width of 600dp and more.
+
+From earlier phases:
 
 1. The host survives 30 minutes with the screen off. The owner reported all tests as done, but only 6 minutes lay between getting the list and his log, so this one is still open.
 2. Termux missing at first, and Lace Code installed before Termux. **Never ask the owner to test this on his phone:** uninstalling Termux deletes all his projects. Use another phone or an emulator.
