@@ -11,6 +11,13 @@ internal class Snapshot(val bytes: ByteArray, val state: Long)
 internal interface EditedText : AutoCloseable {
     val isSaved: Boolean
 
+    /** Changes with the text. */
+    val version: Long
+    val anchor: Int
+    val head: Int
+
+    fun select(anchor: Int, head: Int)
+
     /** Null once closed. */
     suspend fun snapshot(): Snapshot?
 
@@ -43,12 +50,12 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
     var text = ""
         private set
 
-    val version get() = state[0]
+    override val version get() = state[0]
 
     /** Changes when the keyboard has to start over. */
     val epoch get() = state[1]
-    val anchor get() = state[2].toInt()
-    val head get() = state[3].toInt()
+    override val anchor get() = state[2].toInt()
+    override val head get() = state[3].toInt()
     val selectionStart get() = minOf(anchor, head)
     val selectionEnd get() = maxOf(anchor, head)
     val hasSelection get() = anchor != head
@@ -119,7 +126,7 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     fun wrap(columns: Int) = change { NativeEditor.wrap(handle, columns) }
 
-    fun select(anchor: Int, head: Int) = change { NativeEditor.select(handle, anchor, head) }
+    override fun select(anchor: Int, head: Int) = change { NativeEditor.select(handle, anchor, head) }
 
     fun selectWord(position: Int) = change { NativeEditor.selectWord(handle, position) }
 

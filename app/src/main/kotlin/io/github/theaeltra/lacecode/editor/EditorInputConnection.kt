@@ -98,10 +98,10 @@ internal class EditorInputConnection(private val view: EditorView, private val d
     override fun getCursorCapsMode(reqModes: Int) = 0
 
     override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
-        edit { document.compose(text?.toString().orEmpty(), newCursorPosition) }
+        intercepted(text) || edit { document.compose(text?.toString().orEmpty(), newCursorPosition) }
 
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
-        edit { document.commit(text?.toString().orEmpty(), newCursorPosition) }
+        intercepted(text) || edit { document.commit(text?.toString().orEmpty(), newCursorPosition) }
 
     override fun commitCompletion(text: CompletionInfo?) = false
 
@@ -138,6 +138,9 @@ internal class EditorInputConnection(private val view: EditorView, private val d
     override fun performContextMenuAction(id: Int): Boolean = !closed && view.runMenuItem(id)
 
     override fun performPrivateCommand(action: String?, data: Bundle?) = false
+
+    private fun intercepted(text: CharSequence?) =
+        !closed && !text.isNullOrEmpty() && view.interceptText?.invoke(text.toString()) == true
 
     private fun edit(follow: Boolean = true, action: () -> Unit): Boolean {
         if (closed) return false

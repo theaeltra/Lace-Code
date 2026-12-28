@@ -27,6 +27,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * Where a view was scrolled to: the text at the top and the pixels of its row
+ * that are above the edge. It still fits after the text wrapped differently.
+ */
+internal data class ScrollPlace(val position: Int, val hidden: Int, val x: Int)
+
+/**
  * Shows an [EditorDocument] and sends keyboard, touch, and clipboard input to it.
  * The document keeps the text and the grid, this view keeps the scroll position.
  */
@@ -58,6 +64,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     private var accent = 0
     private var scrollbarUntil = 0L
 
+    /** Waits for the first layout. */
+    private var wantedPlace: ScrollPlace? = null
+
     /** Handles belong to touch. They go away with the first key. */
     private var handles = false
 
@@ -66,6 +75,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
 
     /** Nanoseconds from an edit until its frame was handed over. Needs Android 10. */
     var onEditDrawn: ((Long) -> Unit)? = null
+
+    /** Gets text from the keyboard first. True when it was used for something else. */
+    var interceptText: ((String) -> Boolean)? = null
 
     var document: EditorDocument? = null
         set(value) {
@@ -78,6 +90,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             handles = false
             menu.hide()
             stopScrolling()
+            wantedPlace = null
             epoch = value?.epoch ?: 0
             if (isAttachedToWindow) value?.onHighlighted = onHighlighted
             relayout()
@@ -94,6 +107,45 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             relayout()
             invalidate()
         }
+
+    /** Null without a document or before the first layout. */
+    val place: ScrollPlace?
+        get() {
+            val document = document ?: return null
+            if (columns == UNKNOWN || document.rowCount == 0) return wantedPlace
+            val row = (offsetY / rowHeight).coerceIn(0, document.rowCount - 1)
+            return ScrollPlace(document.positionAt(row, 0f), offsetY - row * rowHeight, offsetX)
+        }
+
+    /** Shows [document] where it was left. */
+    fun show(document: EditorDocument?, place: ScrollPlace?) {
+        if (this.document === document) return
+        this.document = document
+        if (place == null) return
+        wantedPlace = place
+        applyPlace()
+    }
+
+    private fun applyPlace() {
+        val place = wantedPlace ?: return
+        val document = document ?: return
+        if (width == 0 || height == 0) return
+        wantedPlace = null
+        offsetY = document.rowOf(place.position) * rowHeight + place.hidden
+        offsetX = place.x
+        clampOffsets()
+        invalidate()
+    }
+
+    /** Shows a document that was changed from outside this view. */
+    fun refresh() = edit(follow = false) {}
+
+    /** Ends the word being typed, so that the next key arrives alone. */
+    fun restartInput() {
+        val document = document ?: return
+        edit(follow = false) { document.run(Command.FinishComposing) }
+        inputMethods.restartInput(this)
+    }
 
     val rowHeight get() = painter.rowHeight
     val hasScrollbar get() = maxOffsetY > 0 && SystemClock.uptimeMillis() < scrollbarUntil
@@ -210,7 +262,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     override fun onSizeChanged(newWidth: Int, newHeight: Int, oldWidth: Int, oldHeight: Int) {
         val keepCaret = oldHeight == 0 || (isFocused && isCaretVisible(oldHeight))
         relayout()
-        if (keepCaret) showCaret()
+        if (wantedPlace != null) applyPlace() else if (keepCaret) showCaret()
     }
 
     // Zoom: the text grows at once, wrapping follows when the fingers leave.
