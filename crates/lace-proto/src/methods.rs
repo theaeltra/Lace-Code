@@ -49,6 +49,14 @@ methods! {
     FsTrash = "fs.trash" (PathParams) -> FsTrashResult;
     /// Puts a trashed item back where it was.
     FsRestore = "fs.restore" (FsRestoreParams) -> PathResult;
+    /// Sends files and folders as a ZIP file.
+    FsArchive = "fs.archive" (FsArchiveParams) -> FsArchiveResult;
+    /// A new private folder to receive an import in. Moving the finished import
+    /// to its place is one step, so half of it is never in the project. The host
+    /// removes the folder when the connection ends.
+    FsStage = "fs.stage" (Empty) -> PathResult;
+    /// Deletes a folder from `fs.stage` with what is left in it.
+    FsUnstage = "fs.unstage" (PathParams) -> Empty;
     /// Replaces the set of folders this connection watches.
     WatchSet = "watch.set" (WatchSetParams) -> WatchSetResult;
 }
@@ -221,6 +229,22 @@ pub struct FsTrashResult {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct FsRestoreParams {
     pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsArchiveParams {
+    /// Names in the archive are relative to the folder all of these share.
+    pub paths: Vec<WirePath>,
+    /// Leave out `.git` and what Git ignores.
+    #[serde(default)]
+    pub skip_ignored: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsArchiveResult {
+    pub files: u64,
+    /// What could not be read, and sockets and the like.
+    pub skipped: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]

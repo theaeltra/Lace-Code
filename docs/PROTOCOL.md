@@ -133,12 +133,12 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files (without `fs.archive`), and watching. The rest is the plan.
+Implemented so far: the host, files, and watching. The rest is the plan.
 
 | Area | Methods |
 |---|---|
 | Host | `host.info`, `host.ping`, `host.shutdown`, `host.replace` |
-| Files | `fs.list` (`~` or absolute paths, at most 50,000 entries), `fs.stat`, `fs.read`, `fs.write`, `fs.create`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.restore`, `fs.archive` |
+| Files | `fs.list` (`~` or absolute paths, at most 50,000 entries), `fs.stat`, `fs.read`, `fs.write`, `fs.create`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.restore`, `fs.archive`, `fs.stage`, `fs.unstage` |
 | Watching | `watch.set` (the full set of watched paths), event `watch.changed` |
 | Finding | `find.files`, `find.text`, `find.replace` |
 | Git | `git.status`, `git.diff`, `git.stage`, `git.unstage`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (fetch, pull, push, clone, with progress) |
@@ -154,6 +154,8 @@ Implemented so far: the host, files (without `fs.archive`), and watching. The re
 - **A file in a folder without write permission** cannot be replaced safely. `fs.write` returns `folder_read_only`, and the app may ask the user to write in place with `direct`.
 - **`fs.rename`, `fs.copy`** never overwrite by default. They return `exists`, and the user chooses `replace`, `keep_both`, or skip. `replace` puts the old item in the trash and returns its id.
 - **`fs.trash`** takes one path and returns an id for `fs.restore`. The host keeps deleted items for 30 days and up to 1 GB, and always the newest one. Termux home, `$PREFIX`, shared storage itself, and the host's own folders are refused.
+- **`fs.archive`** sends a ZIP file as output. Symlinks stay links. It counts what it could not read instead of failing.
+- **`fs.stage`** gives this connection a private folder for an import. The app writes there and then moves each finished item with `fs.rename`, so half an import is never in the project. The host deletes the folder on `fs.unstage` or when the connection ends.
 - **`watch.set`** watches folders, not what is below them. It returns the folders it could not watch.
 - **`watch.changed`** only means "check again". The app then asks for the current state. If events overflow, the host sends a rescan event.
 - **`pty.attach`** takes the last byte offset the app saw. The host replies from a 1 MB ring buffer per terminal, or says how much was lost. After a loss, the app resets the grid and triggers a resize so full-screen programs redraw.

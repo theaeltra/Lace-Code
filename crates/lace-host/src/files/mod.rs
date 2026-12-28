@@ -1,8 +1,10 @@
 //! Everything the app can do with files. All of it blocks.
 
+mod archive;
 mod change;
 mod content;
 mod list;
+mod staging;
 mod trash;
 mod tree;
 
@@ -12,9 +14,11 @@ use std::time::UNIX_EPOCH;
 
 use lace_proto::{EntryKind, ErrorCode, RpcError};
 
+pub use archive::archive;
 pub use change::{copy, create, mkdir, rename};
 pub use content::{read, stat, write};
 pub use list::list;
+pub use staging::{Staged, Staging};
 pub use trash::Trash;
 
 /// Temporary files of a save. The watcher does not report them.

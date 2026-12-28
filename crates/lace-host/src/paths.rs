@@ -43,6 +43,10 @@ impl Paths {
         self.data().join("trash")
     }
 
+    pub fn staging(&self) -> PathBuf {
+        self.data().join("staging")
+    }
+
     /// Folders that must not be moved or deleted, nor what contains them.
     pub fn protected(&self) -> Vec<PathBuf> {
         let mut paths = vec![

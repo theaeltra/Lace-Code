@@ -4,6 +4,7 @@ mod phone;
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{Cursor, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -12,15 +13,17 @@ use std::time::Duration;
 use lace_client::Connection;
 use lace_link::Exchange;
 use lace_proto::{
-    EntryKind, ErrorCode, Event, Expected, FsCopy, FsCreate, FsMkdir, FsMoveParams, FsRead,
-    FsReadParams, FsReadResult, FsRename, FsRestore, FsRestoreParams, FsStat, FsStatParams,
-    FsTrash, FsWrite, FsWriteParams, FsWriteResult, Method, OnConflict, PathParams, RpcError,
-    Version, WatchChanged, WatchSet, WatchSetParams,
+    Empty, EntryKind, ErrorCode, Event, Expected, FsArchive, FsArchiveParams, FsArchiveResult,
+    FsCopy, FsCreate, FsMkdir, FsMoveParams, FsRead, FsReadParams, FsReadResult, FsRename,
+    FsRestore, FsRestoreParams, FsStage, FsStat, FsStatParams, FsTrash, FsUnstage, FsWrite,
+    FsWriteParams, FsWriteResult, Method, OnConflict, PathParams, RpcError, Version, WatchChanged,
+    WatchSet, WatchSetParams,
 };
 use phone::{Phone, TIMEOUT};
 use serde_json::to_value;
 use tokio::process::Child;
 use tokio::sync::mpsc::UnboundedReceiver;
+use zip::ZipArchive;
 
 struct Setup {
     phone: Phone,
@@ -566,6 +569,132 @@ async fn stat_describes_without_reading() {
     assert_eq!(folder.kind, EntryKind::Folder);
     assert!(folder.version.is_none());
     assert_eq!(stat("no", true).await.unwrap_err(), ErrorCode::NotFound);
+}
+
+/// Names and contents of a ZIP file, folders with an empty content.
+async fn unpack(
+    setup: &Setup,
+    paths: &[&str],
+    skip_ignored: bool,
+) -> Result<(Vec<(String, String)>, FsArchiveResult), RpcError> {
+    let params = FsArchiveParams {
+        paths: paths.iter().map(|path| home(path)).collect(),
+        skip_ignored,
+    };
+    let params = to_value(params).unwrap();
+    let mut exchange = setup.connection.link.open(FsArchive::NAME, params)?;
+    let mut bytes = Vec::new();
+    while let Some(piece) = exchange.output.next().await {
+        bytes.extend(piece);
+    }
+    let result = serde_json::from_value(exchange.answer.wait().await?).unwrap();
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut entries = Vec::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let mut text = String::new();
+        entry.read_to_string(&mut text).unwrap();
+        entries.push((entry.name().unwrap().into_owned(), text));
+    }
+    Ok((entries, result))
+}
+
+#[tokio::test]
+async fn folders_leave_as_a_zip_file() {
+    let setup = Setup::new().await;
+    let long = "line\n".repeat(100_000);
+    setup.put("p/src/main.rs", &long);
+    setup.put("p/.gitignore", "/target\n");
+    setup.put("p/.git/HEAD", "ref");
+    setup.put("p/target/out", "out");
+    setup.put("outside.txt", "outside");
+    symlink("../outside.txt", setup.phone.at("p/link")).unwrap();
+
+    let names = |entries: &[(String, String)]| -> Vec<String> {
+        entries.iter().map(|(name, _)| name.clone()).collect()
+    };
+    let (entries, result) = unpack(&setup, &["p"], true).await.unwrap();
+    assert_eq!(
+        names(&entries),
+        ["p/", "p/.gitignore", "p/link", "p/src/", "p/src/main.rs"]
+    );
+    assert_eq!((result.files, result.skipped), (3, 0));
+    // The link itself, not what it leads to.
+    assert_eq!(entries[2].1, "../outside.txt");
+    assert!(entries[4].1 == long);
+
+    let (entries, _) = unpack(&setup, &["p"], false).await.unwrap();
+    assert!(names(&entries).contains(&"p/target/out".into()));
+    assert!(names(&entries).contains(&"p/.git/HEAD".into()));
+
+    // Several items, with names from the folder they share.
+    let (entries, _) = unpack(&setup, &["p/src", "p/link"], true).await.unwrap();
+    assert_eq!(names(&entries), ["src/", "src/main.rs", "link"]);
+    assert_eq!(entries[2].1, "outside");
+
+    let error = unpack(&setup, &["p", "missing"], true).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_zip_file_counts_what_it_could_not_read() {
+    let setup = Setup::new().await;
+    setup.put("p/a", "a");
+    setup.put("p/secret", "s");
+    let secret = setup.phone.at("p/secret");
+    fs::set_permissions(&secret, fs::Permissions::from_mode(0o000)).unwrap();
+    let (entries, result) = unpack(&setup, &["p"], true).await.unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!((result.files, result.skipped), (1, 1));
+}
+
+#[tokio::test]
+async fn an_import_shows_up_only_when_it_is_complete() {
+    let setup = Setup::new().await;
+    fs::create_dir(setup.phone.at("p")).unwrap();
+    let staged = setup.call::<FsStage>(Empty {}).await.unwrap().path;
+    let staged_name = setup.relative(staged.as_path());
+    assert!(staged_name.starts_with(".local/share/lace-code/staging/"));
+    assert_eq!(mode(staged.as_path()), 0o700);
+
+    let file = format!("{staged_name}/0/pictures/a.png");
+    let folder = PathParams {
+        path: home(&format!("{staged_name}/0/pictures")),
+    };
+    setup.call::<FsMkdir>(folder).await.unwrap();
+    setup.write(&file, Expected::Absent, b"png").await.unwrap();
+    assert!(setup.names("p").is_empty());
+    let from = format!("{staged_name}/0/pictures");
+    setup
+        .rename(&from, "p/pictures", OnConflict::Fail)
+        .await
+        .unwrap();
+    assert_eq!(setup.text("p/pictures/a.png"), "png");
+
+    let unstage = |path| setup.call::<FsUnstage>(PathParams { path });
+    unstage(staged.clone()).await.unwrap();
+    assert!(!setup.exists(&staged_name));
+    // Only for folders that this connection was given.
+    for path in [staged, home("p")] {
+        assert_eq!(unstage(path).await.unwrap_err(), ErrorCode::NotFound);
+    }
+    assert_eq!(setup.text("p/pictures/a.png"), "png");
+}
+
+#[tokio::test]
+async fn an_import_that_breaks_off_leaves_nothing() {
+    let setup = Setup::new().await;
+    let staged = setup.call::<FsStage>(Empty {}).await.unwrap().path;
+    let staged = setup.relative(staged.as_path());
+    let file = format!("{staged}/a");
+    setup.write(&file, Expected::Absent, b"a").await.unwrap();
+    setup.connection.link.close();
+    let gone = async {
+        while setup.exists(&staged) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(TIMEOUT, gone).await.unwrap();
 }
 
 /// Collects reports until one names the path.

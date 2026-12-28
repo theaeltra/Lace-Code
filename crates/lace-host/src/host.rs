@@ -10,9 +10,10 @@ use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
-    Empty, ErrorCode, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStat,
-    FsTrash, FsTrashResult, FsWrite, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown,
-    Method, PROTOCOL_VERSION, PathResult, RpcError, WatchSet, WatchSetResult,
+    Empty, ErrorCode, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore,
+    FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, HostInfo, HostInfoResult,
+    HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult, RpcError, WatchSet,
+    WatchSetResult,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -37,6 +38,7 @@ pub struct Host(Arc<Shared>);
 struct Shared {
     paths: Paths,
     trash: files::Trash,
+    staging: files::Staging,
     lock: Mutex<Option<Lock>>,
     outdated: Mutex<Option<Status>>,
     links: watch::Sender<Vec<Link>>,
@@ -47,6 +49,7 @@ impl Host {
     pub fn new(paths: Paths, outdated: Option<Status>) -> Self {
         Self(Arc::new(Shared {
             trash: files::Trash::new(paths.trash(), paths.protected()),
+            staging: files::Staging::new(paths.staging()),
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),
@@ -110,6 +113,7 @@ impl Host {
         // The older host may still need its files.
         if guard(&self.0.lock).is_some() {
             let _ = self.0.paths.remove_other_versions();
+            let _ = self.0.staging.remove_abandoned();
         }
     }
 
@@ -124,6 +128,7 @@ impl Host {
         let link = Link::start_with(stream, |link| Methods {
             host: self.clone(),
             watch: Arc::new(Watch::new(link.clone())),
+            staged: Arc::default(),
         });
         self.0.links.send_modify(|links| links.push(link.clone()));
         let host = self.clone();
@@ -248,6 +253,7 @@ fn idle_limit() -> Duration {
 struct Methods {
     host: Host,
     watch: Arc<Watch>,
+    staged: Arc<files::Staged>,
 }
 
 impl Handler for Methods {
@@ -356,6 +362,31 @@ impl Handler for Methods {
                 files::<FsRestore>(params, move |params| {
                     let path = host.0.trash.restore(&params.id)?.into();
                     Ok(PathResult { path })
+                })
+                .await
+            }
+            FsArchive::NAME => {
+                files::<FsArchive>(params, move |params| {
+                    let runtime = Handle::current();
+                    files::archive(host.home(), &params, &cancel, |bytes| {
+                        runtime.block_on(output.send(bytes))
+                    })
+                })
+                .await
+            }
+            FsStage::NAME => {
+                let staged = self.staged.clone();
+                files::<FsStage>(params, move |_| {
+                    let path = staged.add(&host.0.staging)?.into();
+                    Ok(PathResult { path })
+                })
+                .await
+            }
+            FsUnstage::NAME => {
+                let staged = self.staged.clone();
+                files::<FsUnstage>(params, move |params| {
+                    staged.remove(params.path.as_path())?;
+                    Ok(Empty {})
                 })
                 .await
             }
