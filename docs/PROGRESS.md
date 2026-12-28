@@ -5,9 +5,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 ## Now
 
 - **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
-- **Done in Phase 2:** the host's file operations, and the first usable app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The logic behind saving, closing, and moving is covered by JVM tests in CI with a fake host. **The screens have never been seen on a phone.**
-- **Next task:** fix what the owner finds in the test below. Then drag and multi-select in the explorer, import and export, Compare for conflicts, and the editing features.
-- **Waiting for the owner:** the test of the app shell (dev-15 or later), and the screen-off test whenever it suits him.
+- **Done in Phase 2:** the host's file operations, and the app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The owner tested dev-15 and reports that all of it works. After that came selecting several items, dragging, Move to, import, export, and sharing. The logic behind saving, moving, and importing is covered by JVM tests in CI with a fake host.
+- **Next task:** editing features and find in file, then a new empty project and the shared storage notice.
+- **Waiting for the owner:** the explorer and import test below, and the screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -33,7 +33,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Confirmed on the phone
 
-Builds dev-4 to dev-9, Termux 0.118.3, Android 16:
+Builds dev-4 to dev-15, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
@@ -41,18 +41,20 @@ Builds dev-4 to dev-9, Termux 0.118.3, Android 16:
 - Updating to dev-5 replaced the host and removed the dev-4 folder. Seen from the Termux side.
 - The owner reports that swiping the app away, Exit in Termux, and a force stop also work. No log for these.
 - Editor in dev-9: the owner reports typing, selection, and the test screen work, after being asked to try three keyboards. He did not name the keyboards.
+- App shell in dev-15: the owner tested opening, editing, saving, explorer actions with undo, the key row, killing the app with unsaved text, changes from outside, and rotation, and reports "everything looks normal". No log for these.
 
 ## Waiting for phone test
 
-App shell, from dev-15:
+Explorer, import, and export, first build after dev-15:
 
-- Open Folder, choose a project, open files, edit, and save. Check the result from Termux.
-- Explorer: new file and folder, rename, duplicate, cut and paste, delete with Undo.
-- Key row: Esc, Tab, arrows, and Ctrl followed by a letter from the soft keyboard.
-- Kill the app while there is unsaved text. It must be back on the next start.
-- Change an open file from Termux, once without and once with unsaved text in the app.
-- Run `exit` in Termux from its notification while the app is open. The app must connect again by itself.
-- Rotation, and a tablet or landscape width of 600dp and more.
+- Select several items, then move, copy, and delete them. Undo each.
+- Hold an item and drag it into another folder, also into a closed one and past the edge of the list.
+- Move to… with the folder browser.
+- Import several files, and a folder with subfolders. Import the same again and try Replace, Keep both, and Skip.
+- Share a file from another app into Lace Code, with and without an open project.
+- Export a file, a folder, and the whole project. Open the ZIP in another app.
+- Share a file from Lace Code to another app.
+- Cancel a large import. Nothing of it may stay in the project.
 
 From earlier phases:
 
