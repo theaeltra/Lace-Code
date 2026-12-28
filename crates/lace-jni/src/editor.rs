@@ -7,7 +7,9 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
-use lace_editor::{Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos};
+use lace_editor::{
+    Diff, Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos,
+};
 use lace_find::Query;
 
 use crate::{failed, next_handle};
@@ -859,5 +861,76 @@ fn replace_matches<'local>(
             document.replace_listed(&query, &replacement, &only);
         }
         is_current
+    }))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn diff(
+        old: jbyte[],
+        new: jbyte[],
+        file_name: JString,
+        tab: jint,
+        text: JString[],
+    ) -> jint[],
+};
+
+/// Returns the numbers of `Diff` and puts its text into `text`. The result is
+/// empty when one of the texts is not UTF-8.
+fn diff<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    old: JByteArray<'local>,
+    new: JByteArray<'local>,
+    file_name: JString<'local>,
+    tab: jint,
+    text: JObjectArray<'local, JString<'local>>,
+) -> Result<JIntArray<'local>> {
+    let old = env.convert_byte_array(&old)?;
+    let new = env.convert_byte_array(&new)?;
+    let language = Language::from_file_name(&file_name.try_to_string(env)?);
+    let Ok(diff) = Diff::new(&old, &new, language, count(tab).max(1)) else {
+        return env.new_int_array(0);
+    };
+    let string = env.new_string(&diff.text)?;
+    text.set_element(env, 0, &string)?;
+    let data = env.new_int_array(diff.data.len())?;
+    data.set_region(env, 0, &diff.data)?;
+    Ok(data)
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn take_lines(
+        handle: jlong,
+        version: jlong,
+        first: jint,
+        end: jint,
+        source: jbyte[],
+        source_first: jint,
+        source_end: jint,
+    ) -> jboolean,
+};
+
+/// Changes nothing and returns false when the text is no longer in `version`.
+#[allow(clippy::too_many_arguments, reason = "One call per command")]
+fn take_lines<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    version: jlong,
+    first: jint,
+    end: jint,
+    source: JByteArray<'local>,
+    source_first: jint,
+    source_end: jint,
+) -> Result<jboolean> {
+    let source = env.convert_byte_array(&source)?;
+    Ok(with(handle, |document| {
+        let from = count(source_first)..count(source_end);
+        document.version() == version as u64
+            && document
+                .take_lines(count(first)..count(end), &source, from)
+                .is_ok()
     }))
 }

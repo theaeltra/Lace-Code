@@ -161,6 +161,13 @@ pub(crate) fn start(text: &Rope, version: u64, language: Language) -> Option<(Li
     Some((Link(shared), highlighter))
 }
 
+/// The styles of a whole text at once. There are none for large texts.
+pub(crate) fn paint_all(text: &Rope, language: Language) -> Option<Spans> {
+    let (_link, mut highlighter) = start(text, 0, language)?;
+    while highlighter.step() && !highlighter.dirty.is_empty() {}
+    Some(highlighter.spans)
+}
+
 impl Highlighter {
     /// Waits for work and does some of it. Returns true when there may be new
     /// styles or symbols to show, and false once the document is closed.

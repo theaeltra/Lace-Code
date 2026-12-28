@@ -5,6 +5,7 @@ mod brackets;
 mod buffer;
 mod cells;
 mod cursors;
+mod diff;
 mod document;
 mod folds;
 mod highlight;
@@ -25,6 +26,7 @@ mod tests;
 mod typing;
 
 pub use buffer::{LineEnding, NotUtf8};
+pub use diff::Diff;
 pub use document::{Document, Selection, Snapshot};
 pub use highlight::{Highlighter, Language, Style, Symbol, SymbolKind};
 pub use movement::Motion;
