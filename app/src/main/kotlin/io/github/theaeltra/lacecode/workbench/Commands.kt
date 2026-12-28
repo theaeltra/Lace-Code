@@ -457,6 +457,18 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             hasProject,
             worksInTerminal = true,
         ) { workbench.project?.terminals?.openNew() },
+        WorkbenchCommand("workbench.action.tasks.runTask", R.string.run_task, isEnabled = hasProject) {
+            workbench.project?.tasks?.open()
+        },
+        WorkbenchCommand("workbench.action.tasks.reRunTask", R.string.run_last_task, isEnabled = hasProject) {
+            workbench.project?.tasks?.runLast()
+        },
+        WorkbenchCommand(
+            "workbench.action.tasks.build",
+            R.string.run_build_task,
+            Shortcut("B", KeyEvent.KEYCODE_B, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.project?.tasks?.runBuild() },
         WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
         WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
         WorkbenchCommand("lace.keyRow", R.string.key_row) { workbench.isKeyRowOpen = true },

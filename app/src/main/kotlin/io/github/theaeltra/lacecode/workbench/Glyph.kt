@@ -2,7 +2,8 @@ package io.github.theaeltra.lacecode.workbench
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
@@ -29,6 +30,8 @@ import io.github.theaeltra.lacecode.theme.LaceTheme
 /** The icons in use, by their code point in the Codicons font. */
 internal enum class Codicon(val code: Int) {
     Menu(0xEB94),
+    Run(0xEB2C),
+    Edit(0xEA73),
     Files(0xEAF0),
     Gear(0xEAF8),
     NewFile(0xEA7F),
@@ -116,6 +119,7 @@ internal fun Glyph(
 }
 
 /** An icon button with a finger-sized target. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun IconAction(
     icon: Codicon,
@@ -124,12 +128,20 @@ internal fun IconAction(
     width: Dp = 48.dp,
     enabled: Boolean = true,
     color: Color = LaceTheme.colors["icon.foreground"],
+    @StringRes holdLabel: Int? = null,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
             .size(width = width, height = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = holdLabel?.let { stringResource(it) },
+                onLongClick = onHold,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Glyph(

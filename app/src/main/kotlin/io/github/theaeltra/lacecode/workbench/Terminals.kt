@@ -8,6 +8,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
+import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.host.TerminalEntry
 import io.github.theaeltra.lacecode.terminal.SessionEnd
 import io.github.theaeltra.lacecode.terminal.SessionEvents
@@ -46,6 +47,9 @@ internal class Terminals(
 
     /** The command that a terminal was opened for, by its id. */
     private val agents = HashMap<String, String>()
+
+    /** The task that a terminal was opened for, by the id of the terminal. */
+    private val tasks = HashMap<String, String>()
     private var refreshing: Job? = null
 
     fun show() {
@@ -93,7 +97,7 @@ internal class Terminals(
         val session = TerminalSession(scope, terminals, id, newGrid(), this)
         if (command != null) {
             agents[id] = command
-            session.firstInput = (command + "\r").toByteArray()
+            session.firstInput = HostText.encode(command + "\r")
         }
         sessions += session
         active = session
@@ -103,6 +107,40 @@ internal class Terminals(
     fun openWith(command: String) {
         if (height == PanelHeight.Closed) height = PanelHeight.Half
         scope.launch { turns.withLock { add(command) } }
+    }
+
+    /**
+     * Runs [line] in the terminal of the task [key], or in a new one. A task that still runs is only
+     * shown, with an offer to start it again.
+     */
+    fun runTask(name: String, key: String, line: String) {
+        if (height == PanelHeight.Closed) height = PanelHeight.Half
+        scope.launch {
+            turns.withLock {
+                refresh()
+                val own = sessions.filter { it.end == null && tasks[it.id] == key }
+                val running = own.firstOrNull { it.isBusy || it.firstInput != null }
+                val idle = own.firstOrNull()
+                if (running != null) {
+                    active = running
+                    val restart = NoticeAction(R.string.restart_task) {
+                        closeNow(running)
+                        runTask(name, key, line)
+                    }
+                    notices.show(Message(R.string.task_is_running, name), restart)
+                } else if (idle != null) {
+                    active = idle
+                    agents[idle.id] = line
+                    val isElsewhere = idle.directory != null && idle.directory != root
+                    val start = if (isElsewhere) "cd -- ${quote(root.text)} && " else ""
+                    idle.send(HostText.encode(CLEAR_LINE + start + line + "\r"))
+                } else {
+                    val before = active
+                    add(line)
+                    active?.takeIf { it !== before }?.let { tasks[it.id] = key }
+                }
+            }
+        }
     }
 
     fun activate(session: TerminalSession) {
@@ -122,6 +160,7 @@ internal class Terminals(
         if (index < 0) return
         sessions.removeAt(index)
         agents.remove(session.id)
+        tasks.remove(session.id)
         if (active === session) active = sessions.getOrNull(index.coerceAtMost(sessions.lastIndex))
         session.detach()
         if (sessions.isEmpty()) height = PanelHeight.Closed
@@ -142,9 +181,12 @@ internal class Terminals(
     /** Replaces an ended terminal by a new one. */
     fun restart(session: TerminalSession) {
         val command = agents[session.id]
+        val task = tasks[session.id]
         scope.launch {
             turns.withLock { add(command) }
-            if (active !== session) closeNow(session)
+            if (active === session) return@launch
+            if (task != null) active?.let { tasks[it.id] = task }
+            closeNow(session)
         }
     }
 

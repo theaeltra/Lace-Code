@@ -435,4 +435,26 @@
     <string name="clone_stopped">Couldn\'t clone the repository. %1$s</string>
     <string name="clone_needs_sign_in">This repository asks you to sign in, or it does not exist. For GitHub, run this once in a terminal: gh auth login</string>
     <string name="open_changes">Open Changes</string>
+    <string name="run">Run</string>
+    <string name="run_task">Run Task…</string>
+    <string name="run_last_task">Run last task</string>
+    <string name="run_build_task">Run Build Task</string>
+    <string name="choose_task">Choose a task</string>
+    <string name="add_command">Add command</string>
+    <string name="edit_command">Edit command</string>
+    <string name="command_name">Name (optional)</string>
+    <string name="command_line">Command</string>
+    <string name="tasks_need_trust">Tasks in .vscode/tasks.json can be used after you trust this folder.</string>
+    <string name="no_tasks">No tasks yet. Add a command that you run often, such as cargo run.</string>
+    <string name="saved_commands">Saved commands</string>
+    <string name="tasks_from_file">From .vscode/tasks.json</string>
+    <string name="tasks_file_is_wrong">Couldn\'t read .vscode/tasks.json. %1$s</string>
+    <string name="task_needs_file">This task needs an open file. Open one, then run it again.</string>
+    <string name="task_variable_unsupported">Lace Code can\'t fill in %1$s in this task yet.</string>
+    <string name="task_too_complicated">Lace Code can\'t safely fill in the values of this task. Save it as a command instead.</string>
+    <string name="task_one_line">A task must be a single line.</string>
+    <string name="task_missing_dependency">This task depends on “%1$s”, which Lace Code can\'t run.</string>
+    <string name="task_is_gone">The task “%1$s” no longer exists.</string>
+    <string name="task_is_running">“%1$s” is still running.</string>
+    <string name="restart_task">Restart</string>
 </resources>

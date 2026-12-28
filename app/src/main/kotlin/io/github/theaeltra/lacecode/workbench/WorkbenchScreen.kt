@@ -217,6 +217,12 @@ private fun TitleBar(workbench: Workbench, project: Project) {
             )
             Glyph(Codicon.ChevronDown, size = 12.dp)
         }
+        IconAction(
+            icon = Codicon.Run,
+            label = R.string.run_last_task,
+            holdLabel = R.string.choose_task,
+            onHold = { project.tasks.open() },
+        ) { project.tasks.runLast() }
         IconAction(Codicon.Terminal, R.string.toggle_panel) { workbench.togglePanel() }
         IconAction(Codicon.Sparkle, R.string.open_agent) { workbench.openAgent() }
         Box {

@@ -56,6 +56,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
+    project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)
     project?.terminals?.closing?.let { StopDialog(project.terminals, it) }
     project?.terminals?.active?.let { session ->
@@ -288,7 +289,7 @@ private fun PasteDialog(workbench: Workbench, session: TerminalSession, text: St
 private const val PASTE_PREVIEW = 1_000
 
 @Composable
-private fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onChange: (String) -> Unit) {
+internal fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onChange: (String) -> Unit) {
     val colors = LaceTheme.colors
     val description = stringResource(label)
     BasicTextField(
@@ -314,7 +315,7 @@ private fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onCha
 }
 
 @Composable
-private fun Hint(@StringRes text: Int) {
+internal fun Hint(@StringRes text: Int) {
     Text(stringResource(text), color = LaceTheme.colors["descriptionForeground"], fontSize = 12.sp)
 }
 

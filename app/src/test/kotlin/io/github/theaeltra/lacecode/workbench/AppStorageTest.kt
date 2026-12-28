@@ -61,6 +61,17 @@ class AppStorageTest {
     }
 
     @Test
+    fun remembersTheSavedCommands() {
+        val project = AppStorage(folder.root).project(root)
+        assertEquals(SavedCommands(), project.commands())
+        val saved = SavedCommands(listOf(SavedCommand("a \"b\"", "echo 'ü'")), LastTask("x", isSaved = false))
+        project.saveCommands(saved)
+        assertEquals(saved, project.commands())
+        project.saveCommands(SavedCommands())
+        assertEquals(SavedCommands(), project.commands())
+    }
+
+    @Test
     fun keepsBackupsExactly() {
         val project = AppStorage(folder.root).project(root)
         val content = "{\"a\": 1}\n\r\nü".toByteArray() + byteArrayOf(0, -1)

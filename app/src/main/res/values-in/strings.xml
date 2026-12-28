@@ -435,4 +435,26 @@
     <string name="clone_stopped">Repository tidak bisa di-clone. %1$s</string>
     <string name="clone_needs_sign_in">Repository ini meminta login, atau tidak ada. Untuk GitHub, jalankan sekali di terminal: gh auth login</string>
     <string name="open_changes">Buka perubahan</string>
+    <string name="run">Jalankan</string>
+    <string name="run_task">Jalankan Task…</string>
+    <string name="run_last_task">Jalankan task terakhir</string>
+    <string name="run_build_task">Jalankan Build Task</string>
+    <string name="choose_task">Pilih task</string>
+    <string name="add_command">Tambah perintah</string>
+    <string name="edit_command">Ubah perintah</string>
+    <string name="command_name">Nama (opsional)</string>
+    <string name="command_line">Perintah</string>
+    <string name="tasks_need_trust">Task di .vscode/tasks.json bisa dipakai setelah folder ini dipercaya.</string>
+    <string name="no_tasks">Belum ada task. Tambahkan perintah yang sering dijalankan, misalnya cargo run.</string>
+    <string name="saved_commands">Perintah tersimpan</string>
+    <string name="tasks_from_file">Dari .vscode/tasks.json</string>
+    <string name="tasks_file_is_wrong">Tidak bisa membaca .vscode/tasks.json. %1$s</string>
+    <string name="task_needs_file">Task ini butuh file yang terbuka. Buka satu file, lalu jalankan lagi.</string>
+    <string name="task_variable_unsupported">Lace Code belum bisa mengisi %1$s di task ini.</string>
+    <string name="task_too_complicated">Lace Code tidak bisa mengisi nilai task ini dengan aman. Simpan sebagai perintah saja.</string>
+    <string name="task_one_line">Task harus satu baris.</string>
+    <string name="task_missing_dependency">Task ini bergantung pada “%1$s”, yang tidak bisa dijalankan Lace Code.</string>
+    <string name="task_is_gone">Task “%1$s” sudah tidak ada.</string>
+    <string name="task_is_running">“%1$s” masih berjalan.</string>
+    <string name="restart_task">Mulai ulang</string>
 </resources>

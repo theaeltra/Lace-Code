@@ -35,7 +35,7 @@ A VS Code user should find everything on the first try. Keep the names, icons, p
 |---|---|
 | ☰ | Opens the drawer |
 | File name ▾ | Quick Open. Long press copies the path. |
-| ▷ | Runs the last task. Long press lists tasks. |
+| ▷ | Saves all files and runs the last task in its own terminal. Long press lists the saved commands and, in a trusted folder, those of `.vscode/tasks.json`. |
 | ✦ | Opens the Agent panel. A dot means it needs an answer. Until that panel exists, it opens the agent's own interface in a terminal. |
 | ⋮ | Save, find, split, share, all commands |
 | Status bar | The whole bar is one target. It opens a sheet with branch, problems, language, indentation, encoding, and line endings as large rows. |

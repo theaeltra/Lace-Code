@@ -30,6 +30,7 @@ internal class Project(
     notices: Notices,
     private val disk: CoroutineContext,
     openText: suspend (ByteArray, String) -> EditedText?,
+    taskValues: () -> TaskValues,
     newGrid: () -> TerminalGrid,
     onCopied: (String) -> Unit,
 ) {
@@ -51,6 +52,7 @@ internal class Project(
         onTreeChanged = explorer::refresh,
         openTerminal = terminals::openWith,
     )
+    val tasks = Tasks(scope, root, files, editors, terminals, storage, disk, notices, isTrusted, taskValues)
 
     init {
         editors.onTabsChanged = explorer::follow
@@ -60,6 +62,7 @@ internal class Project(
     }
 
     fun start() {
+        tasks.start()
         scope.launch {
             val session = withContext(disk) { storage.session() }
             explorer.restore(session.expanded)

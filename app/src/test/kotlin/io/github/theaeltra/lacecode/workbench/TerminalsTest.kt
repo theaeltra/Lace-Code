@@ -24,7 +24,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeGrid : TerminalGrid {
+internal class FakeGrid : TerminalGrid {
     override var offset = 0L
     var isClosed = false
 
@@ -47,7 +47,7 @@ private class FakeGrid : TerminalGrid {
     }
 }
 
-private class FakeTerminals : HostTerminals {
+internal class FakeTerminals : HostTerminals {
     val entries = LinkedHashMap<String, TerminalEntry>()
     val typed = HashMap<String, String>()
     val ends = HashMap<String, CompletableDeferred<TerminalEnd>>()

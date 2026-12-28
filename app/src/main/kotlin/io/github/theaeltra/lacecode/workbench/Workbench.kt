@@ -204,6 +204,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             notices = notices,
             disk = disk,
             openText = ::openText,
+            taskValues = { TaskValues(root, state.home, activeFile?.path, document?.caretLine ?: 1) },
             newGrid = { TerminalScreen(terminalPalette(LaceDark)) },
             onCopied = ::copyFromProgram,
         ).also {

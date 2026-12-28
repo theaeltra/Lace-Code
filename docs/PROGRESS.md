@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
-- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`). Source Control, clone, and folder trust (`git/` in the host, `HostGit.kt`, `SourceControl.kt`, `SourceControlPane.kt`, `GitReview.kt`). Marks of changed lines beside the text (`gutter.rs`, `Gutter.kt`).
-- **Next task:** tasks and the Run button (TRM-5), the last one of Phase 4.
+- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`). Source Control, clone, and folder trust (`git/` in the host, `HostGit.kt`, `SourceControl.kt`, `SourceControlPane.kt`, `GitReview.kt`). Marks of changed lines beside the text (`gutter.rs`, `Gutter.kt`). Saved commands, tasks of `.vscode/tasks.json`, and the Run button (`TaskFile.kt`, `Tasks.kt`, `TasksDialog.kt`).
+- **Next task:** the phone test of Phase 4. Every task of the phase is built.
 - **Waiting for the owner:** a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -69,6 +69,7 @@ Phase 4, first build after dev-28:
 6. Source Control in the side bar, best in a test repository: open a changed file, stage one change, commit, and commit everything at once. Discard a file and undo it. Create a branch and switch back. Push and pull.
 7. Clone Repository on the start screen, with a public address and with a private one.
 8. Marks beside changed lines: green for new, blue for changed, a red wedge where lines are gone. They follow while typing, go away after staging, and a tap opens the comparison. Folding and selecting lines by the number still work.
+9. The Run button ▷: the first tap opens the list. Add a command, run it, and tap ▷ again: it runs in the same terminal. A task that still runs offers a restart. In a trusted folder with `.vscode/tasks.json`, its shell tasks are listed too. Hold ▷ for the list.
 
 For the end of Phase 2:
 

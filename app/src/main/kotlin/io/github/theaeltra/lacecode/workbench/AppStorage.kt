@@ -110,6 +110,7 @@ internal class AppStorage(private val folder: File) {
 
 internal class ProjectStorage(private val folder: File) {
     private val sessionFile = File(folder, "session.json")
+    private val tasksFile = File(folder, "tasks.json")
 
     fun session(): Session {
         val json = readJson(sessionFile) ?: return Session()
@@ -140,6 +141,27 @@ internal class ProjectStorage(private val folder: File) {
             .put("expanded", session.expanded.json())
             .put("recent", session.recent.json())
         replace(sessionFile, json.toString().toByteArray())
+    }
+
+    /** The commands that the user saved for the Run button. */
+    fun commands(): SavedCommands {
+        val json = readJson(tasksFile) ?: return SavedCommands()
+        val commands = json.optJSONArray("commands") ?: JSONArray()
+        val last = json.optJSONObject("last")
+        return SavedCommands(
+            commands = (0 until commands.length()).map { index ->
+                val command = commands.getJSONObject(index)
+                SavedCommand(command.getString("name"), command.getString("command"))
+            },
+            last = last?.let { LastTask(it.getString("name"), it.getBoolean("isSaved")) },
+        )
+    }
+
+    fun saveCommands(saved: SavedCommands) {
+        val commands = saved.commands.map { JSONObject().put("name", it.name).put("command", it.command) }
+        val last = saved.last?.let { JSONObject().put("name", it.name).put("isSaved", it.isSaved) }
+        val json = JSONObject().put("commands", JSONArray(commands)).putOpt("last", last)
+        replace(tasksFile, json.toString().toByteArray())
     }
 
     /** Ids of the texts that were not saved. */
