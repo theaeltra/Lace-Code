@@ -1,0 +1,96 @@
+use std::fmt;
+use std::io;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Request {
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Response {
+    Ok(Value),
+    Error(RpcError),
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    NotFound,
+    Exists,
+    Conflict,
+    PermissionDenied,
+    NoSpace,
+    NotADirectory,
+    NotEmpty,
+    TooLarge,
+    Untrusted,
+    Unsupported,
+    Cancelled,
+    ToolMissing,
+    /// An older host is still running. See `host.replace`.
+    HostOutdated,
+    /// The connection ended before the answer arrived. Never sent.
+    Disconnected,
+    #[serde(other)]
+    Internal,
+}
+
+/// `message` is for logs. The app writes the text the user sees.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct RpcError {
+    pub code: ErrorCode,
+    pub message: String,
+}
+
+impl RpcError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for RpcError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for RpcError {}
+
+impl From<io::Error> for RpcError {
+    fn from(error: io::Error) -> Self {
+        let code = match error.kind() {
+            io::ErrorKind::NotFound => ErrorCode::NotFound,
+            io::ErrorKind::AlreadyExists => ErrorCode::Exists,
+            io::ErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ErrorCode::NoSpace,
+            io::ErrorKind::NotADirectory => ErrorCode::NotADirectory,
+            io::ErrorKind::DirectoryNotEmpty => ErrorCode::NotEmpty,
+            _ => ErrorCode::Internal,
+        };
+        Self::new(code, error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_codes_and_fields_are_accepted() {
+        let error: RpcError =
+            serde_json::from_str(r#"{"code":"from_the_future","message":"m","details":1}"#)
+                .unwrap();
+        assert_eq!(error.code, ErrorCode::Internal);
+        let request: Request = serde_json::from_str(r#"{"method":"host.ping","x":1}"#).unwrap();
+        assert!(request.params.is_null());
+    }
+}
