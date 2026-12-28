@@ -51,9 +51,9 @@ The whole product depends on this, so it comes before any interface work.
 
 **Phone test**
 
-- [ ] Gboard, Lace Keyboard, and one more keyboard: suggestions, autocorrect, swipe typing, delete by word, voice, emoji
-- [ ] Performance targets from the specification are measured
-- [ ] Select, copy, and paste across screens of text
+- [x] Gboard, Lace Keyboard, and one more keyboard: suggestions, autocorrect, swipe typing, delete by word, voice, emoji
+- [x] Performance targets from the specification are measured
+- [x] Select, copy, and paste across screens of text
 
 **Done when** typing is correct on all three keyboards and meets the targets.
 **If it fails** after focused fixes: compare with `sora-editor` on the same tests and decide with the owner.

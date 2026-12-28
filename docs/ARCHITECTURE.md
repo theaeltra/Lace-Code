@@ -1,6 +1,6 @@
 # Architecture
 
-Statements marked **[phone]** were tested on the owner's phone inside Termux in December 2026. None of them has been tested from a separate Android app yet. Phase 0 does that.
+Statements marked **[phone]** were tested on the owner's phone inside Termux in December 2026. Results from the app itself are in `docs/PROGRESS.md`.
 
 ## Overview
 
