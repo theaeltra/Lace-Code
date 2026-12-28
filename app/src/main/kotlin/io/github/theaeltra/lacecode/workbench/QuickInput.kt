@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import io.github.theaeltra.lacecode.editor.CodeSymbol
+import io.github.theaeltra.lacecode.editor.Outline
 import io.github.theaeltra.lacecode.host.FoundFile
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostPath
@@ -22,6 +24,9 @@ import kotlinx.coroutines.launch
 internal sealed interface QuickQuery {
     data class Commands(val words: List<String>) : QuickQuery
 
+    /** Definitions in the active file. */
+    data class Symbols(val name: String) : QuickQuery
+
     /** Both start at 1. 0 when nothing was typed. */
     data class Line(val line: Int, val column: Int) : QuickQuery
 
@@ -35,6 +40,7 @@ internal fun parseQuick(text: String): QuickQuery {
     if (text.startsWith('>')) {
         return QuickQuery.Commands(text.drop(1).split(' ').filter { it.isNotEmpty() })
     }
+    if (text.startsWith('@')) return QuickQuery.Symbols(text.drop(1).trim())
     val (name, line, column) = PLACE.matchEntire(text.trim())?.destructured
         ?: return QuickQuery.Files(text.trim(), 0, 0)
     val isLine = text.startsWith(':') && name.isEmpty()
@@ -46,8 +52,8 @@ internal fun parseQuick(text: String): QuickQuery {
 }
 
 /**
- * The input at the top of the screen: files, commands, and lines. It lives until it is closed. Only for the main
- * thread. [recent] are the files used last, the newest first.
+ * The input at the top of the screen: files, commands, symbols, and lines. It lives until it is closed. Only for
+ * the main thread. [recent] are the files used last, the newest first.
  */
 internal class QuickInput(
     parent: CoroutineScope,
@@ -55,6 +61,7 @@ internal class QuickInput(
     val root: HostPath?,
     private val recent: List<HostPath>,
     start: String,
+    private val outline: suspend () -> Outline = { Outline(emptyList(), -1) },
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext.job))
 
@@ -67,12 +74,17 @@ internal class QuickInput(
     var problem by mutableStateOf<Message?>(null)
         private set
 
+    /** Null until they were asked for and are there. */
+    var symbols by mutableStateOf<List<CodeSymbol>?>(null)
+        private set
+
     /** The choice that Enter takes. */
     var selected by mutableIntStateOf(0)
 
     /** Reads the names again, because files may have come or gone. Typing does not stop this. */
     private val all = root?.let { scope.async { search.files(it, "", LIMIT, refresh = true) } }
     private var looking: Job? = null
+    private var listing: Job? = null
 
     init {
         look()
@@ -90,7 +102,9 @@ internal class QuickInput(
 
     private fun look() {
         looking?.cancel()
-        val query = parseQuick(text.text) as? QuickQuery.Files ?: return
+        val asked = parseQuick(text.text)
+        if (asked is QuickQuery.Symbols && listing == null) listing = scope.launch { list() }
+        val query = asked as? QuickQuery.Files ?: return
         val folder = root ?: return
         val names = all ?: return
         looking = scope.launch {
@@ -108,6 +122,13 @@ internal class QuickInput(
             }
             isLoading = false
         }
+    }
+
+    private suspend fun list() {
+        val outline = outline()
+        symbols = outline.symbols
+        // Starts at the symbol around the cursor.
+        if (parseQuick(text.text) == QuickQuery.Symbols("")) selected = maxOf(0, outline.current)
     }
 
     private companion object {

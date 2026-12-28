@@ -15,6 +15,7 @@ import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.editor.KeyAction
+import io.github.theaeltra.lacecode.editor.Outline
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostMessages
@@ -98,6 +99,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         private set
 
     val find = Find(scope, notices) { view }
+    val caret = Caret(scope)
     val rowKeys by derivedStateOf { parseRowKeys(state.keyRow ?: DEFAULT_ROW_KEYS) }
     val commands: List<WorkbenchCommand> = commands(this)
     private val terminalCommands = commands.filter { it.worksInTerminal }
@@ -212,6 +214,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         shown = null
         project = null
         isDrawerOpen = false
+        caret.update(null)
         return true
     }
 
@@ -334,15 +337,25 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         goToTarget()
     }
 
+    fun goBack() {
+        project?.editors?.places?.back()?.let { openAt(it.path, it.line, it.column, keep = false) }
+    }
+
+    fun goForward() {
+        project?.editors?.places?.forward()?.let { openAt(it.path, it.line, it.column, keep = false) }
+    }
+
     private var isQuickFromTerminal = false
 
-    /** [start] can be `>` for commands or `:` for a line. */
+    /** [start] can be `>` for commands, `@` for symbols, or `:` for a line. */
     fun openQuick(start: String) {
         if (quick == null) isQuickFromTerminal = isTerminalFocused
         quick?.stop()
         val editors = project?.editors
         val recent = editors?.recent.orEmpty().filter { it != editors?.active?.path }
-        quick = QuickInput(scope, host.search, project?.root, recent, start)
+        quick = QuickInput(scope, host.search, project?.root, recent, start) {
+            document?.outline() ?: Outline(emptyList(), -1)
+        }
     }
 
     fun closeQuick() {
@@ -368,6 +381,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             view.refresh()
         }
         goToTarget()
+        followCursor()
+    }
+
+    private fun followCursor() {
+        val file = shown
+        val document = view?.document?.takeIf { it === file?.text }
+        caret.update(document)
+        // While another file is on its way, the old one is still shown.
+        if (file == null || document == null || file !== activeFile || file.target != null) return
+        project?.editors?.places?.visit(Place(file.path, document.caretLine, document.caretCharacter))
     }
 
     private fun goToTarget() {
@@ -386,7 +409,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view.onChanged = {
             shown?.let { if (view.document === it.text) project?.editors?.onChanged(it) }
             find.onChanged()
+            followCursor()
         }
+        view.onStyled = ::followCursor
         view.interceptText = keys::interceptText
         view.interceptEscape = { find.isOpen.also { if (it) find.close() } }
         view.addsCursor = keys::takeAlt

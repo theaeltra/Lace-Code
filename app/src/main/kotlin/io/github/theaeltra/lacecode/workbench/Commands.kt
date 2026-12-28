@@ -98,6 +98,24 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             isEnabled = hasText,
         ) { workbench.openQuick(":") },
         WorkbenchCommand(
+            "workbench.action.gotoSymbol",
+            R.string.go_to_symbol,
+            Shortcut("O", KeyEvent.KEYCODE_O, ctrl = true, shift = true),
+            isEnabled = hasText,
+        ) { workbench.openQuick("@") },
+        WorkbenchCommand(
+            "workbench.action.navigateBack",
+            R.string.go_back,
+            Shortcut("-", KeyEvent.KEYCODE_MINUS, ctrl = true, alt = true),
+            isEnabled = { workbench.project?.editors?.places?.canGoBack == true },
+        ) { workbench.goBack() },
+        WorkbenchCommand(
+            "workbench.action.navigateForward",
+            R.string.go_forward,
+            Shortcut("-", KeyEvent.KEYCODE_MINUS, ctrl = true, shift = true),
+            isEnabled = { workbench.project?.editors?.places?.canGoForward == true },
+        ) { workbench.goForward() },
+        WorkbenchCommand(
             "workbench.action.files.openFolder",
             R.string.open_folder,
             Shortcut("O", KeyEvent.KEYCODE_O, ctrl = true),

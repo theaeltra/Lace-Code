@@ -90,7 +90,7 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 
 - [ ] Command Palette and Quick Open (NAV-1). Built, waiting for the phone test.
 - [ ] Project search and replace with preview (NAV-2). Built, waiting for the phone test.
-- [ ] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3)
+- [ ] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3). Built, waiting for the phone test.
 - [ ] Diff view, with Compare for conflicts (rest of EDT-4), reused later for agents
 - [ ] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9)
 - [ ] Folder trust (SEC-1)

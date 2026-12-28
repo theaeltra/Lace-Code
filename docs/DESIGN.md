@@ -40,7 +40,9 @@ A VS Code user should find everything on the first try. Keep the names, icons, p
 | ⋮ | Save, find, split, share, all commands |
 | Status bar | The whole bar is one target. It opens a sheet with branch, problems, language, indentation, encoding, and line endings as large rows. |
 
-With the keyboard open, hide the status bar. In landscape on a phone, also merge the tabs into the file name.
+Below the tabs is a breadcrumb row, 32dp: back, forward, then the folders, the file, and the symbols around the cursor. A folder opens in the Explorer, the file and the symbols open Quick Open with `@`. The status bar shows the line and column, because the path is in the breadcrumbs.
+
+With the keyboard open, hide the status bar and the breadcrumbs. In landscape on a phone, also merge the tabs into the file name.
 
 ### Drawer
 

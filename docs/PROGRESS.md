@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
-- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host).
-- **Next task:** breadcrumbs, back and forward, and symbols, then the rest of Phase 4 in order.
+- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`).
+- **Next task:** the diff view with Compare for conflicts, then the rest of Phase 4 in order.
 - **Waiting for the owner:** a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -61,6 +61,7 @@ Phase 4, first build after dev-28:
 
 1. Tap the file name in the title bar, or press Ctrl+P: recent files first, then a few letters of a name, `name:12`, `:12`, and `>` for commands. The keyboard comes up, and after closing the cursor is back in the text.
 2. Search in the side bar, or Ctrl+Shift+F: results while typing, a tap opens the place. Limit it to a folder with the `…` button. Then replace one result, one file, and everything, and undo it. Try it also with a file that has unsaved text: the change must appear in the editor and Undo there must work.
+3. The row below the tabs shows folders, file, and the function around the cursor. Tap the file name there, or press Ctrl+Shift+O: all symbols of the file, a few letters narrow them. Jump to a few places and files, then use the back and forward arrows.
 
 For the end of Phase 2:
 

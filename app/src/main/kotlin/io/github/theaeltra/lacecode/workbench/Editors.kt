@@ -47,6 +47,8 @@ internal class Editors(
     var recent: List<HostPath> = emptyList()
         private set
 
+    val places = Places()
+
     /** Waits for the user to say what happens to its unsaved text. */
     var closing by mutableStateOf<OpenFile?>(null)
 
@@ -503,6 +505,7 @@ internal class Editors(
         // What was there before was replaced.
         open.filter { it.path.isIn(to) && !it.path.isIn(from) && !it.isDirty }.forEach(::closeNow)
         recent = recent.map { it.moved(from, to) }.distinct()
+        places.onMoved(from, to)
         for (file in open.filter { it.path.isIn(from) }) {
             file.path = file.path.moved(from, to)
             // The unsaved text names its file.
@@ -515,6 +518,7 @@ internal class Editors(
 
     fun onDeleted(path: HostPath) {
         recent = recent.filter { !it.isIn(path) }
+        places.onDeleted(path)
         for (file in open.filter { it.path.isIn(path) }) if (file.isDirty) markDeleted(file) else closeNow(file)
     }
 

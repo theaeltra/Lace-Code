@@ -59,11 +59,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.editor.CodeSymbol
+import io.github.theaeltra.lacecode.editor.findSymbols
 import io.github.theaeltra.lacecode.host.FoundFile
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import kotlinx.coroutines.flow.first
+
+/** Deeper symbols would leave no room for their names. */
+private const val MAX_INDENT = 6
 
 private class Choice(
     val key: String,
@@ -71,10 +76,11 @@ private class Choice(
     val detail: AnnotatedString? = null,
     val shortcut: String? = null,
     val icon: Codicon? = null,
+    val indent: Int = 0,
     val run: () -> Unit,
 )
 
-/** Files, commands, and lines at the top of the screen. A tap beside it closes it. */
+/** Files, commands, symbols, and lines at the top of the screen. A tap beside it closes it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickOpen(workbench: Workbench, quick: QuickInput) {
@@ -93,6 +99,7 @@ internal fun QuickOpen(workbench: Workbench, quick: QuickInput) {
     val query = parseQuick(quick.text.text)
     val choices = when (query) {
         is QuickQuery.Commands -> commandChoices(workbench, query.words)
+        is QuickQuery.Symbols -> symbolChoices(workbench, quick.symbols.orEmpty(), query.name)
         is QuickQuery.Line -> lineChoices(workbench, query)
         is QuickQuery.Files -> quick.root?.let { root ->
             quick.files.map { file -> fileChoice(file, root) { workbench.openAt(file.path, query.line, query.column) } }
@@ -133,6 +140,11 @@ internal fun QuickOpen(workbench: Workbench, quick: QuickInput) {
             )
             val note = when {
                 query is QuickQuery.Commands && choices.isEmpty() -> stringResource(R.string.no_commands)
+                query is QuickQuery.Symbols && choices.isEmpty() -> when {
+                    workbench.document == null -> stringResource(R.string.no_open_files)
+                    quick.symbols == null -> null
+                    else -> stringResource(R.string.no_symbols)
+                }
                 query is QuickQuery.Line && choices.isEmpty() ->
                     workbench.document?.let { stringResource(R.string.type_a_line, it.lineCount) }
                         ?: stringResource(R.string.no_open_files)
@@ -225,7 +237,8 @@ private fun ChoiceRow(choice: Choice, isSelected: Boolean, onClick: () -> Unit) 
             .background(background, MaterialTheme.shapes.small)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { selected = isSelected }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(start = 16.dp * minOf(choice.indent, MAX_INDENT)),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,6 +274,23 @@ private fun commandChoices(workbench: Workbench, words: List<String>): List<Choi
         )
     }
     return choices
+}
+
+@Composable
+private fun symbolChoices(workbench: Workbench, symbols: List<CodeSymbol>, name: String): List<Choice> {
+    val strong = SpanStyle(color = LaceTheme.colors["textLink.foreground"], fontWeight = FontWeight.Bold)
+    return remember(symbols, name, strong) {
+        findSymbols(symbols, name).map { found ->
+            val symbol = found.symbol
+            Choice(
+                key = "symbol-${found.index}",
+                title = marked(symbol.name, 0, symbol.name.length, found.matches, strong),
+                detail = if (name.isEmpty()) null else found.inside?.let { AnnotatedString(it) },
+                icon = symbolIcon(symbol.kind),
+                indent = if (name.isEmpty()) symbol.depth else 0,
+            ) { workbench.goTo(symbol.line, symbol.column) }
+        }
+    }
 }
 
 @Composable

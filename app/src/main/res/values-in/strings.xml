@@ -309,7 +309,7 @@
     <string name="looking_for_files">Mencari file…</string>
     <string name="no_files_found">Tidak ada file yang cocok</string>
     <string name="type_for_commands">Ketik &gt; untuk melihat perintah</string>
-    <string name="quick_open_hint">Nama file, &gt; untuk perintah, : untuk baris</string>
+    <string name="quick_open_hint">Nama file, &gt; untuk perintah, @ untuk simbol, : untuk baris</string>
     <string name="search">Search</string>
     <string name="find_in_files">Cari di semua file</string>
     <string name="replace_in_files">Ganti di semua file</string>
@@ -327,4 +327,11 @@
     <string name="could_not_replace">Tidak bisa mengganti di %1$s. %2$s</string>
     <string name="replace_stopped">Tidak bisa mengganti. %1$s</string>
     <string name="not_undone">File yang sudah berubah lagi dibiarkan: %1$d.</string>
+
+    <!-- Breadcrumbs, back and forward -->
+    <string name="go_to_symbol">Ke Simbol…</string>
+    <string name="no_symbols">Tidak ada simbol di file ini.</string>
+    <string name="go_back">Kembali ke Posisi Sebelumnya</string>
+    <string name="go_forward">Maju ke Posisi Berikutnya</string>
+    <string name="line_and_column">Ln %1$d, Col %2$d</string>
 </resources>

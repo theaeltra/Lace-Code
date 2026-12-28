@@ -309,7 +309,7 @@
     <string name="looking_for_files">Looking for files…</string>
     <string name="no_files_found">No matching files</string>
     <string name="type_for_commands">Type &gt; to see the commands</string>
-    <string name="quick_open_hint">File name, &gt; for commands, : for a line</string>
+    <string name="quick_open_hint">File name, &gt; for commands, @ for symbols, : for a line</string>
     <string name="search">Search</string>
     <string name="find_in_files">Find in Files</string>
     <string name="replace_in_files">Replace in Files</string>
@@ -327,4 +327,11 @@
     <string name="could_not_replace">Couldn\'t replace in %1$s. %2$s</string>
     <string name="replace_stopped">Couldn\'t replace. %1$s</string>
     <string name="not_undone">Files that changed again were left as they are: %1$d.</string>
+
+    <!-- Breadcrumbs, back and forward -->
+    <string name="go_to_symbol">Go to Symbol…</string>
+    <string name="no_symbols">No symbols found in this file.</string>
+    <string name="go_back">Go Back</string>
+    <string name="go_forward">Go Forward</string>
+    <string name="line_and_column">Ln %1$d, Col %2$d</string>
 </resources>

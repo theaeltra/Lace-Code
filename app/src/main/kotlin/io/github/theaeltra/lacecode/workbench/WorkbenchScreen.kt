@@ -124,7 +124,10 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if (!isPanelFull) {
-                    if (project.editors.open.isNotEmpty()) Tabs(workbench, project)
+                    if (project.editors.open.isNotEmpty()) {
+                        Tabs(workbench, project)
+                        if (!WindowInsets.isImeVisible) Breadcrumbs(workbench, project)
+                    }
                     EditorPane(workbench, project, Modifier.weight(1f))
                 }
                 if (isPanelOpen) TerminalPanel(workbench, terminals, Modifier.weight(1f))
@@ -375,7 +378,8 @@ private fun StatusBar(workbench: Workbench, project: Project) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = HostText.display(file.path.relativeTo(project.root)),
+            text = workbench.caret.place?.let { stringResource(R.string.line_and_column, it.line, it.column) }
+                ?: HostText.display(file.path.relativeTo(project.root)),
             modifier = Modifier.weight(1f),
             color = color,
             fontSize = 12.sp,

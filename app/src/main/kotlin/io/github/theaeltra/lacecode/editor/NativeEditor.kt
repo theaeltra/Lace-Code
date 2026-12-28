@@ -90,6 +90,9 @@ internal object NativeEditor {
     /** The position of a line and a column in characters, both counted from 1. */
     external fun positionOf(handle: Long, line: Int, column: Int): Int
 
+    /** The definitions in the text, as a JSON array. For a worker thread. */
+    external fun symbols(handle: Long): String
+
     /**
      * Marks what is found, unless the text changes meanwhile. For a worker thread.
      * [options] are the bits of `SearchQuery`. Returns what is wrong with a

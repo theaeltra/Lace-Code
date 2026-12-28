@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.editor
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Content of a text at one moment. */
@@ -40,7 +41,7 @@ internal interface EditedText : AutoCloseable {
 
 /** An open text. Only for the main thread, except [open]. */
 internal class EditorDocument private constructor(private val handle: Long) : EditedText {
-    private val state = LongArray(19)
+    private val state = LongArray(23)
     private val place = IntArray(2)
     private val rowText = arrayOfNulls<String>(1)
     private val window = IntArray(4)
@@ -88,6 +89,16 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     /** The selected match, or -1. */
     val matchIndex get() = state[18].toInt()
+
+    /** Where the main cursor is. Both start at 1, and the column counts characters. */
+    val caretLine get() = state[19].toInt()
+    val caretCharacter get() = state[20].toInt()
+
+    /** The innermost of the [outline] around the cursor, or -1. */
+    val symbolIndex get() = state[21].toInt()
+
+    /** Changes with the symbols of the text. */
+    val outlineRevision get() = state[22]
 
     init {
         NativeEditor.state(handle, state)
@@ -204,6 +215,15 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     /** The position of a line and a column in characters, both counted from 1. */
     fun positionOf(line: Int, column: Int): Int = NativeEditor.positionOf(handle, line, column)
+
+    /** Takes over what the highlighting thread has found. */
+    fun sync() = NativeEditor.state(handle, state)
+
+    suspend fun outline(): Outline {
+        val symbols = withContext(Dispatchers.Default) { codeSymbols(JSONArray(NativeEditor.symbols(handle))) }
+        sync()
+        return Outline(symbols, symbolIndex)
+    }
 
     /** Marks what is found. Returns what is wrong with a regular expression, or null. */
     suspend fun search(query: SearchQuery): String? {

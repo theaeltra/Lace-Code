@@ -1,6 +1,9 @@
 package io.github.theaeltra.lacecode.workbench
 
 import androidx.compose.ui.text.input.TextFieldValue
+import io.github.theaeltra.lacecode.editor.CodeSymbol
+import io.github.theaeltra.lacecode.editor.Outline
+import io.github.theaeltra.lacecode.editor.SymbolKind
 import io.github.theaeltra.lacecode.host.FoundFile
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostPath
@@ -49,6 +52,8 @@ class QuickInputTest {
     @Test
     fun readsWhatWasAskedFor() {
         assertEquals(QuickQuery.Commands(listOf("fold", "all")), parseQuick("> fold  all"))
+        assertEquals(QuickQuery.Symbols(""), parseQuick("@"))
+        assertEquals(QuickQuery.Symbols("ma:1"), parseQuick("@ma:1"))
         assertEquals(QuickQuery.Line(0, 0), parseQuick(":"))
         assertEquals(QuickQuery.Line(12, 0), parseQuick(":12"))
         assertEquals(QuickQuery.Line(12, 3), parseQuick(":12:3"))
@@ -100,6 +105,24 @@ class QuickInputTest {
         quick.onTyped(TextFieldValue(">fo"))
         assertEquals(listOf("refresh"), search.asked)
         assertNull(quick.problem)
+    }
+
+    @Test
+    fun symbolsStartAtTheCursor() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val symbols = List(3) { CodeSymbol("s$it", SymbolKind.Function, 0, it + 1, 1) }
+        var asked = 0
+        val quick = QuickInput(scope, search, root, emptyList(), "") {
+            asked++
+            Outline(symbols, 2)
+        }
+        assertNull(quick.symbols)
+        quick.onTyped(TextFieldValue("@"))
+        assertEquals(symbols, quick.symbols)
+        assertEquals(2, quick.selected)
+        quick.onTyped(TextFieldValue("@s"))
+        assertEquals(0, quick.selected)
+        assertEquals(1, asked)
     }
 
     @Test

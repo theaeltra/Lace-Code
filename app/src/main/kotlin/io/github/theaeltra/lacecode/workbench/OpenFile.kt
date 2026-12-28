@@ -25,7 +25,7 @@ internal sealed interface Content {
 }
 
 /** A place as compilers write it. Both numbers start at 1. */
-internal class LineTarget(val line: Int, val column: Int)
+internal data class LineTarget(val line: Int, val column: Int)
 
 /** One tab. Only for the main thread. */
 internal class OpenFile(val id: String, path: HostPath, preview: Boolean) {

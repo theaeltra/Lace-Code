@@ -47,7 +47,15 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     private val scroller = OverScroller(context)
     private val menu = EditorMenu(this)
     private val touch = EditorTouch(this)
-    private val onHighlighted: () -> Unit = { postInvalidateOnAnimation() }
+    private val styled = Runnable {
+        document?.sync()
+        onStyled?.invoke()
+    }
+    private val onHighlighted: () -> Unit = {
+        postInvalidateOnAnimation()
+        removeCallbacks(styled)
+        post(styled)
+    }
     private val blink = Runnable {
         caretOn = !caretOn
         invalidate()
@@ -73,6 +81,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
 
     /** Called after each change of the text or the selection. */
     var onChanged: (() -> Unit)? = null
+
+    /** Called when there are new colors or symbols. */
+    var onStyled: (() -> Unit)? = null
 
     /** Nanoseconds from an edit until its frame was handed over. Needs Android 10. */
     var onEditDrawn: ((Long) -> Unit)? = null
@@ -666,6 +677,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         release(document)
         removeCallbacks(blink)
         removeCallbacks(hideScrollbar)
+        removeCallbacks(styled)
         menu.hide()
         touch.cancel()
         stopScrolling()
