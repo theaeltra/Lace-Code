@@ -72,6 +72,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var page by mutableStateOf(Page.Main)
     var quick by mutableStateOf<QuickInput?>(null)
         private set
+
+    /** Covers the editor. */
+    var review by mutableStateOf<Review?>(null)
+        private set
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
@@ -138,7 +142,11 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
         scope.launch {
             host.events.collect {
-                if (it.name == "watch.changed") project?.onChanges(HostMessages.changes(it.data))
+                if (it.name != "watch.changed") return@collect
+                val changes = HostMessages.changes(it.data)
+                project?.onChanges(changes)
+                val review = review ?: return@collect
+                if (changes.rescan || changes.paths.any(review.file.path::isIn)) review.load()
             }
         }
     }
@@ -147,6 +155,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         val current = connection.info.home
         if (state.home != current) update { copy(home = current) }
         project?.onConnected()
+        review?.load()
     }
 
     private fun update(change: AppState.() -> AppState) {
@@ -208,6 +217,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             return false
         }
         find.close()
+        closeReview()
         quick?.stop()
         quick = null
         view?.show(null, null)
@@ -315,6 +325,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     /** Opens a file from the explorer. After one tap the drawer waits a moment, in case a second one follows. */
     fun openFile(path: HostPath, keep: Boolean) {
+        closeReview()
         project?.editors?.open(path, keep)
         closingDrawer?.cancel()
         closingDrawer = scope.launch {
@@ -333,8 +344,24 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     fun goTo(line: Int, column: Int) {
         if (line <= 0) return
+        closeReview()
         activeFile?.target = LineTarget(line, column.coerceAtLeast(1))
         goToTarget()
+    }
+
+    /** Shows how the text of [file] differs from the version on disk. */
+    fun compare(file: OpenFile) {
+        val project = project ?: return
+        hideKeyboard()
+        closeDrawer()
+        closeReview()
+        if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
+        review = Review(scope, file, project.editors).also { it.load() }
+    }
+
+    fun closeReview() {
+        review?.stop()
+        review = null
     }
 
     fun goBack() {

@@ -64,6 +64,10 @@ The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Co
 
 Do not open the drawer with a swipe from the screen edge alone, because Android uses that for Back.
 
+### Comparing
+
+A comparison takes the place of the tabs and the editor. It is one list: removed lines, then added ones, each with a sign and a color. Equal lines far from a change fold into a row that opens on tap. Every change has its own button, and the bottom has the buttons for the whole file. A tap on a line goes there in the editor.
+
 ### Panel
 
 Terminal, Problems, and Output share a bottom panel with three heights: closed, half, and full. The terminal opens at full height on a phone when the keyboard is open. Back closes the keyboard first, then the panel, then the drawer.

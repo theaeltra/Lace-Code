@@ -334,4 +334,17 @@
     <string name="go_back">Kembali ke Posisi Sebelumnya</string>
     <string name="go_forward">Maju ke Posisi Berikutnya</string>
     <string name="line_and_column">Ln %1$d, Col %2$d</string>
+    <string name="compare">Bandingkan</string>
+    <string name="compare_with_saved">Bandingkan dengan yang tersimpan</string>
+    <string name="no_differences">Tidak ada perbedaan.</string>
+    <string name="only_endings_differ">Teksnya sama. Hanya akhir baris atau tanda urutan byte yang berbeda.</string>
+    <string name="change_count">Perubahan: %1$d</string>
+    <string name="previous_change">Perubahan sebelumnya</string>
+    <string name="next_change">Perubahan berikutnya</string>
+    <string name="unchanged_lines">Tampilkan %1$d baris yang sama</string>
+    <string name="at_line">Baris %1$d</string>
+    <string name="take_from_disk">Pakai dari disk</string>
+    <string name="side_disk">Di disk</string>
+    <string name="side_mine">Milik Anda</string>
+    <string name="too_large_to_compare">File ini terlalu besar untuk dibandingkan.</string>
 </resources>

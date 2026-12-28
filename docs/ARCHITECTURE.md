@@ -133,7 +133,7 @@ Versions were checked in December 2026.
 | Watching | `notify` 9.0 | Works in Termux home [phone]. It also reports file opens, so filter `Access` events. |
 | Search | `ignore`, `nucleo-matcher`, `regex` | Works [phone] |
 | Fuzzy match | `nucleo-matcher` 0.3 | Compiles [phone] |
-| Diff | `similar` 3.3 | Compiles [phone] |
+| Diff | `similar` 3.3, in `lace-editor`. The app compares, also for Git, so there is one diff view. | Tested in Termux |
 | Async | `tokio` 1.55 in host and client | Compiles [phone] |
 | Agents | `agent-client-protocol` 5.10, protocol v1 | Not compiled yet |
 | Git | The `git` program in Termux | — |

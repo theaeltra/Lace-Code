@@ -109,6 +109,11 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
     // With the keyboard open, half of what is left would be too small on a phone.
     val isPanelFull = terminals.height == PanelHeight.Full ||
         isPanelOpen && !isWide && workbench.isTerminalFocused && WindowInsets.isImeVisible
+    val review = workbench.review?.takeIf { it.file === active }
+    LaunchedEffect(active) {
+        if (workbench.review?.file !== active) workbench.closeReview()
+    }
+    BackHandler(enabled = review != null) { workbench.closeReview() }
     BackHandler(enabled = isPanelOpen) { workbench.closePanel() }
 
     Column(Modifier.fillMaxSize()) {
@@ -123,7 +128,9 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (!isPanelFull) {
+                if (!isPanelFull && review != null) {
+                    ReviewPane(workbench, review, Modifier.weight(1f))
+                } else if (!isPanelFull) {
                     if (project.editors.open.isNotEmpty()) {
                         Tabs(workbench, project)
                         if (!WindowInsets.isImeVisible) Breadcrumbs(workbench, project)
@@ -220,6 +227,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                 ids = listOf(
                     "workbench.action.files.save",
                     "workbench.action.files.saveAll",
+                    "workbench.files.action.compareWithSaved",
                     "undo",
                     "redo",
                     "actions.find",

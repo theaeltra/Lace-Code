@@ -42,7 +42,7 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
     val tokens = LaceTheme.tokens
 
     Column(modifier.background(colors["editor.background"])) {
-        if (file != null) ConflictBanner(editors, file)
+        if (file != null) ConflictBanner(workbench, editors, file)
         if (file?.text != null && workbench.find.isOpen) FindBar(workbench.find)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (editors.open.isEmpty()) {
@@ -122,7 +122,7 @@ private fun BoxScope.NoOpenFiles(workbench: Workbench) {
 }
 
 @Composable
-private fun ConflictBanner(editors: Editors, file: OpenFile) {
+private fun ConflictBanner(workbench: Workbench, editors: Editors, file: OpenFile) {
     val conflict = file.conflict ?: return
     Column(
         modifier = Modifier
@@ -142,6 +142,7 @@ private fun ConflictBanner(editors: Editors, file: OpenFile) {
         Row(modifier = Modifier.align(Alignment.End)) {
             when (conflict) {
                 Conflict.Changed -> {
+                    TextAction(R.string.compare) { workbench.compare(file) }
                     TextAction(R.string.use_disk) { editors.useDisk(file) }
                     TextAction(R.string.keep_mine) { editors.keepMine(file) }
                 }

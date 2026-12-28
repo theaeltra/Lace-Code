@@ -115,6 +115,26 @@ internal object NativeEditor {
         version: Long,
         only: IntArray,
     ): Boolean
+
+    /**
+     * Compares two versions of a file, for `textDiff`. All text goes to the first
+     * place of [text]. Empty when one of them is not UTF-8. For a worker thread.
+     */
+    external fun diff(old: ByteArray, new: ByteArray, fileName: String, tab: Int, text: Array<String?>): IntArray
+
+    /**
+     * Replaces the lines from [first] to before [end] by lines of [source], as one
+     * undo step. False when the text has another [version] now.
+     */
+    external fun takeLines(
+        handle: Long,
+        version: Long,
+        first: Int,
+        end: Int,
+        source: ByteArray,
+        sourceFirst: Int,
+        sourceEnd: Int,
+    ): Boolean
 }
 
 /** The order matches `motion` in `crates/lace-jni/src/editor.rs`. */

@@ -334,4 +334,17 @@
     <string name="go_back">Go Back</string>
     <string name="go_forward">Go Forward</string>
     <string name="line_and_column">Ln %1$d, Col %2$d</string>
+    <string name="compare">Compare</string>
+    <string name="compare_with_saved">Compare with Saved</string>
+    <string name="no_differences">There are no differences.</string>
+    <string name="only_endings_differ">The text is the same. Only the line endings or the byte order mark differ.</string>
+    <string name="change_count">Changes: %1$d</string>
+    <string name="previous_change">Previous change</string>
+    <string name="next_change">Next change</string>
+    <string name="unchanged_lines">Show %1$d unchanged lines</string>
+    <string name="at_line">Line %1$d</string>
+    <string name="take_from_disk">Use from disk</string>
+    <string name="side_disk">On disk</string>
+    <string name="side_mine">Yours</string>
+    <string name="too_large_to_compare">This file is too large to compare.</string>
 </resources>

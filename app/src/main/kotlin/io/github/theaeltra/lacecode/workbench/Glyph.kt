@@ -54,6 +54,7 @@ internal enum class Codicon(val code: Int) {
     Link(0xEB15),
     Check(0xEAB2),
     Copy(0xEBCC),
+    Discard(0xEAE2),
     Trash(0xEA81),
     Move(0xEB22),
     CaseSensitive(0xEAB1),

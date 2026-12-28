@@ -8,6 +8,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.editor.Snapshot
 import io.github.theaeltra.lacecode.host.Expected
+import io.github.theaeltra.lacecode.host.FileContent
 import io.github.theaeltra.lacecode.host.FileVersion
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostFiles
@@ -388,11 +389,17 @@ internal class Editors(
 
     // Changes from outside
 
-    /** Overwrites the version on disk the user was told about, not a newer one. */
-    fun keepMine(file: OpenFile) {
+    /** Reads the file to compare it with its text. A conflict is found and marked on the way. */
+    suspend fun readDisk(file: OpenFile, limit: Long): FileContent = file.lock.withLock {
+        check(file)
+        files.read(file.path, limit)
+    }
+
+    /** Overwrites the version on disk the user was told about or has [seen], not a newer one. */
+    fun keepMine(file: OpenFile, seen: FileVersion? = null) {
         scope.launch {
             file.lock.withLock {
-                file.version = file.onDisk
+                file.version = seen ?: file.onDisk
                 write(file, direct = false)
             }
         }

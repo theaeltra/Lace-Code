@@ -87,6 +87,23 @@ internal class FakeText(content: ByteArray) : EditedText {
         return true
     }
 
+    override fun takeLines(
+        version: Long,
+        first: Int,
+        end: Int,
+        source: ByteArray,
+        sourceFirst: Int,
+        sourceEnd: Int,
+    ): Boolean {
+        if (version != this.version) return false
+        before = text
+        val lines = text.lines()
+        text = (lines.take(first) + String(source).lines().subList(sourceFirst, sourceEnd) + lines.drop(end))
+            .joinToString("\n")
+        this.version++
+        return true
+    }
+
     override fun undo() {
         text = before
         version++

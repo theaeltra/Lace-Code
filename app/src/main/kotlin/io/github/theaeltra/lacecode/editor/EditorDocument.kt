@@ -36,6 +36,12 @@ internal interface EditedText : AutoCloseable {
     /** Replaces matches of [list] as one undo step. False when the text has changed since [version]. */
     fun replace(query: SearchQuery, replacement: String, version: Long, only: List<Int>): Boolean
 
+    /**
+     * Replaces the lines from [first] to before [end] by lines of [source], as one
+     * undo step. False when the text has changed since [version].
+     */
+    fun takeLines(version: Long, first: Int, end: Int, source: ByteArray, sourceFirst: Int, sourceEnd: Int): Boolean
+
     fun undo()
 }
 
@@ -146,6 +152,19 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
             )
         }
         return replaced
+    }
+
+    override fun takeLines(
+        version: Long,
+        first: Int,
+        end: Int,
+        source: ByteArray,
+        sourceFirst: Int,
+        sourceEnd: Int,
+    ): Boolean {
+        var taken = false
+        change { taken = NativeEditor.takeLines(handle, version, first, end, source, sourceFirst, sourceEnd) }
+        return taken
     }
 
     override fun undo() = run(Command.Undo)

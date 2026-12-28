@@ -138,6 +138,11 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             run = editors { saveAll() },
         ),
         WorkbenchCommand(
+            "workbench.files.action.compareWithSaved",
+            R.string.compare_with_saved,
+            isEnabled = { workbench.activeFile?.let { it.isDirty && it.conflict != Conflict.Deleted } == true },
+        ) { workbench.activeFile?.let(workbench::compare) },
+        WorkbenchCommand(
             "workbench.action.closeActiveEditor",
             R.string.close_editor,
             Shortcut("W", KeyEvent.KEYCODE_W, ctrl = true),
