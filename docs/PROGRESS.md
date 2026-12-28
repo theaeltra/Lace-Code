@@ -4,9 +4,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 0. All code is written. The Rust side is tested in Termux. The app is compiled, unit tested, and signed in CI, and the owner has started testing it on his phone.
-- **Next task:** the phone test below. Phase 0 is a gate, so Phase 1 starts after it passes.
-- **Waiting for the owner:** results of the phone test, best with the text from "Copy log".
+- **Phase:** 0. All code is written and the connection works on the owner's phone, even right after a restart. Two phone tests are open, see below.
+- **Next task:** Phase 1, once the owner agrees to start it with those two tests open.
+- **Waiting for the owner:** that decision, and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -19,24 +19,24 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Bash receives 5 MB over `/dev/tcp` | Within Termux | 48 ms |
 | 2026-12 | Host built by CI: first install and connection | Within Termux | 332 ms |
 | 2026-12 | Same, already installed | Within Termux | 92 ms |
+| 2026-12 | Connection right after a phone restart, host already installed | Phone, dev-5 | 2,296 ms |
+| 2026-12 | Request round trip, median of 21 | Phone, dev-5, right after restart | 1,425 µs |
+| 2026-12 | List `~/projects`, 9 entries | Phone, dev-5, right after restart | 18 ms |
 
 ## Confirmed on the phone
 
-Build dev-4, Termux 0.118.3 open, Android 16:
+Builds dev-4 and dev-5, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
-- After the setup command, the app installed the host in Termux and started it. This was seen from the Termux side. The app's own log and timings are still to come.
+- After a restart of the phone, the app connected without Termux being opened first. Seen in the log and from the Termux side.
+- Updating to dev-5 replaced the host and removed the dev-4 folder. Seen from the Termux side.
+- The owner reports that swiping the app away, Exit in Termux, and a force stop also work. No log for these.
 
 ## Waiting for phone test
 
-The list in Phase 0 of `docs/ROADMAP.md`. Order that needs the fewest reinstalls:
-
-1. Install and follow only the screen. Started with dev-4, see above. Still needed: the log after connecting.
-2. Note the connection time, then swipe the app away and open it again. The log should show the same process number.
-3. Repeat with Termux in the background, after a force stop, and before Termux was opened after a restart.
-4. Screen off for 30 minutes, then open the app again.
-5. Install the next build over this one. The helper version should change.
+1. The host survives 30 minutes with the screen off. The owner reported all tests as done, but only 6 minutes lay between getting the list and his log, so this one is still open.
+2. Termux missing at first, and Lace Code installed before Termux. **Never ask the owner to test this on his phone:** uninstalling Termux deletes all his projects. Use another phone or an emulator.
 
 ## Open problems
 

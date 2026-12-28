@@ -29,12 +29,13 @@ The whole product depends on this, so it comes before any interface work.
 
 **Phone test**
 
-- [ ] Fresh install: setup succeeds by following only what is on screen
-- [ ] Connects with Termux open, in the background, not started since boot, and after a force stop
-- [ ] Each missing setup step is named correctly
-- [ ] The host survives the app being swiped away, and the app reattaches
+- [x] Fresh install: setup succeeds by following only what is on screen
+- [x] Connects with Termux open, in the background, not started since boot, and after a force stop
+- [x] A missing permission and `allow-external-apps` are named correctly
+- [ ] A missing Termux is named correctly
+- [x] The host survives the app being swiped away, and the app reattaches
 - [ ] The host survives 30 minutes with the screen off
-- [ ] Updating the app updates the host
+- [x] Updating the app updates the host
 - [ ] Works when Lace Code was installed before Termux
 
 **Done when** all of the above pass and the start times are in `docs/PROGRESS.md`.
