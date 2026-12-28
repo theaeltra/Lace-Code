@@ -1,1 +1,69 @@
-fn main() {}
+//! The part of Lace Code that runs inside Termux. The app starts it through
+//! the bootstrap script. See `docs/PROTOCOL.md`.
+
+mod control;
+mod files;
+mod host;
+mod paths;
+mod start;
+
+use std::process::ExitCode;
+
+use lace_proto::control::Command;
+
+use crate::paths::Paths;
+
+/// Set by CI to the app's version.
+pub const VERSION: &str = match option_env!("LACE_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
+const USAGE: &str = "\
+Usage: lace-host <command>
+
+  status     Show the running host
+  shutdown   End the running host with its terminals and agents
+  connect    Used by the app. Reads a port and a secret from stdin
+  --version  Show the version";
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let result = match (args.next().as_deref(), args.next()) {
+        (Some("connect"), None) => start::connect().await,
+        (Some("status"), None) => ask(Command::Status).await,
+        (Some("shutdown"), None) => ask(Command::Shutdown).await,
+        (Some("--version"), None) => {
+            println!("lace-host {VERSION}");
+            Ok(())
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("lace-host: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn ask(command: Command) -> std::io::Result<()> {
+    let status = control::ask(&Paths::find()?.socket, &command)
+        .await
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => {
+                std::io::Error::other("no host is running")
+            }
+            _ => error,
+        })?;
+    println!(
+        "lace-host {} (pid {}), protocol {}, terminals: {}, agents: {}",
+        status.version, status.pid, status.protocol, status.terminals, status.agents
+    );
+    Ok(())
+}

@@ -17,9 +17,13 @@ lace_main() {
     mkdir -p "$dir" || exit 22
     temp="$dir/.download.$$"
     trap 'rm -f "$temp"' EXIT
+    : >"$temp" || exit 22
     exec 3<>"/dev/tcp/127.0.0.1/$port" || exit 20
     printf 'BOOT %s\n' "$token" >&3 || exit 20
-    cat <&3 >"$temp" || exit 22
+    error=$(LC_ALL=C cat <&3 2>&1 >"$temp") || case $error in
+      *space* | *quota*) exit 22 ;;
+      *) exit 21 ;;
+    esac
     exec 3>&-
     chmod 700 "$temp" || exit 22
     matches "$temp" || exit 21
@@ -32,7 +36,7 @@ lace_main() {
     case $code in
       0) ;;
       20) echo "lace: cannot reach the app" >&2 ;;
-      21) echo "lace: the download is damaged" >&2 ;;
+      21) echo "lace: the download did not arrive intact" >&2 ;;
       *) echo "lace: cannot write to $dir" >&2 ;;
     esac
     [ "$code" = 0 ] || exit "$code"

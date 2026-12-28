@@ -190,6 +190,7 @@ dependencies = [
  "lace-client",
  "lace-link",
  "lace-proto",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
