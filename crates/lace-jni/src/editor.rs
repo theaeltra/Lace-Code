@@ -7,7 +7,9 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
-use lace_editor::{Document, Highlighter, Language, LineEnding, Motion, Style, Utf16Pos};
+use lace_editor::{
+    Document, Highlighter, Language, LineEnding, Motion, Query, Step, Style, Utf16Pos,
+};
 
 use crate::{failed, next_handle};
 
@@ -129,7 +131,7 @@ fn state<'local>(
     handle: jlong,
     out: JLongArray<'local>,
 ) -> Result<()> {
-    let values: Option<[jlong; 15]> = with(handle, |document| {
+    let values: Option<[jlong; 19]> = with(handle, |document| {
         document.refresh();
         let (anchor, head) = document.selection();
         let caret = document.locate(head);
@@ -151,6 +153,10 @@ fn state<'local>(
             document.can_undo().into(),
             document.can_redo().into(),
             (document.line_ending() == LineEnding::Crlf).into(),
+            long(document.indent_width()),
+            long(document.cursor_count()),
+            long(document.match_count()),
+            document.match_index().map_or(-1, long),
         ])
     });
     match values {
@@ -425,6 +431,40 @@ fn run<'local>(
         },
         4 => Document::select_all,
         5 => Document::finish_composing,
+        6 => Document::outdent,
+        7 => Document::indent_lines,
+        8 => |document| document.move_lines(false),
+        9 => |document| document.move_lines(true),
+        10 => |document| document.copy_lines(false),
+        11 => |document| document.copy_lines(true),
+        12 => Document::delete_lines,
+        13 => |document| document.insert_line(false),
+        14 => |document| document.insert_line(true),
+        15 => Document::toggle_comment,
+        16 => Document::go_to_bracket,
+        17 => |document| document.add_cursor_vertical(false),
+        18 => |document| document.add_cursor_vertical(true),
+        19 => Document::select_next_occurrence,
+        20 => Document::select_all_occurrences,
+        21 => |document| {
+            document.single_cursor();
+        },
+        22 => Document::fold_at_cursor,
+        23 => Document::unfold_at_cursor,
+        24 => Document::fold_all,
+        25 => Document::unfold_all,
+        26 => |document| {
+            document.find(Step::Here);
+        },
+        27 => |document| {
+            document.find(Step::Next);
+        },
+        28 => |document| {
+            document.find(Step::Previous);
+        },
+        29 => |document| {
+            document.show_matches(None);
+        },
         _ => return Err(failed(format!("unknown command: {command}"))),
     };
     with(handle, action);
@@ -599,4 +639,103 @@ fn delete_surrounding<'local>(
         }
     });
     Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn add_cursor(handle: jlong, position: jint),
+};
+
+fn add_cursor<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    position: jint,
+) -> Result<()> {
+    with(handle, |document| document.add_cursor(pos(position)));
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn toggle_fold(handle: jlong, line: jint),
+};
+
+fn toggle_fold<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    line: jint,
+) -> Result<()> {
+    with(handle, |document| document.toggle_fold(count(line)));
+    Ok(())
+}
+
+/// The bits are listed in `NativeEditor.kt`.
+fn query(text: &str, options: jint) -> std::result::Result<Query, String> {
+    Query::new(text, options & 1 != 0, options & 2 != 0, options & 4 != 0)
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn search(handle: jlong, text: JString, options: jint) -> JString,
+};
+
+/// Marks the matches unless the text changes meanwhile. Returns what is wrong
+/// with a regular expression, or null.
+fn search<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+    options: jint,
+) -> Result<JString<'local>> {
+    let query = match query(&text.try_to_string(env)?, options) {
+        Ok(query) => query,
+        Err(message) => {
+            with(handle, |document| document.show_matches(None));
+            return env.new_string(message);
+        }
+    };
+    if let Some(snapshot) = with(handle, |document| Some(document.snapshot())) {
+        let found = snapshot.find(&query);
+        with(handle, |document| document.show_matches(Some(found)));
+    }
+    Ok(JString::null())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn replace(
+        handle: jlong,
+        text: JString,
+        options: jint,
+        replacement: JString,
+        all: jboolean,
+    ) -> jint,
+};
+
+/// Returns how many matches were replaced when replacing all.
+#[allow(clippy::too_many_arguments, reason = "One call per command")]
+fn replace<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+    options: jint,
+    replacement: JString<'local>,
+    all: jboolean,
+) -> Result<jint> {
+    let replacement = replacement.try_to_string(env)?;
+    let Ok(query) = query(&text.try_to_string(env)?, options) else {
+        return Ok(0);
+    };
+    Ok(with(handle, |document| {
+        if all {
+            int(document.replace_matches(&query, &replacement))
+        } else {
+            document.replace(&query, &replacement);
+            0
+        }
+    }))
 }
