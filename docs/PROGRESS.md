@@ -6,9 +6,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 3, the terminal. The native editor view stays (Phase 1 gate, dev-9).
 - **Phase 2:** all tasks are built, and the owner reports that all of them work in dev-22. Two things of its "Done when" are open: a day of real use, and a full storage. He sent his report 14 minutes after the build, so the day has not passed yet. Ask him about it when 0.1 is ready.
-- **Done in Phase 3:** terminals in the host (`terminals.rs`), tested in Termux with a real shell.
-- **Next task:** the first unchecked one of Phase 3 in the roadmap.
-- **Waiting for the owner:** nothing blocks. The screen-off test whenever it suits him.
+- **Done in Phase 3:** everything is built: terminals in the host (`terminals.rs`, tested in Termux with a real shell), the grid (`lace-term`, unit tests), and the Kotlin panel. The terminal has never been seen on a phone.
+- **Next task:** fix what the phone test of the terminal shows. Then Phase 4.
+- **Waiting for the owner:** the terminal test below, a day of real use, and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -54,6 +54,17 @@ Builds dev-4 to dev-22, Termux 0.118.3, Android 16:
 
 ## Waiting for phone test
 
+Terminal, first build after dev-22:
+
+1. Open the terminal with its button in the title bar. Colors, prompt, and typing with each keyboard. Ctrl then C, Esc, Tab, and arrows from the key row.
+2. `opencode` through ✦, then `vim`, `htop`, `lazygit`, and `less` on a long file: borders without gaps, swipe to scroll, taps where the program uses the mouse.
+3. `cargo build` or another long output stays smooth. `yes` for 10 seconds while a file is saved.
+4. Select with a long press and the handles, copy, paste. Pasting several lines into a plain shell asks first.
+5. Tap `src/main.rs:10:5` in an error, and a `http://localhost` address.
+6. Several terminals, closing one that still runs something, and `exit`.
+7. Start something long, swipe Lace Code away, open it again: the program still runs and its output is there.
+8. Rotate the phone and open the keyboard while `opencode` runs. Emoji and Chinese text.
+
 For the end of Phase 2:
 
 - A day of work on a real project without losing text.
@@ -70,7 +81,6 @@ From earlier phases:
 |---|---|
 | `opencode acp` does not answer `session/new` | OpenCode 2.5.1, two tries of 60 seconds, one in an empty folder. `initialize` works. Phase 5 gate. |
 | A full disk during installation is untested | The script handles it, but Termux offers no simple way to simulate it |
-| Terminal crates were compiled in Termux, not with the NDK | CI in the terminal phase will show. The editor crates build with the NDK. |
 | Typing misses about half of the 120 Hz deadlines | It meets the 60 Hz target. Worth another look only if typing ever feels slow. |
 | Dismissing the permission dialog without an answer may show "Android no longer asks" | Android reports both cases the same way. The app settings still work. |
 

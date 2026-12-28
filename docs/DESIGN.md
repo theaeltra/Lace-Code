@@ -36,7 +36,7 @@ A VS Code user should find everything on the first try. Keep the names, icons, p
 | ☰ | Opens the drawer |
 | File name ▾ | Quick Open. Long press copies the path. |
 | ▷ | Runs the last task. Long press lists tasks. |
-| ✦ | Opens the Agent panel. A dot means it needs an answer. |
+| ✦ | Opens the Agent panel. A dot means it needs an answer. Until that panel exists, it opens the agent's own interface in a terminal. |
 | ⋮ | Save, find, split, share, all commands |
 | Status bar | The whole bar is one target. It opens a sheet with branch, problems, language, indentation, encoding, and line endings as large rows. |
 
@@ -65,6 +65,8 @@ Do not open the drawer with a swipe from the screen edge alone, because Android 
 ### Panel
 
 Terminal, Problems, and Output share a bottom panel with three heights: closed, half, and full. The terminal opens at full height on a phone when the keyboard is open. Back closes the keyboard first, then the panel, then the drawer.
+
+A terminal tab shows the running program. Its header has a keyboard button, because a tap belongs to the program when it uses the mouse. A terminal that ends with code 0 closes by itself. Others stay and say why they ended.
 
 ### Agent panel
 
