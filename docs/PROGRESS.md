@@ -7,7 +7,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
 - **Done in Phase 2:** the host's file operations, and the app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The owner tested dev-15 and reports that all of it works. After that came selecting several items, dragging, Move to, import, export, sharing, the editing features (several cursors, line commands, auto-close, folding, brackets, find and replace, mouse, own key row), New Project, and the notice about shared storage. The logic behind saving, moving, and importing is covered by JVM tests in CI with a fake host.
 - **Next task:** everything in Phase 2 is built. Fix what the phone test finds. Phase 2 ends when the owner has edited a real project for a day and the four failure tests in the roadmap pass. Then Phase 3, the terminal.
-- **Waiting for the owner:** the tests below, a day of real use, and the screen-off test whenever it suits him.
+- **Waiting for the owner:** the tests below with dev-22, which was downloaded to `~/lace-code-apk` on 2026-12-29, a day of real use, and the screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -32,6 +32,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Install the new host and connect; list `~/projects` | Phone, dev-9 | 479 ms; 6 ms |
 | 2026-12 | `lace-editor` with all Phase 2 editing features, same file: open, wrap, first colors | Termux, release build | 50 ms, 22 ms, 257 ms |
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
+| 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
 
 ## Confirmed on the phone
 
