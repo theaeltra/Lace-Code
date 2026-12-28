@@ -70,11 +70,16 @@ private val ItemMenu = listOf(
     "lace.copySelectedRelativePath",
 )
 
+private val SideViews = listOf(
+    Triple(SideView.Explorer, Codicon.Files, R.string.explorer),
+    Triple(SideView.Search, Codicon.Search, R.string.search),
+)
+
 @Composable
 internal fun ActivityBar(workbench: Workbench) {
     var isMenuOpen by remember { mutableStateOf(false) }
     val border = LaceTheme.colors["activityBar.border"]
-    val isExplorerShown = if (workbench.isWide) workbench.isSideBarVisible else true
+    val isSideBarShown = if (workbench.isWide) workbench.isSideBarVisible else true
     Column(
         modifier = Modifier
             .width(48.dp)
@@ -85,13 +90,14 @@ internal fun ActivityBar(workbench: Workbench) {
                 drawRect(border, Offset(size.width - thin, 0f), Size(thin, size.height))
             },
     ) {
-        IconAction(
-            icon = Codicon.Files,
-            label = R.string.explorer,
-            color = LaceTheme.colors[
-                if (isExplorerShown) "activityBar.foreground" else "activityBar.inactiveForeground",
-            ],
-        ) { workbench.toggleSideBar() }
+        for ((view, icon, label) in SideViews) {
+            val isShown = isSideBarShown && workbench.sideView == view
+            IconAction(
+                icon = icon,
+                label = label,
+                color = LaceTheme.colors[if (isShown) "activityBar.foreground" else "activityBar.inactiveForeground"],
+            ) { workbench.toggleSideView(view) }
+        }
         Spacer(Modifier.weight(1f))
         Box {
             IconAction(

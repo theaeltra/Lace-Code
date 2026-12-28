@@ -117,7 +117,7 @@ private fun BoxScope.NoOpenFiles(workbench: Workbench) {
             color = LaceTheme.colors["descriptionForeground"],
             textAlign = TextAlign.Center,
         )
-        PanelButton(R.string.show_explorer) { workbench.showSideBar() }
+        PanelButton(R.string.show_explorer) { workbench.showSideBar(SideView.Explorer) }
     }
 }
 

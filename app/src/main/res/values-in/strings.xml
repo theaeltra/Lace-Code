@@ -310,4 +310,21 @@
     <string name="no_files_found">Tidak ada file yang cocok</string>
     <string name="type_for_commands">Ketik &gt; untuk melihat perintah</string>
     <string name="quick_open_hint">Nama file, &gt; untuk perintah, : untuk baris</string>
+    <string name="search">Search</string>
+    <string name="find_in_files">Cari di semua file</string>
+    <string name="replace_in_files">Ganti di semua file</string>
+    <string name="search_again">Cari lagi</string>
+    <string name="choose_files">Pilih file</string>
+    <string name="files_to_include">Hanya di, misalnya src, *.rs</string>
+    <string name="files_to_exclude">Kecuali di, misalnya docs, *.md</string>
+    <string name="searching">Mencari…</string>
+    <string name="search_result">Hasil: %1$d. File: %2$d.</string>
+    <string name="search_truncated">Hasil: %1$d. File: %2$d. Masih ada lagi, jadi persempit pencarian.</string>
+    <string name="replaced_in_files">Diganti: %1$d. File: %2$d.</string>
+    <string name="replace_all_in_file">Ganti semua di file ini</string>
+    <string name="hide_result">Sembunyikan dari hasil</string>
+    <string name="changed_since_search">File yang berubah sejak pencarian dibiarkan: %1$d. Cari lagi untuk melihatnya.</string>
+    <string name="could_not_replace">Tidak bisa mengganti di %1$s. %2$s</string>
+    <string name="replace_stopped">Tidak bisa mengganti. %1$s</string>
+    <string name="not_undone">File yang sudah berubah lagi dibiarkan: %1$d.</string>
 </resources>

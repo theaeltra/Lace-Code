@@ -44,6 +44,8 @@ import kotlinx.coroutines.withContext
 
 internal enum class Page { Main, Connection, EditorTest }
 
+internal enum class SideView { Explorer, Search }
+
 /** Everything the user has open. It lives as long as the process. Only for the main thread. */
 internal class Workbench(private val context: Context, val host: HostClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -79,6 +81,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isSideBarVisible by mutableStateOf(true)
         private set
     var isDrawerOpen by mutableStateOf(false)
+        private set
+    var sideView by mutableStateOf(SideView.Explorer)
         private set
     private var closingDrawer: Job? = null
 
@@ -171,6 +175,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             root,
             host.files,
             host.terminals,
+            host.textSearch,
             files,
             notices,
             disk,
@@ -276,7 +281,21 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
     }
 
-    fun showSideBar() {
+    /** For the activity bar: a second tap on the same view hides it. */
+    fun toggleSideView(view: SideView) {
+        val isShown = if (isWide) isSideBarVisible else isDrawerOpen
+        if (isShown && sideView == view) toggleSideBar() else showSideBar(view)
+    }
+
+    fun openSearch(isReplacing: Boolean) {
+        val search = project?.search ?: return
+        val selected = find.selectedText()
+        showSideBar(SideView.Search)
+        search.open(selected, isReplacing)
+    }
+
+    fun showSideBar(view: SideView = sideView) {
+        sideView = view
         closingDrawer?.cancel()
         if (isWide) {
             isSideBarVisible = true

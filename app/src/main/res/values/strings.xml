@@ -310,4 +310,21 @@
     <string name="no_files_found">No matching files</string>
     <string name="type_for_commands">Type &gt; to see the commands</string>
     <string name="quick_open_hint">File name, &gt; for commands, : for a line</string>
+    <string name="search">Search</string>
+    <string name="find_in_files">Find in Files</string>
+    <string name="replace_in_files">Replace in Files</string>
+    <string name="search_again">Search again</string>
+    <string name="choose_files">Choose files</string>
+    <string name="files_to_include">Only in, such as src, *.rs</string>
+    <string name="files_to_exclude">Not in, such as docs, *.md</string>
+    <string name="searching">Searching…</string>
+    <string name="search_result">Results: %1$d. Files: %2$d.</string>
+    <string name="search_truncated">Results: %1$d. Files: %2$d. There are more, so narrow the search.</string>
+    <string name="replaced_in_files">Replaced: %1$d. Files: %2$d.</string>
+    <string name="replace_all_in_file">Replace all in this file</string>
+    <string name="hide_result">Hide from the results</string>
+    <string name="changed_since_search">Files that changed since the search were left alone: %1$d. Search again to see them.</string>
+    <string name="could_not_replace">Couldn\'t replace in %1$s. %2$s</string>
+    <string name="replace_stopped">Couldn\'t replace. %1$s</string>
+    <string name="not_undone">Files that changed again were left as they are: %1$d.</string>
 </resources>

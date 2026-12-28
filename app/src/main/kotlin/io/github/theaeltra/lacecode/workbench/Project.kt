@@ -6,6 +6,7 @@ import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.host.HostTextSearch
 import io.github.theaeltra.lacecode.terminal.TerminalGrid
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ internal class Project(
     val root: HostPath,
     files: HostFiles,
     hostTerminals: HostTerminals,
+    textSearch: HostTextSearch,
     private val storage: ProjectStorage,
     notices: Notices,
     private val disk: CoroutineContext,
@@ -33,6 +35,7 @@ internal class Project(
     val name = HostText.display(root.name)
     val editors = Editors(scope, files, storage, notices, disk, openText)
     val explorer = Explorer(scope, files, root, editors, notices)
+    val search = ProjectSearch(scope, root, textSearch, editors, notices)
     val terminals = Terminals(scope, hostTerminals, root, notices, newGrid, onCopied)
 
     init {

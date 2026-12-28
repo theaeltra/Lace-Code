@@ -61,6 +61,7 @@ internal enum class Codicon(val code: Int) {
     Regex(0xEB38),
     Replace(0xEB3D),
     ReplaceAll(0xEB3C),
+    Search(0xEA6D),
     Terminal(0xEA85),
     Add(0xEA60),
     ChevronUp(0xEAB7),

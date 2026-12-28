@@ -54,7 +54,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
     fun editors(action: Editors.() -> Unit) = { workbench.project?.editors?.action() ?: Unit }
     fun file(action: Editors.(OpenFile) -> Unit) = editors { active?.let { action(it) } }
     fun explorer(action: Explorer.() -> Unit): () -> Unit = {
-        workbench.showSideBar()
+        workbench.showSideBar(SideView.Explorer)
         workbench.project?.explorer?.action()
     }
     fun editor(id: String, @StringRes title: Int, command: Command, shortcut: Shortcut? = null) =
@@ -157,7 +157,19 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             R.string.show_explorer,
             Shortcut("E", KeyEvent.KEYCODE_E, ctrl = true, shift = true),
             hasProject,
-        ) { workbench.showSideBar() },
+        ) { workbench.showSideBar(SideView.Explorer) },
+        WorkbenchCommand(
+            "workbench.view.search",
+            R.string.find_in_files,
+            Shortcut("F", KeyEvent.KEYCODE_F, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.openSearch(isReplacing = false) },
+        WorkbenchCommand(
+            "workbench.action.replaceInFiles",
+            R.string.replace_in_files,
+            Shortcut("H", KeyEvent.KEYCODE_H, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.openSearch(isReplacing = true) },
         WorkbenchCommand(
             "undo",
             R.string.undo,

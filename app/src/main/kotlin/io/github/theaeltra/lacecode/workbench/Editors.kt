@@ -222,6 +222,12 @@ internal class Editors(
         saveSession()
     }
 
+    /** The text was changed without its view. */
+    fun onReplaced(file: OpenFile) {
+        file.revision++
+        onChanged(file)
+    }
+
     private fun scheduleBackup(file: OpenFile) {
         if (file.backupJob?.isActive == true) return
         if (file.backedUp == file.text?.version) return

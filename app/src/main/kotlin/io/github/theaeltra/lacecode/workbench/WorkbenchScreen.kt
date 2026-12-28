@@ -98,7 +98,7 @@ internal fun WorkbenchScreen(workbench: Workbench) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawerWidth: Dp) {
-    val explorerList = remember(project) { LazyListState() }
+    val lists = remember(project) { SideLists() }
     val active = project.editors.active
     LaunchedEffect(project, active?.path) {
         active?.let { project.explorer.reveal(it.path) }
@@ -119,7 +119,7 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
             if (isWide) {
                 ActivityBar(workbench)
                 if (workbench.isSideBarVisible) {
-                    ExplorerPane(workbench, project, explorerList, Modifier.width(280.dp))
+                    SideBar(workbench, project, lists, Modifier.width(280.dp))
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -137,11 +137,11 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
         }
     }
 
-    if (!isWide) Drawer(workbench, project, explorerList, drawerWidth)
+    if (!isWide) Drawer(workbench, project, lists, drawerWidth)
 }
 
 @Composable
-private fun Drawer(workbench: Workbench, project: Project, list: LazyListState, width: Dp) {
+private fun Drawer(workbench: Workbench, project: Project, lists: SideLists, width: Dp) {
     BackHandler(enabled = workbench.isDrawerOpen) { workbench.closeDrawer() }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -164,7 +164,7 @@ private fun Drawer(workbench: Workbench, project: Project, list: LazyListState, 
             // Touches between the controls must not reach what is below.
             Row(Modifier.width(width).fillMaxHeight().pointerInput(Unit) {}) {
                 ActivityBar(workbench)
-                ExplorerPane(workbench, project, list, Modifier.weight(1f))
+                SideBar(workbench, project, lists, Modifier.weight(1f))
             }
         }
     }
@@ -391,4 +391,18 @@ private fun StatusBar(workbench: Workbench, project: Project) {
 internal fun languageOf(file: OpenFile): String {
     val name = file.path.name
     return remember(name) { EditorDocument.languageName(name) } ?: stringResource(R.string.plain_text)
+}
+
+/** The scroll positions stay when the drawer closes. */
+private class SideLists {
+    val explorer = LazyListState()
+    val search = LazyListState()
+}
+
+@Composable
+private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, modifier: Modifier) {
+    when (workbench.sideView) {
+        SideView.Explorer -> ExplorerPane(workbench, project, lists.explorer, modifier)
+        SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
+    }
 }

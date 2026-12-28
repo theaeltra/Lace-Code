@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.editor
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** Content of a text at one moment. */
 internal class Snapshot(val bytes: ByteArray, val state: Long)
@@ -28,16 +29,13 @@ internal interface EditedText : AutoCloseable {
 
     /** Replaces the text as one undo step. False when [content] is not UTF-8. */
     fun reload(content: ByteArray, saved: Boolean): Boolean
-}
 
-/** What to look for in a text. */
-internal data class SearchQuery(
-    val text: String,
-    val matchCase: Boolean = false,
-    val isWord: Boolean = false,
-    val isRegex: Boolean = false,
-) {
-    val options get() = (if (matchCase) 1 else 0) or (if (isWord) 2 else 0) or (if (isRegex) 4 else 0)
+    suspend fun list(query: SearchQuery, replacement: String): TextMatches
+
+    /** Replaces matches of [list] as one undo step. False when the text has changed since [version]. */
+    fun replace(query: SearchQuery, replacement: String, version: Long, only: List<Int>): Boolean
+
+    fun undo()
 }
 
 /** An open text. Only for the main thread, except [open]. */
@@ -118,6 +116,28 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
         change { replaced = NativeEditor.reload(handle, content, saved) }
         return replaced
     }
+
+    override suspend fun list(query: SearchQuery, replacement: String) = withContext(Dispatchers.Default) {
+        val listed = JSONObject(NativeEditor.listMatches(handle, query.text, query.options, replacement))
+        TextMatches(listed.getLong("version"), textMatches(listed.getJSONArray("matches")))
+    }
+
+    override fun replace(query: SearchQuery, replacement: String, version: Long, only: List<Int>): Boolean {
+        var replaced = false
+        change {
+            replaced = NativeEditor.replaceMatches(
+                handle,
+                query.text,
+                query.options,
+                replacement,
+                version,
+                only.toIntArray(),
+            )
+        }
+        return replaced
+    }
+
+    override fun undo() = run(Command.Undo)
 
     /** Makes [rows] and [text] show this part of the grid. */
     fun fetch(first: Int, count: Int, fromCell: Int, toCell: Int) {

@@ -99,6 +99,19 @@ internal object NativeEditor {
 
     /** Replaces the selected match, or all of them. Returns how many when replacing all. */
     external fun replace(handle: Long, text: String, options: Int, replacement: String, all: Boolean): Int
+
+    /** All matches with their lines, as JSON with `version` and `matches`. For a worker thread. */
+    external fun listMatches(handle: Long, text: String, options: Int, replacement: String): String
+
+    /** Replaces the matches with these numbers in the list. False when the text has another [version] now. */
+    external fun replaceMatches(
+        handle: Long,
+        text: String,
+        options: Int,
+        replacement: String,
+        version: Long,
+        only: IntArray,
+    ): Boolean
 }
 
 /** The order matches `motion` in `crates/lace-jni/src/editor.rs`. */

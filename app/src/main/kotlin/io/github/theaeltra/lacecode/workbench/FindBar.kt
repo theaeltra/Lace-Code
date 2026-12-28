@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.editor.SearchQuery
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import kotlinx.coroutines.flow.first
 
@@ -68,7 +69,7 @@ internal fun FindBar(find: Find) {
                 ) { find.isReplacing = !find.isReplacing }
                 FindField(find, Modifier.weight(1f))
                 if (!isNarrow) {
-                    Toggles(find)
+                    QueryToggles(find.query, find::change)
                     Status(find, Modifier.widthIn(max = 200.dp))
                 }
                 val hasMatches = find.count > 0
@@ -80,13 +81,13 @@ internal fun FindBar(find: Find) {
             }
             if (isNarrow) {
                 Row(Modifier.padding(start = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Toggles(find)
+                    QueryToggles(find.query, find::change)
                     Status(find, Modifier.weight(1f))
                 }
             }
             if (find.isReplacing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(
+                    QueryField(
                         value = find.replacement,
                         label = R.string.replace_with,
                         onValueChange = { find.replacement = it },
@@ -110,17 +111,8 @@ internal fun FindBar(find: Find) {
 @Composable
 private fun FindField(find: Find, modifier: Modifier) {
     val focus = remember { FocusRequester() }
-    val window = LocalWindowInfo.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(find.wantsFocus) {
-        if (!find.wantsFocus) return@LaunchedEffect
-        // Opened from a menu, the menu still has the focus and the keyboard would not come.
-        snapshotFlow { window.isWindowFocused }.first { it }
-        focus.requestFocus()
-        keyboard?.show()
-        find.wantsFocus = false
-    }
-    Field(
+    TakeFocus(find.wantsFocus, focus) { find.wantsFocus = false }
+    QueryField(
         value = find.text,
         label = R.string.find,
         onValueChange = find::onTyped,
@@ -139,27 +131,43 @@ private fun FindField(find: Find, modifier: Modifier) {
 }
 
 private fun onKey(find: Find, event: KeyEvent): Boolean {
-    val query = find.query
-    when {
-        event.key == Key.Escape -> find.close()
-        event.isAltPressed && event.key == Key.C -> find.change(query.copy(matchCase = !query.matchCase))
-        event.isAltPressed && event.key == Key.W -> find.change(query.copy(isWord = !query.isWord))
-        event.isAltPressed && event.key == Key.R -> find.change(query.copy(isRegex = !query.isRegex))
-        else -> return false
-    }
+    if (event.key == Key.Escape) find.close() else find.change(toggled(find.query, event) ?: return false)
     return true
 }
 
+/** Gives [focus] the focus and the keyboard when it [isWanted]. */
 @Composable
-private fun Toggles(find: Find) {
-    val query = find.query
-    Toggle(Codicon.CaseSensitive, R.string.match_case, query.matchCase) { find.change(query.copy(matchCase = it)) }
-    Toggle(Codicon.WholeWord, R.string.whole_word, query.isWord) { find.change(query.copy(isWord = it)) }
-    Toggle(Codicon.Regex, R.string.use_regex, query.isRegex) { find.change(query.copy(isRegex = it)) }
+internal fun TakeFocus(isWanted: Boolean, focus: FocusRequester, onDone: () -> Unit) {
+    val window = LocalWindowInfo.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(isWanted) {
+        if (!isWanted) return@LaunchedEffect
+        // Opened from a menu, the menu still has the focus and the keyboard would not come.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        focus.requestFocus()
+        keyboard?.show()
+        onDone()
+    }
+}
+
+/** What Alt with a letter changes, or null for other keys. */
+internal fun toggled(query: SearchQuery, event: KeyEvent): SearchQuery? = when {
+    !event.isAltPressed -> null
+    event.key == Key.C -> query.copy(matchCase = !query.matchCase)
+    event.key == Key.W -> query.copy(isWord = !query.isWord)
+    event.key == Key.R -> query.copy(isRegex = !query.isRegex)
+    else -> null
 }
 
 @Composable
-private fun Toggle(icon: Codicon, @StringRes label: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
+internal fun QueryToggles(query: SearchQuery, onChange: (SearchQuery) -> Unit) {
+    Toggle(Codicon.CaseSensitive, R.string.match_case, query.matchCase) { onChange(query.copy(matchCase = it)) }
+    Toggle(Codicon.WholeWord, R.string.whole_word, query.isWord) { onChange(query.copy(isWord = it)) }
+    Toggle(Codicon.Regex, R.string.use_regex, query.isRegex) { onChange(query.copy(isRegex = it)) }
+}
+
+@Composable
+internal fun Toggle(icon: Codicon, @StringRes label: Int, isOn: Boolean, onChange: (Boolean) -> Unit) {
     val background = if (isOn) LaceTheme.colors["inputOption.activeBackground"] else Color.Transparent
     Box(
         modifier = Modifier
@@ -194,7 +202,7 @@ private fun Status(find: Find, modifier: Modifier) {
 }
 
 @Composable
-private fun Field(
+internal fun QueryField(
     value: TextFieldValue,
     @StringRes label: Int,
     onValueChange: (TextFieldValue) -> Unit,

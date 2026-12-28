@@ -62,10 +62,9 @@ internal class Find(
     private var searchedVersion = -1L
 
     fun open(isReplacing: Boolean) {
-        val document = view()?.document ?: return
-        val isShort = document.selectionEnd - document.selectionStart in 1..MAX_PREFILL
-        val selected = if (isShort) document.selectedText() else ""
-        if (selected.isNotEmpty() && '\n' !in selected) {
+        if (view()?.document == null) return
+        val selected = selectedText()
+        if (selected.isNotEmpty()) {
             query = query.copy(text = if (query.isRegex) escapeRegex(selected) else selected)
         }
         text = TextFieldValue(query.text, TextRange(0, query.text.length))
@@ -73,6 +72,13 @@ internal class Find(
         isOpen = true
         wantsFocus = true
         search(jump = false)
+    }
+
+    /** What a search starts with: a short selection within one line, or nothing. */
+    fun selectedText(): String {
+        val document = view()?.document ?: return ""
+        val isShort = document.selectionEnd - document.selectionStart in 1..MAX_PREFILL
+        return if (isShort) document.selectedText().takeIf { '\n' !in it }.orEmpty() else ""
     }
 
     fun close() {

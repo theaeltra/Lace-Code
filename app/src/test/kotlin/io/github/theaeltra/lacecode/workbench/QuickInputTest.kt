@@ -44,7 +44,7 @@ class QuickInputTest {
 
     private fun files(vararg names: String) = names.map { FoundFile(root.child(it)) }
 
-    private fun QuickInput.names() = files.map { it.path.relativeTo(root) }
+    private fun QuickInput.names() = files.map { it.path.relativeTo(this@QuickInputTest.root) }
 
     @Test
     fun readsWhatWasAskedFor() {

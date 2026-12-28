@@ -1,7 +1,10 @@
 package io.github.theaeltra.lacecode.workbench
 
 import io.github.theaeltra.lacecode.editor.EditedText
+import io.github.theaeltra.lacecode.editor.SearchQuery
 import io.github.theaeltra.lacecode.editor.Snapshot
+import io.github.theaeltra.lacecode.editor.TextMatch
+import io.github.theaeltra.lacecode.editor.TextMatches
 import io.github.theaeltra.lacecode.host.Expected
 import io.github.theaeltra.lacecode.host.FileContent
 import io.github.theaeltra.lacecode.host.FileVersion
@@ -62,6 +65,31 @@ internal class FakeText(content: ByteArray) : EditedText {
         version++
         if (saved) this.saved = version
         return true
+    }
+
+    private var before = text
+
+    private fun pattern(query: SearchQuery) = Regex.fromLiteral(query.text)
+
+    override suspend fun list(query: SearchQuery, replacement: String) = TextMatches(
+        version,
+        pattern(query).findAll(text).toList().mapIndexed { number, found ->
+            TextMatch(number, 1, found.range.first + 1, text, found.range.first, found.range.last + 1, replacement)
+        },
+    )
+
+    override fun replace(query: SearchQuery, replacement: String, version: Long, only: List<Int>): Boolean {
+        if (version != this.version) return false
+        before = text
+        var number = 0
+        text = pattern(query).replace(text) { if (number++ in only) replacement else it.value }
+        this.version++
+        return true
+    }
+
+    override fun undo() {
+        text = before
+        version++
     }
 
     override fun close() {

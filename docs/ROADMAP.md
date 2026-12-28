@@ -89,7 +89,7 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 ## Phase 4: navigation, search, Git
 
 - [ ] Command Palette and Quick Open (NAV-1). Built, waiting for the phone test.
-- [ ] Project search and replace with preview (NAV-2)
+- [ ] Project search and replace with preview (NAV-2). Built, waiting for the phone test.
 - [ ] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3)
 - [ ] Diff view, with Compare for conflicts (rest of EDT-4), reused later for agents
 - [ ] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9)
