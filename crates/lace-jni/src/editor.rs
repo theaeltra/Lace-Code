@@ -7,9 +7,8 @@ use jni::errors::Result;
 use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JString};
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
-use lace_editor::{
-    Document, Highlighter, Language, LineEnding, Motion, Query, Step, Style, Utf16Pos,
-};
+use lace_editor::{Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos};
+use lace_find::Query;
 
 use crate::{failed, next_handle};
 
@@ -754,5 +753,76 @@ fn replace<'local>(
             document.replace(&query, &replacement);
             0
         }
+    }))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn list_matches(
+        handle: jlong,
+        text: JString,
+        options: jint,
+        replacement: JString,
+    ) -> JString,
+};
+
+/// Returns JSON with the version of the text and its matches, in the form of
+/// `find.text`.
+fn list_matches<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+    options: jint,
+    replacement: JString<'local>,
+) -> Result<JString<'local>> {
+    let replacement = replacement.try_to_string(env)?;
+    let query = query(&text.try_to_string(env)?, options).ok();
+    let snapshot = with(handle, |document| Some(document.snapshot()));
+    let (version, matches) = query
+        .zip(snapshot)
+        .map(|(query, snapshot)| snapshot.list(&query, &replacement))
+        .unwrap_or_default();
+    let listed = serde_json::json!({ "version": version, "matches": matches });
+    env.new_string(listed.to_string())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn replace_matches(
+        handle: jlong,
+        text: JString,
+        options: jint,
+        replacement: JString,
+        version: jlong,
+        only: jint[],
+    ) -> jboolean,
+};
+
+/// Changes nothing and returns false when the text is no longer in `version`.
+#[allow(clippy::too_many_arguments, reason = "One call per command")]
+fn replace_matches<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+    options: jint,
+    replacement: JString<'local>,
+    version: jlong,
+    only: JIntArray<'local>,
+) -> Result<jboolean> {
+    let replacement = replacement.try_to_string(env)?;
+    let mut numbers = vec![0; only.len(env)?];
+    only.get_region(env, 0, &mut numbers)?;
+    let only: Vec<_> = numbers.into_iter().map(|number| number as u32).collect();
+    let Ok(query) = query(&text.try_to_string(env)?, options) else {
+        return Ok(false);
+    };
+    Ok(with(handle, |document| {
+        let is_current = document.version() == version as u64;
+        if is_current {
+            document.replace_listed(&query, &replacement, &only);
+        }
+        is_current
     }))
 }

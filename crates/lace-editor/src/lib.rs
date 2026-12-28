@@ -29,4 +29,4 @@ pub use highlight::{Highlighter, Language, Style};
 pub use movement::Motion;
 pub use position::{CharPos, Utf16Pos};
 pub use rows::{Place, Rows};
-pub use search::{Found, Query, Step};
+pub use search::{Found, Step};

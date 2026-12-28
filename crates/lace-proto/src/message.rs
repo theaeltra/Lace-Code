@@ -49,6 +49,8 @@ pub enum ErrorCode {
     FolderReadOnly,
     /// A folder cannot be moved or copied into itself.
     InsideItself,
+    /// A regular expression has a mistake. The message says which.
+    BadPattern,
     /// An older host is still running. See `host.replace`.
     HostOutdated,
     /// The connection ended before the answer arrived. Never sent.

@@ -529,7 +529,7 @@ name = "lace-editor"
 version = "0.1.0"
 dependencies = [
  "fastrand",
- "regex",
+ "lace-find",
  "ropey",
  "tree-sitter",
  "tree-sitter-bash",
@@ -549,11 +549,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lace-find"
+version = "0.1.0"
+dependencies = [
+ "lace-proto",
+ "regex",
+]
+
+[[package]]
 name = "lace-host"
 version = "0.1.0"
 dependencies = [
  "ignore",
  "lace-client",
+ "lace-find",
  "lace-link",
  "lace-proto",
  "libc",
@@ -576,6 +585,7 @@ dependencies = [
  "jni",
  "lace-client",
  "lace-editor",
+ "lace-find",
  "lace-term",
  "serde_json",
  "tokio",

@@ -16,7 +16,7 @@ use lace_proto::{EntryKind, ErrorCode, RpcError};
 
 pub use archive::archive;
 pub use change::{copy, create, mkdir, rename};
-pub use content::{read, stat, write};
+pub use content::{read, stat, version_of, write};
 pub use list::list;
 pub use staging::{Staged, Staging};
 pub use trash::Trash;

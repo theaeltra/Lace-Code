@@ -172,7 +172,7 @@ impl Document {
         let len = wanted.chars().count();
         let rope = self.buffer.text();
         let text = rope.to_string();
-        let is_word = |c: Option<char>| c.is_some_and(movement::is_word);
+        let is_word = |c: Option<char>| c.is_some_and(lace_find::is_word);
         text.match_indices(&wanted)
             .filter(|(at, _)| {
                 let before = text[..*at].chars().next_back();

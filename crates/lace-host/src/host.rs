@@ -10,10 +10,11 @@ use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
-    Empty, ErrorCode, FindFiles, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename,
-    FsRestore, FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, HostInfo,
-    HostInfoResult, HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult,
-    PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult,
+    Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate,
+    FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
+    FsUnstage, FsWrite, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
+    PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError,
+    WatchSet, WatchSetResult,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -419,6 +420,29 @@ impl Handler for Methods {
                 let names = self.names.clone();
                 files::<FindFiles>(params, move |params| {
                     names.find(host.home(), &params, &cancel)
+                })
+                .await
+            }
+            FindText::NAME => {
+                files::<FindText>(params, move |params| {
+                    let runtime = Handle::current();
+                    find::text(host.home(), &params, &cancel, |bytes| {
+                        runtime.block_on(output.send(bytes))
+                    })
+                })
+                .await
+            }
+            FindReplace::NAME => {
+                files::<FindReplace>(params, move |params| {
+                    let replaced = find::replace(host.home(), &host.0.trash, &params, &cancel)?;
+                    host.purge_after(replaced.id.is_some());
+                    Ok(replaced)
+                })
+                .await
+            }
+            FindUndo::NAME => {
+                files::<FindUndo>(params, move |params| {
+                    find::undo(host.home(), &host.0.trash, &params)
                 })
                 .await
             }

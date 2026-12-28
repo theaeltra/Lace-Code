@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 lace-editor = { path = "crates/lace-editor" }
 lace-client = { path = "crates/lace-client" }
+lace-find = { path = "crates/lace-find" }
 lace-link = { path = "crates/lace-link" }
 lace-proto = { path = "crates/lace-proto" }
 lace-term = { path = "crates/lace-term" }

@@ -1,8 +1,8 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::WirePath;
 use crate::control::Status;
+use crate::{RpcError, WirePath};
 
 /// Ties a method name to its types.
 pub trait Method {
@@ -61,6 +61,14 @@ methods! {
     WatchSet = "watch.set" (WatchSetParams) -> WatchSetResult;
     /// Finds files by a few letters of their path. The best match comes first.
     FindFiles = "find.files" (FindFilesParams) -> FindFilesResult;
+    /// Finds text in the files of a project. The output has one [`FoundText`]
+    /// as JSON per line, in no order.
+    FindText = "find.text" (FindTextParams) -> FindTextResult;
+    /// Replaces matches that a search has found. A file that has changed since
+    /// then is left alone.
+    FindReplace = "find.replace" (FindReplaceParams) -> FindReplaceResult;
+    /// Puts back what `find.replace` has changed.
+    FindUndo = "find.undo" (FindUndoParams) -> FindUndoResult;
     /// Starts the user's shell in a new terminal.
     PtyOpen = "pty.open" (PtyOpenParams) -> PtyOpenResult;
     /// Takes keystrokes as input. The output starts with a [`PtyHeader`], then
@@ -425,4 +433,119 @@ pub struct FoundFile {
     /// that is not UTF-8.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matches: Vec<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct TextQuery {
+    pub text: String,
+    #[serde(default)]
+    pub match_case: bool,
+    #[serde(default)]
+    pub whole_word: bool,
+    #[serde(default)]
+    pub regex: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindTextParams {
+    pub folder: WirePath,
+    pub query: TextQuery,
+    /// Patterns as in `.gitignore`, separated by commas. Empty means all files.
+    #[serde(default)]
+    pub include: String,
+    #[serde(default)]
+    pub exclude: String,
+    /// Asks for the new text of each match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<String>,
+    /// Files that the app searches by itself because they have unsaved text.
+    /// Relative to the folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skip: Vec<WirePath>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindTextResult {
+    pub files: u32,
+    pub matches: u32,
+    /// There are more matches than the host lists.
+    #[serde(default)]
+    pub truncated: bool,
+    /// Those of `skip` that belong to the searched files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<WirePath>,
+}
+
+/// The matches in one file.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FoundText {
+    /// Relative to the searched folder.
+    pub path: WirePath,
+    pub version: Version,
+    pub matches: Vec<FoundMatch>,
+}
+
+/// Lines and columns start at 1. Columns count characters.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FoundMatch {
+    pub line: u32,
+    pub column: u32,
+    pub end_line: u32,
+    pub end_column: u32,
+    /// The first line of the match, shortened around it.
+    pub text: String,
+    /// Where the match is in `text`, in UTF-16.
+    pub start: u32,
+    pub end: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindReplaceParams {
+    pub folder: WirePath,
+    pub query: TextQuery,
+    pub replacement: String,
+    pub files: Vec<ReplaceIn>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ReplaceIn {
+    pub path: WirePath,
+    /// The version the search has seen.
+    pub version: Version,
+    /// Numbers of the matches in the file, from 0. Empty means all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matches: Vec<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindReplaceResult {
+    /// For `find.undo`. Missing when nothing was changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub files: u32,
+    pub matches: u32,
+    /// Files that were left as they were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<FailedFile>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FailedFile {
+    /// Relative to the folder.
+    pub path: WirePath,
+    pub error: RpcError,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindUndoParams {
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindUndoResult {
+    pub files: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<FailedFile>,
 }

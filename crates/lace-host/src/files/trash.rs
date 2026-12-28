@@ -64,7 +64,7 @@ impl Trash {
         let path = locate(path)?;
         fs::symlink_metadata(&path)?;
         self.refuse_protected(&path)?;
-        let id = format!("{:013}-{}", now().as_millis(), random_name());
+        let id = new_id();
         let folder = self.root.join(&id);
         private_folder(&folder)?;
         let result = self.fill(&folder, &path, cancel);
@@ -109,6 +109,31 @@ impl Trash {
         )?;
         let _ = tree::remove(&folder);
         Ok(path)
+    }
+
+    /// Makes a folder for the old content of files that are about to change. It
+    /// ages like a deleted file. The content belongs into its folder `item`.
+    pub fn keep(&self) -> io::Result<(String, PathBuf)> {
+        let id = new_id();
+        let folder = self.root.join(&id);
+        private_folder(&folder.join("item"))?;
+        Ok((id, folder))
+    }
+
+    /// The folder that [`Trash::keep`] has made.
+    pub fn kept(&self, id: &str) -> Result<PathBuf, RpcError> {
+        let folder = self.root.join(id);
+        if deleted_at(id).is_none() || !folder.is_dir() {
+            return Err(RpcError::new(ErrorCode::NotFound, "no such trash id"));
+        }
+        Ok(folder)
+    }
+
+    /// Deletes a folder of [`Trash::keep`].
+    pub fn forget(&self, folder: &Path) {
+        if folder.parent() == Some(&self.root) {
+            let _ = tree::remove(folder);
+        }
     }
 
     /// Deletes what is old, then the oldest until the rest fits. The newest
@@ -162,6 +187,10 @@ fn deleted_at(id: &str) -> Option<Duration> {
     let valid = random.bytes().all(|byte| byte.is_ascii_hexdigit());
     let time = time.parse().ok().filter(|_| valid)?;
     Some(Duration::from_millis(time))
+}
+
+fn new_id() -> String {
+    format!("{:013}-{}", now().as_millis(), random_name())
 }
 
 fn now() -> Duration {

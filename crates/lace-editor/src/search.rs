@@ -1,23 +1,16 @@
+use std::collections::HashSet;
 use std::ops::Range;
 
-use regex::{Captures, Regex, RegexBuilder};
+use lace_find::{FoundMatch, Query};
 
 use crate::buffer::normalize;
 use crate::document::{Change, Cursors, Document, Selection, Snapshot};
 use crate::history::EditKind;
 use crate::lines::mapped;
-use crate::movement;
 use crate::position::CharPos;
 
 /// More matches are not shown. Replacing all is not limited.
 const MAX: usize = 20_000;
-
-/// What to look for.
-pub struct Query {
-    pattern: Regex,
-    is_word: bool,
-    is_regex: bool,
-}
 
 /// Matches in one version of the text.
 pub struct Found {
@@ -35,113 +28,31 @@ pub enum Step {
     Previous,
 }
 
-impl Query {
-    /// The error says what is wrong with a regular expression.
-    pub fn new(
-        text: &str,
-        match_case: bool,
-        is_word: bool,
-        is_regex: bool,
-    ) -> Result<Self, String> {
-        let pattern = if is_regex {
-            text.to_owned()
-        } else {
-            regex::escape(text)
-        };
-        let pattern = RegexBuilder::new(&pattern)
-            .case_insensitive(!match_case)
-            .multi_line(true)
-            .build()
-            .map_err(|error| match error {
-                // The other lines repeat the pattern.
-                regex::Error::Syntax(message) => {
-                    let last = message.lines().last().unwrap_or_default();
-                    last.trim_start_matches("error: ").to_owned()
-                }
-                error => error.to_string(),
-            })?;
-        Ok(Self {
-            pattern,
-            is_word,
-            is_regex,
-        })
-    }
-
-    /// Whether a match may stand there, given the option for whole words.
-    fn fits(&self, text: &str, found: &Range<usize>) -> bool {
-        let is_word = |c: Option<char>| c.is_some_and(movement::is_word);
-        let before = text[..found.start].chars().next_back();
-        let after = text[found.end..].chars().next();
-        !self.is_word || !is_word(before) && !is_word(after)
-    }
-
-    fn replacement(&self, template: &str, captures: &Captures) -> String {
-        if self.is_regex {
-            normalize(&expand(template, captures)).into_owned()
-        } else {
-            normalize(template).into_owned()
-        }
-    }
-}
-
-/// `$1` and `$&` stand for what was found, `$$` for a dollar sign, and `\n`,
-/// `\t`, and `\\` for their characters, as in VS Code.
-fn expand(template: &str, captures: &Captures) -> String {
-    let group = |index: usize| captures.get(index).map_or("", |found| found.as_str());
-    let mut out = String::new();
-    let mut rest = template;
-    while let Some(at) = rest.find(['$', '\\']) {
-        out.push_str(&rest[..at]);
-        let sign = &rest[at..at + 1];
-        rest = &rest[at + 1..];
-        let next = rest.chars().next();
-        let mut used = 1;
-        match (sign, next) {
-            ("$", Some('$')) => out.push('$'),
-            ("$", Some('&')) => out.push_str(group(0)),
-            ("$", Some(digit)) if digit.is_ascii_digit() => {
-                // Two digits only count when there are that many groups.
-                let two = rest.get(..2).and_then(|two| two.parse::<usize>().ok());
-                match two.filter(|&two| two < captures.len()) {
-                    Some(two) => {
-                        used = 2;
-                        out.push_str(group(two));
-                    }
-                    None => out.push_str(group(digit as usize - '0' as usize)),
-                }
-            }
-            ("\\", Some('n')) => out.push('\n'),
-            ("\\", Some('t')) => out.push('\t'),
-            ("\\", Some('\\')) => out.push('\\'),
-            _ => {
-                out.push_str(sign);
-                used = 0;
-            }
-        }
-        rest = &rest[used..];
-    }
-    out + rest
-}
-
 impl Snapshot {
     /// Takes time for a large text.
     pub fn find(&self, query: &Query) -> Found {
         let rope = self.buffer.text();
         let text = rope.to_string();
         let ranges = query
-            .pattern
-            .find_iter(&text)
-            .filter(|found| query.fits(&text, &found.range()))
+            .find(&text)
             .take(MAX)
             .map(|found| {
                 let char = |byte| CharPos(rope.byte_to_char(byte));
-                char(found.start())..char(found.end())
+                char(found.start)..char(found.end)
             })
             .collect();
         Found {
             version: self.buffer.version(),
             ranges,
         }
+    }
+
+    /// Lists the matches with their lines, for a search through many files.
+    /// Returns the version of the text with them.
+    pub fn list(&self, query: &Query, template: &str) -> (u64, Vec<FoundMatch>) {
+        let text = self.buffer.text().to_string();
+        let matches = lace_find::search(&text, query, Some(template), MAX);
+        (self.buffer.version(), matches)
     }
 }
 
@@ -207,11 +118,9 @@ impl Document {
             let text = rope.to_string();
             let start = rope.char_to_byte(range.start.0);
             let end = rope.char_to_byte(range.end.0);
-            let captures = query.pattern.captures_at(&text, start);
             // The search text may have changed since the matches were found.
-            let captures = captures.filter(|captures| captures.get_match().range() == (start..end));
-            if let Some(captures) = captures {
-                let insert = query.replacement(template, &captures);
+            if let Some(new) = query.replacement(&text, &(start..end), template) {
+                let insert = normalize(&new).into_owned();
                 self.end_composition();
                 self.seal();
                 let end = CharPos(range.start.0 + insert.chars().count());
@@ -224,19 +133,41 @@ impl Document {
 
     /// Replaces every match in one undo step. Returns how many there were.
     pub fn replace_matches(&mut self, query: &Query, template: &str) -> usize {
+        self.replace_wanted(query, template, |_| true)
+    }
+
+    /// Replaces the matches with these numbers in `Snapshot::list`.
+    pub fn replace_listed(&mut self, query: &Query, template: &str, only: &[u32]) -> usize {
+        let only: HashSet<_> = only.iter().copied().collect();
+        let mut number = 0;
+        self.replace_wanted(query, template, |found| {
+            // The list has no empty matches.
+            if found.is_empty() {
+                return false;
+            }
+            number += 1;
+            only.contains(&(number - 1))
+        })
+    }
+
+    fn replace_wanted(
+        &mut self,
+        query: &Query,
+        template: &str,
+        mut is_wanted: impl FnMut(&Range<usize>) -> bool,
+    ) -> usize {
         let rope = self.buffer.text();
         let text = rope.to_string();
         let changes: Vec<_> = query
-            .pattern
-            .captures_iter(&text)
-            .filter(|captures| query.fits(&text, &captures.get_match().range()))
-            .map(|captures| {
-                let found = captures.get_match();
+            .find(&text)
+            .filter(|found| is_wanted(found))
+            .filter_map(|found| {
+                let new = query.replacement(&text, &found, template)?;
                 let char = |byte| CharPos(rope.byte_to_char(byte));
-                Change {
-                    range: char(found.start())..char(found.end()),
-                    insert: query.replacement(template, &captures),
-                }
+                Some(Change {
+                    range: char(found.start)..char(found.end),
+                    insert: normalize(&new).into_owned(),
+                })
             })
             .collect();
         let count = changes.len();

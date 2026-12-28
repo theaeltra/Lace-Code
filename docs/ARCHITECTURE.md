@@ -33,6 +33,7 @@ Android isolates apps from each other, so Lace cannot open files in Termux's hom
 | `app/` (Kotlin) | Screens, gestures, IME connection, drawing, Android pickers, notifications | Handshake and frames, text algorithms, direct project file access |
 | `crates/lace-jni` | Conversion between Kotlin and Rust types | Logic. If it needs a test, it belongs elsewhere. |
 | `crates/lace-editor` | Text buffer, undo, cursors, selections, IME edits, wrapping, rows and hit testing on a grid of cells, find, folding, highlighting | Android types, pixels, I/O |
+| `crates/lace-find` | What a search matches and what replaces it, the same for the open file and the project | I/O |
 | `crates/lace-term` | Terminal grid, scrollback, selection, key encoding | PTYs, drawing |
 | `crates/lace-client` | Starting the host, handing over the binary, accepting the connection. `Session` turns it into events for `lace-jni`. | UI state |
 | `crates/lace-link` | Handshake, requests, and streams, shared by client and host | Methods |
@@ -130,7 +131,7 @@ Versions were checked in December 2026.
 | Terminal grid | `alacritty_terminal` 0.26 | Works with a PTY [phone] |
 | PTY | `portable-pty` 0.9 | Works [phone] |
 | Watching | `notify` 9.0 | Works in Termux home [phone]. It also reports file opens, so filter `Access` events. |
-| Search | `ignore`, `grep-searcher`, `grep-regex` | Compiles [phone] |
+| Search | `ignore`, `nucleo-matcher`, `regex` | Works [phone] |
 | Fuzzy match | `nucleo-matcher` 0.3 | Compiles [phone] |
 | Diff | `similar` 3.3 | Compiles [phone] |
 | Async | `tokio` 1.55 in host and client | Compiles [phone] |

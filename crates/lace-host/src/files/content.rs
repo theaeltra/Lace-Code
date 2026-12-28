@@ -172,13 +172,8 @@ fn write_direct(
     file.write_all(&content)?;
     file.set_len(content.len() as u64)?;
     file.sync_all()?;
-    let mut hasher = Sha256::new();
-    hasher.update(&content);
     Ok(FsWriteResult {
-        version: Version {
-            size: content.len() as u64,
-            hash: hex(hasher),
-        },
+        version: version_of(&content),
     })
 }
 
@@ -217,6 +212,15 @@ fn follow(mut path: PathBuf) -> Result<PathBuf, RpcError> {
         ErrorCode::NotFound,
         "the symlink leads to itself",
     ))
+}
+
+pub fn version_of(content: &[u8]) -> Version {
+    let mut hasher = Sha256::new();
+    hasher.update(content);
+    Version {
+        size: content.len() as u64,
+        hash: hex(hasher),
+    }
 }
 
 fn version(path: &Path, cancel: &CancellationToken) -> Result<Version, RpcError> {

@@ -117,7 +117,7 @@ impl Document {
         }
         let previous = head.0.checked_sub(1).and_then(|pos| self.char_at(pos));
         let previous = previous.filter(|&c| c != '\n');
-        let ends_text = previous.is_some_and(|c| c == open || movement::is_word(c));
+        let ends_text = previous.is_some_and(|c| c == open || lace_find::is_word(c));
         !ends_text && !self.is_quoted(head) && !self.is_quoted(CharPos(head.0.saturating_sub(1)))
     }
 

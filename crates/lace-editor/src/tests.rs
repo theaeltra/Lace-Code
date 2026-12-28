@@ -1,12 +1,14 @@
 //! Tests that need to see every cursor. `|` is a cursor and `‹…›` a selection
 //! with its head at the end. The last one is the main cursor.
 
+use lace_find::Query;
+
 use crate::document::{Cursors, Document, Selection};
 use crate::highlight::Language;
 use crate::movement::Motion;
 use crate::position::{CharPos, Utf16Pos};
 use crate::rows::Rows;
-use crate::search::{Query, Step};
+use crate::search::Step;
 
 fn open(marked: &str, language: Option<Language>) -> Document {
     let mut text = String::new();
@@ -610,4 +612,18 @@ fn printed_places_are_found() {
     assert_eq!(at(0, 0), 0);
     assert_eq!(at(1, 99), 3);
     assert_eq!(at(99, usize::MAX), 14);
+}
+
+#[test]
+fn listed_matches_can_be_replaced_one_by_one() {
+    let mut document = open("|one two\none x one\n", None);
+    let query = Query::new("one|$", false, false, true).unwrap();
+    let (version, matches) = document.snapshot().list(&query, "1");
+    assert_eq!(version, document.version());
+    let places: Vec<_> = matches.iter().map(|m| (m.line, m.column)).collect();
+    assert_eq!(places, [(1, 1), (2, 1), (2, 7)]);
+    assert_eq!(document.replace_listed(&query, "1", &[0, 2]), 2);
+    assert_eq!(document.snapshot().to_bytes(), b"1 two\none x 1\n");
+    assert!(document.undo());
+    assert_eq!(document.snapshot().to_bytes(), b"one two\none x one\n");
 }

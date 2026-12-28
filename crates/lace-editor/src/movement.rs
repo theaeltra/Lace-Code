@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use lace_find::is_word;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::buffer::Buffer;
@@ -32,15 +33,11 @@ enum Class {
 fn class(c: char) -> Class {
     if c.is_whitespace() {
         Class::Space
-    } else if c.is_alphanumeric() || c == '_' || !c.is_ascii() {
+    } else if is_word(c) {
         Class::Word
     } else {
         Class::Punctuation
     }
-}
-
-pub(crate) fn is_word(c: char) -> bool {
-    class(c) == Class::Word
 }
 
 /// The line's text on both sides of a position.
