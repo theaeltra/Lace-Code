@@ -82,6 +82,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     /** Called after each change of the text or the selection. */
     var onChanged: (() -> Unit)? = null
 
+    /** The mark of a changed line was tapped. */
+    var onChangeTapped: (() -> Unit)? = null
+
     /** Called when there are new colors or symbols. */
     var onStyled: (() -> Unit)? = null
 
@@ -331,6 +334,16 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         val row = Math.floorDiv(y.toInt() + offsetY, rowHeight)
         if (row >= document.rowCount) return document.positionAt(document.rowCount - 1, Float.MAX_VALUE)
         return document.positionAt(max(0, row), max(0f, (x - textLeft) / painter.cell))
+    }
+
+    /** Tells about a tap on the mark of a changed line. */
+    fun changeAt(x: Float, y: Float): Boolean {
+        val document = document ?: return false
+        val onChangeTapped = onChangeTapped ?: return false
+        val row = (y.toInt() + offsetY) / rowHeight - offsetY / rowHeight
+        if (painter.changeAt(document.rows, row, x, gutter) < 0) return false
+        onChangeTapped()
+        return true
     }
 
     /** Folds or unfolds when there is an arrow. */

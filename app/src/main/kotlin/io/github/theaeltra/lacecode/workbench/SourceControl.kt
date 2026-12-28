@@ -11,6 +11,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.Changes
 import io.github.theaeltra.lacecode.host.Discarded
 import io.github.theaeltra.lacecode.host.GitAction
+import io.github.theaeltra.lacecode.host.GitBlob
 import io.github.theaeltra.lacecode.host.GitBranch
 import io.github.theaeltra.lacecode.host.GitState
 import io.github.theaeltra.lacecode.host.GitSwitch
@@ -151,6 +152,9 @@ internal class SourceControl(
     /** Called when other folders have to be watched. */
     var onRepositoryMoved: () -> Unit = {}
 
+    /** The status was read again. */
+    var onRefreshed: () -> Unit = {}
+
     private val turns = Mutex()
     private var working: Job? = null
     private var reading: Job? = null
@@ -187,6 +191,12 @@ internal class SourceControl(
     }
 
     /** For changes that come in groups. */
+    /** The staged version of a file, null when Git does not know it. */
+    suspend fun staged(path: HostPath): GitBlob? {
+        val root = repository?.root?.takeIf(path::isIn) ?: return null
+        return git.content(root, path, fromHead = false)
+    }
+
     private fun refreshSoon() {
         if (soon?.isActive == true) return
         soon = scope.launch {
@@ -232,6 +242,7 @@ internal class SourceControl(
         val watched = watched()
         repository = state
         if (watched != watched()) onRepositoryMoved()
+        onRefreshed()
         val suggestion = state?.message?.takeIf { state.operation != null }
         if (suggestion != null && before?.operation == null && message.text.isBlank()) {
             prepared = suggestion

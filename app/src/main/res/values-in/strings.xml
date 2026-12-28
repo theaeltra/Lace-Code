@@ -434,4 +434,5 @@
     <string name="cloning">Melakukan clone…</string>
     <string name="clone_stopped">Repository tidak bisa di-clone. %1$s</string>
     <string name="clone_needs_sign_in">Repository ini meminta login, atau tidak ada. Untuk GitHub, jalankan sekali di terminal: gh auth login</string>
+    <string name="open_changes">Buka perubahan</string>
 </resources>

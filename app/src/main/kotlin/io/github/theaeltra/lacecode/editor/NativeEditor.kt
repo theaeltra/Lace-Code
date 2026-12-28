@@ -100,6 +100,12 @@ internal object NativeEditor {
      */
     external fun search(handle: Long, text: String, options: Int): String?
 
+    /**
+     * Marks the lines that differ from [base], unless the text changes meanwhile.
+     * Null removes the marks. For a worker thread.
+     */
+    external fun showChanges(handle: Long, base: ByteArray?)
+
     /** Replaces the selected match, or all of them. Returns how many when replacing all. */
     external fun replace(handle: Long, text: String, options: Int, replacement: String, all: Boolean): Int
 

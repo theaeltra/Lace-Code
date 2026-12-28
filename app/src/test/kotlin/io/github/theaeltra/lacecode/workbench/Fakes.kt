@@ -109,6 +109,13 @@ internal class FakeText(content: ByteArray) : EditedText {
         version++
     }
 
+    /** What the text was compared with, in order. */
+    val comparisons = mutableListOf<String?>()
+
+    override suspend fun showChanges(base: ByteArray?) {
+        comparisons += base?.decodeToString()
+    }
+
     override fun close() {
         isClosed = true
     }

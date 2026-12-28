@@ -729,6 +729,31 @@ fn search<'local>(
 
 const _: NativeMethod = native_method! {
     java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn show_changes(handle: jlong, base: jbyte[]),
+};
+
+/// Marks the lines that differ from `base`, unless the text changes meanwhile.
+/// Without a readable base there are no marks.
+fn show_changes<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    base: JByteArray<'local>,
+) -> Result<()> {
+    let base = match base.is_null() {
+        true => None,
+        false => Some(env.convert_byte_array(&base)?),
+    };
+    let snapshot = with(handle, |document| Some(document.snapshot()));
+    let found = snapshot
+        .zip(base)
+        .and_then(|(snapshot, base)| snapshot.compare_lines(&base).ok());
+    with(handle, |document| document.show_changes(found));
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
     extern fn replace(
         handle: jlong,
         text: JString,

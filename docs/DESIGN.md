@@ -72,6 +72,8 @@ A comparison takes the place of the tabs and the editor. It is one list: removed
 
 The view shows the branch with the commits to pull and push, the message field, and the groups Merge Changes, Staged Changes, and Changes. Every file has a letter besides its color, here and in the explorer. A tap on a file opens the comparison, where single changes can be staged, unstaged, or discarded. With nothing staged, the button says that it commits everything.
 
+Beside the text, a green bar marks new lines, a blue one changed lines, and a red wedge the place of removed lines, compared with what is staged. A tap on a mark opens the comparison.
+
 Discarding does not ask. The file goes to the trash first, and Undo brings it back, with text that was not saved. Aborting a merge asks, because solved conflicts are lost.
 
 When Git needs a sign-in, the view offers to run the same command in a Lace terminal. What Git says is shown as it is.

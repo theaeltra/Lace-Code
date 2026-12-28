@@ -36,6 +36,11 @@ impl Rows {
     pub const FOLDABLE: i32 = 2;
     pub const FOLDED: i32 = 4;
     pub const LAST: i32 = 8;
+    /// How the line differs from the version it is compared with.
+    pub const ADDED: i32 = 16;
+    pub const CHANGED: i32 = 32;
+    pub const REMOVED_ABOVE: i32 = 64;
+    pub const REMOVED_BELOW: i32 = 128;
 
     /// What a mark is for.
     pub const SELECTION: i32 = 0;
@@ -51,6 +56,7 @@ pub(crate) struct Marks<'a> {
     pub others: &'a [Selection],
     pub composition: Option<&'a Range<CharPos>>,
     pub matches: &'a [Range<CharPos>],
+    pub changes: &'a [(usize, i32)],
     pub brackets: Option<(CharPos, CharPos)>,
 }
 
@@ -148,6 +154,10 @@ impl Grid<'_> {
             let guides = folds::guides(self.buffer, line, tab);
             let folded = self.folds.is_folded(line);
             let foldable = folded || folds::can_fold(self.buffer, line, tab);
+            let changed = marks
+                .changes
+                .binary_search_by_key(&line, |change| change.0)
+                .map_or(0, |at| marks.changes[at].1);
             for i in index..starts.len().min(index + left) {
                 let start = &starts[i];
                 let end = starts.get(i + 1).map_or(usize::MAX, |next| next.column);
@@ -157,6 +167,16 @@ impl Grid<'_> {
                     (foldable, Rows::FOLDABLE),
                     (folded, Rows::FOLDED),
                     (i + 1 == starts.len(), Rows::LAST),
+                    (changed & Rows::ADDED != 0, Rows::ADDED),
+                    (changed & Rows::CHANGED != 0, Rows::CHANGED),
+                    (
+                        i == 0 && changed & Rows::REMOVED_ABOVE != 0,
+                        Rows::REMOVED_ABOVE,
+                    ),
+                    (
+                        i + 1 == starts.len() && changed & Rows::REMOVED_BELOW != 0,
+                        Rows::REMOVED_BELOW,
+                    ),
                 ] {
                     flags |= if is_set { flag } else { 0 };
                 }

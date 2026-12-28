@@ -168,7 +168,7 @@ impl Diff {
 }
 
 /// The lines that differ, in the old and in the new text.
-fn changes(old: &[Cow<str>], new: &[Cow<str>]) -> Vec<(Range<usize>, Range<usize>)> {
+pub(crate) fn changes(old: &[Cow<str>], new: &[Cow<str>]) -> Vec<(Range<usize>, Range<usize>)> {
     let mut numbers = HashMap::new();
     let mut number = |line: &str| {
         let next = numbers.len();

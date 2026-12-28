@@ -109,6 +109,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         private set
 
     val find = Find(scope, notices) { view }
+    private val gutter = Gutter(scope, staged = { project?.git?.staged(it) }, redraw = { view?.invalidate() })
     val caret = Caret(scope)
     val rowKeys by derivedStateOf { parseRowKeys(state.keyRow ?: DEFAULT_ROW_KEYS) }
     val commands: List<WorkbenchCommand> = commands(this)
@@ -207,6 +208,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             onCopied = ::copyFromProgram,
         ).also {
             it.editors.capturePlace = ::capture
+            it.git.onRefreshed = gutter::onRefreshed
             it.start()
             if (isConnected) it.onConnected()
         }
@@ -409,6 +411,15 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
     }
 
+    /** Compares the visible file with what Git has staged. */
+    fun reviewShown() {
+        val file = activeFile ?: return
+        val git = project?.git ?: return
+        if (git.repository == null) return
+        val known = git.changes.firstOrNull { it.path == file.path && it.group != ChangeGroup.Staged }
+        review(known ?: Change(file.path, null, 'M', ChangeGroup.Changes))
+    }
+
     fun closeReview() {
         review?.stop()
         review = null
@@ -454,6 +465,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             shownRevision = file?.revision ?: 0
             view.show(text, file?.place)
             find.onChanged()
+            gutter.onChanged(file)
         } else if (file != null && file.revision != shownRevision) {
             shownRevision = file.revision
             view.refresh()
@@ -487,8 +499,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view.onChanged = {
             shown?.let { if (view.document === it.text) project?.editors?.onChanged(it) }
             find.onChanged()
+            gutter.onChanged(shown)
             followCursor()
         }
+        view.onChangeTapped = ::reviewShown
         view.onStyled = ::followCursor
         view.interceptText = keys::interceptText
         view.interceptEscape = { find.isOpen.also { if (it) find.close() } }

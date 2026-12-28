@@ -216,6 +216,11 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         git("git.fetch", R.string.fetch) { fetch() },
         git("git.checkout", R.string.switch_branch) { pickBranch() },
         WorkbenchCommand(
+            "git.openChange",
+            R.string.open_changes,
+            isEnabled = { hasText() && workbench.project?.git?.repository != null },
+        ) { workbench.reviewShown() },
+        WorkbenchCommand(
             "git.init",
             R.string.initialize_repository,
             isEnabled = { workbench.project?.git?.let { it.isKnown && it.repository == null } == true },

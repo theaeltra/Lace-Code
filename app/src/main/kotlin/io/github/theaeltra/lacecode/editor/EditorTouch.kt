@@ -116,7 +116,7 @@ internal class EditorTouch(private val view: EditorView) :
         if (!event.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) return
         view.hideMenu()
         view.setHandles(false)
-        if (view.foldAt(event.x, event.y)) return
+        if (view.changeAt(event.x, event.y) || view.foldAt(event.x, event.y)) return
         val isNear = abs(event.x - tapX) < slop && abs(event.y - tapY) < slop
         val isAgain = isNear && event.eventTime - clickedAt < ViewConfiguration.getDoubleTapTimeout()
         clicks = if (isAgain) clicks + 1 else 1
@@ -270,7 +270,7 @@ internal class EditorTouch(private val view: EditorView) :
         // A tap that stops the scrolling is only that.
         if (zoomed || drag != Drag.None || stoppedFling) return false
         val position = view.positionAt(event.x, event.y)
-        if (view.foldAt(event.x, event.y)) return true
+        if (view.changeAt(event.x, event.y) || view.foldAt(event.x, event.y)) return true
         val near = abs(event.x - tapX) < 48 * density && abs(event.y - tapY) < 48 * density
         val isTriple = near && event.eventTime - doubleTapAt < TRIPLE_TAP_MS
         doubleTapAt = 0

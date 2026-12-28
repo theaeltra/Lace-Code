@@ -43,6 +43,9 @@ internal interface EditedText : AutoCloseable {
     fun takeLines(version: Long, first: Int, end: Int, source: ByteArray, sourceFirst: Int, sourceEnd: Int): Boolean
 
     fun undo()
+
+    /** Marks the lines that differ from [base] unless the text changes meanwhile. Null removes the marks. */
+    suspend fun showChanges(base: ByteArray?)
 }
 
 /** An open text. Only for the main thread, except [open]. */
@@ -242,6 +245,11 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
         val symbols = withContext(Dispatchers.Default) { codeSymbols(JSONArray(NativeEditor.symbols(handle))) }
         sync()
         return Outline(symbols, symbolIndex)
+    }
+
+    override suspend fun showChanges(base: ByteArray?) {
+        withContext(Dispatchers.Default) { NativeEditor.showChanges(handle, base) }
+        change {}
     }
 
     /** Marks what is found. Returns what is wrong with a regular expression, or null. */

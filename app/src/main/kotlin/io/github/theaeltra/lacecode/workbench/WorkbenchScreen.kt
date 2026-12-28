@@ -234,6 +234,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                     "actions.find",
                     "editor.action.startFindReplaceAction",
                     "editor.action.toggleWordWrap",
+                    "git.openChange",
                     "copyFilePath",
                     "lace.shareFile",
                     "workbench.action.closeActiveEditor",

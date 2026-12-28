@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.editor
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.theme.TokenColors
@@ -30,6 +31,9 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private val currentMatch = colors["editor.findMatchBackground"].toArgb()
     private val bracket = colors["editorBracketMatch.border"].toArgb()
     private val foldArrow = colors["editorGutter.foldingControlForeground"].toArgb()
+    private val added = colors["editorGutter.addedBackground"].toArgb()
+    private val changed = colors["editorGutter.modifiedBackground"].toArgb()
+    private val removed = colors["editorGutter.deletedBackground"].toArgb()
     private val handle = colors["focusBorder"].toArgb()
     private val scrollbar = colors["scrollbarSlider.background"].toArgb()
 
@@ -48,6 +52,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val digits = CharArray(10)
+    private val wedge = Path()
     private var baseline = 0f
 
     /** Width of one cell. */
@@ -168,14 +173,26 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     /** The line whose fold arrow is at [x] in this fetched row, or -1. */
     fun foldAt(data: IntArray, row: Int, x: Float, gutter: Float): Int {
         if (x < gutter - gutterEnd - 6 * density || x > gutter) return -1
+        val i = find(data, row)
+        return if (i >= 0 && hasArrow(data[i + 1])) data[i] else -1
+    }
+
+    /** The line whose mark of a change is at [x] in this fetched row, or -1. */
+    fun changeAt(data: IntArray, row: Int, x: Float, gutter: Float): Int {
+        if (x > minOf(20 * density, gutter - gutterEnd)) return -1
+        val i = find(data, row)
+        return if (i >= 0 && data[i + 1] and CHANGES != 0) data[i] else -1
+    }
+
+    /** Where this fetched row begins in [data], or -1. */
+    private fun find(data: IntArray, row: Int): Int {
         var i = 0
         var left = row
         while (i + ROW <= data.size && left > 0) {
             left--
             i = next(data, i)
         }
-        val isThere = i + ROW <= data.size && hasArrow(data[i + 1])
-        return if (isThere) data[i] else -1
+        return if (i + ROW <= data.size) i else -1
     }
 
     private fun hasArrow(flags: Int) = flags and FIRST != 0 && flags and (FOLDABLE or FOLDED) != 0
@@ -215,6 +232,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         var i = 0
         while (i + ROW <= data.size) {
             val flags = data[i + 1]
+            if (flags and CHANGES != 0) drawChange(canvas, flags, y - baseline)
             if (hasArrow(flags)) drawArrow(canvas, gutter - gutterEnd / 2, y - baseline + rowHeight / 2f, flags and FOLDED != 0)
             if (flags and FIRST != 0) {
                 var rest = data[i] + 1
@@ -230,6 +248,24 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
             y += rowHeight
             i = next(data, i)
         }
+    }
+
+    /** A bar beside a new or changed line, or a wedge where lines are gone. */
+    private fun drawChange(canvas: Canvas, flags: Int, y: Float) {
+        val left = 2 * density
+        if (flags and (ADDED or CHANGED) != 0) {
+            fill(canvas, if (flags and ADDED != 0) added else changed, left, y, left + 3 * density, y + rowHeight)
+            return
+        }
+        val edge = if (flags and REMOVED_ABOVE != 0) y else y + rowHeight
+        val half = 4 * density
+        wedge.rewind()
+        wedge.moveTo(left, edge - half)
+        wedge.lineTo(left + 6 * density, edge)
+        wedge.lineTo(left, edge + half)
+        wedge.close()
+        fill.color = removed
+        canvas.drawPath(wedge, fill)
     }
 
     private fun drawArrow(canvas: Canvas, x: Float, y: Float, isFolded: Boolean) {
@@ -298,6 +334,11 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         const val FOLDABLE = 2
         const val FOLDED = 4
         const val LAST = 8
+        const val ADDED = 16
+        const val CHANGED = 32
+        const val REMOVED_ABOVE = 64
+        const val REMOVED_BELOW = 128
+        const val CHANGES = ADDED or CHANGED or REMOVED_ABOVE or REMOVED_BELOW
         const val SELECTION = 0
         const val MATCH = 1
         const val BRACKET = 2

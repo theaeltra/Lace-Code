@@ -129,6 +129,8 @@ pub struct Document {
     /// The pair at the cursor, for one version and cursor position.
     pub(crate) brackets: Cell<Option<(u64, CharPos, Option<Pair>)>>,
     pub(crate) matches: Vec<Range<CharPos>>,
+    /// Lines that differ from another version, with the flags of `Rows`.
+    pub(crate) changes: Vec<(usize, i32)>,
     pub(crate) symbols: Vec<Symbol>,
     pub(crate) outline_revision: u64,
 }
@@ -163,6 +165,7 @@ impl Document {
             by_word: false,
             brackets: Cell::new(None),
             matches: Vec::new(),
+            changes: Vec::new(),
             symbols: Vec::new(),
             outline_revision: 0,
         };
@@ -439,6 +442,7 @@ impl Document {
         let opened = self.folds.splice(&splice);
         self.show_lines(opened);
         self.spans.splice(&splice);
+        self.shift_changes(&splice);
 
         let (start, end) = (range.start, range.end);
         let added = insert.chars().count();
@@ -887,6 +891,7 @@ impl Document {
             others: &self.others,
             composition: self.composition.as_ref(),
             matches: &self.matches,
+            changes: &self.changes,
             brackets: pair,
         };
         self.grid().rows(rows, window, &self.spans, &marks)

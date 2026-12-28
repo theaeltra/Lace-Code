@@ -434,4 +434,5 @@
     <string name="cloning">Cloning…</string>
     <string name="clone_stopped">Couldn\'t clone the repository. %1$s</string>
     <string name="clone_needs_sign_in">This repository asks you to sign in, or it does not exist. For GitHub, run this once in a terminal: gh auth login</string>
+    <string name="open_changes">Open Changes</string>
 </resources>
