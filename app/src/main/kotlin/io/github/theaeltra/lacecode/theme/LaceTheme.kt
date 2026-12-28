@@ -19,7 +19,7 @@ class WorkbenchColors(private val values: Map<String, Color>) {
     operator fun get(id: String): Color = values[id] ?: error("no color for $id")
 }
 
-private val LaceDark = WorkbenchColors(
+internal val LaceDark = WorkbenchColors(
     mapOf(
         "editor.background" to Color(0xFF1F1F1F),
         "sideBar.background" to Color(0xFF181818),
@@ -77,6 +77,28 @@ private val LaceDark = WorkbenchColors(
         "icon.foreground" to Color(0xFFCCCCCC),
         "sideBarTitle.foreground" to Color(0xFFCCCCCC),
         "textLink.foreground" to Color(0xFF4DAAFC),
+        "panel.background" to Color(0xFF181818),
+        "panel.border" to Color(0xFF2B2B2B),
+        "terminal.background" to Color(0xFF181818),
+        "terminal.foreground" to Color(0xFFCCCCCC),
+        "terminal.selectionBackground" to Color(0xFF264F78),
+        "terminalCursor.foreground" to Color(0xFFAEAFAD),
+        "terminal.ansiBlack" to Color(0xFF000000),
+        "terminal.ansiRed" to Color(0xFFCD3131),
+        "terminal.ansiGreen" to Color(0xFF0DBC79),
+        "terminal.ansiYellow" to Color(0xFFE5E510),
+        "terminal.ansiBlue" to Color(0xFF2472C8),
+        "terminal.ansiMagenta" to Color(0xFFBC3FBC),
+        "terminal.ansiCyan" to Color(0xFF11A8CD),
+        "terminal.ansiWhite" to Color(0xFFE5E5E5),
+        "terminal.ansiBrightBlack" to Color(0xFF666666),
+        "terminal.ansiBrightRed" to Color(0xFFF14C4C),
+        "terminal.ansiBrightGreen" to Color(0xFF23D18B),
+        "terminal.ansiBrightYellow" to Color(0xFFF5F543),
+        "terminal.ansiBrightBlue" to Color(0xFF3B8EEA),
+        "terminal.ansiBrightMagenta" to Color(0xFFD670D6),
+        "terminal.ansiBrightCyan" to Color(0xFF29B8DB),
+        "terminal.ansiBrightWhite" to Color(0xFFE5E5E5),
     ),
 )
 

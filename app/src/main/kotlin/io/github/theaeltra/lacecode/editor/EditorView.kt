@@ -38,7 +38,7 @@ internal data class ScrollPlace(val position: Int, val hidden: Int, val x: Int)
  * The document keeps the text and the grid, this view keeps the scroll position.
  */
 @SuppressLint("ViewConstructor")
-internal class EditorView(context: Context, colors: WorkbenchColors, tokens: TokenColors) : View(context) {
+internal class EditorView(context: Context, colors: WorkbenchColors, tokens: TokenColors) : View(context), KeyTarget {
     private val painter = EditorPainter(context, colors, tokens)
     private val inputMethods = context.getSystemService(InputMethodManager::class.java)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -148,10 +148,26 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     fun refresh() = edit(follow = false) {}
 
     /** Ends the word being typed, so that the next key arrives alone. */
-    fun restartInput() {
+    override fun restartInput() {
         val document = document ?: return
         edit(follow = false) { document.run(Command.FinishComposing) }
         inputMethods.restartInput(this)
+    }
+
+    override fun pressKey(event: KeyEvent) {
+        rootView.dispatchKeyEvent(event)
+    }
+
+    override fun typeText(text: String) = edit(follow = true) { document?.insert(text) }
+
+    /** Puts the cursor where a compiler message points. Both numbers start at 1. */
+    fun goTo(line: Int, column: Int) {
+        val document = document ?: return
+        wantedPlace = null
+        edit(follow = true) {
+            val position = document.positionOf(line, column)
+            document.select(position, position)
+        }
     }
 
     val rowHeight get() = painter.rowHeight

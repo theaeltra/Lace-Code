@@ -24,6 +24,9 @@ internal sealed interface Content {
     class Problem(val message: Message, val canRetry: Boolean) : Content
 }
 
+/** A place as compilers write it. Both numbers start at 1. */
+internal class LineTarget(val line: Int, val column: Int)
+
 /** One tab. Only for the main thread. */
 internal class OpenFile(val id: String, path: HostPath, preview: Boolean) {
     var path by mutableStateOf(path)
@@ -48,6 +51,9 @@ internal class OpenFile(val id: String, path: HostPath, preview: Boolean) {
     var anchor = 0
     var head = 0
     var place: ScrollPlace? = null
+
+    /** Where to put the cursor as soon as the text is shown. */
+    var target: LineTarget? = null
 
     /** Reading, saving, and moving this file take turns. */
     val lock = Mutex()

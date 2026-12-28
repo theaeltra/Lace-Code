@@ -103,6 +103,13 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
         active?.let { project.explorer.reveal(it.path) }
     }
 
+    val terminals = project.terminals
+    val isPanelOpen = terminals.height != PanelHeight.Closed
+    // With the keyboard open, half of what is left would be too small on a phone.
+    val isPanelFull = terminals.height == PanelHeight.Full ||
+        isPanelOpen && !isWide && workbench.isTerminalFocused && WindowInsets.isImeVisible
+    BackHandler(enabled = isPanelOpen) { workbench.closePanel() }
+
     Column(Modifier.fillMaxSize()) {
         TitleBar(workbench, project)
         ConnectionBanner(workbench)
@@ -115,13 +122,16 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (project.editors.open.isNotEmpty()) Tabs(workbench, project)
-                EditorPane(workbench, project, Modifier.weight(1f))
+                if (!isPanelFull) {
+                    if (project.editors.open.isNotEmpty()) Tabs(workbench, project)
+                    EditorPane(workbench, project, Modifier.weight(1f))
+                }
+                if (isPanelOpen) TerminalPanel(workbench, terminals, Modifier.weight(1f))
             }
         }
         if (!WindowInsets.isImeVisible) {
             StatusBar(workbench, project)
-        } else if (workbench.isEditorFocused && workbench.state.showsKeyRow) {
+        } else if ((workbench.isEditorFocused || workbench.isTerminalFocused) && workbench.state.showsKeyRow) {
             KeyRow(workbench.keys, workbench.rowKeys)
         }
     }
@@ -192,6 +202,8 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        IconAction(Codicon.Terminal, R.string.toggle_panel) { workbench.togglePanel() }
+        IconAction(Codicon.Sparkle, R.string.open_agent) { workbench.openAgent() }
         Box {
             IconAction(Codicon.More, R.string.more) { isMenuOpen = true }
             CommandMenu(

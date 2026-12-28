@@ -19,7 +19,14 @@ import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostMessages
 import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostState
+import io.github.theaeltra.lacecode.terminal.TerminalLink
+import io.github.theaeltra.lacecode.terminal.TerminalScreen
+import io.github.theaeltra.lacecode.terminal.TerminalSession
+import io.github.theaeltra.lacecode.terminal.TerminalView
+import io.github.theaeltra.lacecode.terminal.terminalPalette
+import io.github.theaeltra.lacecode.theme.LaceDark
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +71,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
+    var isAgentOpen by mutableStateOf(false)
 
     /** Set by the screen: the side bar has its own place instead of covering the editor. */
     var isWide = false
@@ -79,12 +87,24 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isEditorFocused by mutableStateOf(false)
         private set
 
+    private var terminalView: TerminalView? = null
+    private var terminalFontSize = TerminalView.DEFAULT_SIZE
+    var isTerminalFocused by mutableStateOf(false)
+        private set
+
     val find = Find(scope, notices) { view }
     val rowKeys by derivedStateOf { parseRowKeys(state.keyRow ?: DEFAULT_ROW_KEYS) }
     val commands: List<WorkbenchCommand> = commands(this)
+    private val terminalCommands = commands.filter { it.worksInTerminal }
     val keys = Keys(
-        commands = { if (page == Page.Main && browser == null && !needsSetup) commands else emptyList() },
-        view = { view },
+        commands = {
+            when {
+                page != Page.Main || browser != null || needsSetup -> emptyList()
+                isTerminalFocused -> terminalCommands
+                else -> commands
+            }
+        },
+        target = { if (isTerminalFocused) terminalView else view },
     )
 
     val activeFile get() = project?.editors?.active
@@ -145,7 +165,18 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         if (!leaveProject()) return@withLock false
         update { opened(root) }
         val files = withContext(disk) { storage.project(root) }
-        project = Project(scope, root, host.files, files, notices, disk, ::openText).also {
+        project = Project(
+            scope,
+            root,
+            host.files,
+            host.terminals,
+            files,
+            notices,
+            disk,
+            ::openText,
+            newGrid = { TerminalScreen(terminalPalette(LaceDark)) },
+            onCopied = ::copyFromProgram,
+        ).also {
             it.editors.capturePlace = ::capture
             it.start()
             if (isConnected) it.onConnected()
@@ -282,6 +313,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             shownRevision = file.revision
             view.refresh()
         }
+        goToTarget()
+    }
+
+    private fun goToTarget() {
+        val view = view ?: return
+        val file = shown ?: return
+        val target = file.target ?: return
+        if (view.document == null || view.document !== file.text) return
+        file.target = null
+        view.goTo(target.line, target.column)
     }
 
     private fun attach(view: EditorView) {
@@ -313,6 +354,103 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         isEditorFocused = false
     }
 
+    /** Shows [session] in [view]. Called whenever one of them may have changed. */
+    fun showTerminal(view: TerminalView, session: TerminalSession?) {
+        if (terminalView !== view) {
+            terminalView = view
+            view.fontSize = terminalFontSize
+            view.onZoomed = { terminalFontSize = it }
+            view.interceptText = keys::interceptText
+            view.onLink = ::openLink
+            view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> isTerminalFocused = hasFocus }
+        }
+        if (view.session === session) return
+        view.show(session)
+        if (session != null) view.requestFocus()
+    }
+
+    fun releaseTerminal(view: TerminalView) {
+        view.show(null)
+        if (terminalView !== view) return
+        terminalView = null
+        isTerminalFocused = false
+    }
+
+    fun togglePanel() {
+        val terminals = project?.terminals ?: return
+        if (terminals.height == PanelHeight.Closed) terminals.show() else closePanel()
+    }
+
+    /** Goes to the terminal, or closes it when the user is already there. */
+    fun toggleTerminal() {
+        val terminals = project?.terminals ?: return
+        val view = terminalView
+        when {
+            terminals.height == PanelHeight.Closed -> terminals.show()
+            view != null && !isTerminalFocused -> view.requestFocus()
+            else -> closePanel()
+        }
+    }
+
+    fun closePanel() {
+        if (isTerminalFocused) hideKeyboard()
+        project?.terminals?.height = PanelHeight.Closed
+        view?.requestFocus()
+    }
+
+    fun openAgent() {
+        closeDrawer()
+        val height = if (isWide) PanelHeight.Half else PanelHeight.Full
+        project?.terminals?.openAgent(state.agent ?: DEFAULT_AGENT, height)
+    }
+
+    /** [command] is null for the usual one. */
+    fun chooseAgent(command: String?) = update { copy(agent = command) }
+
+    fun showTerminalKeyboard() {
+        terminalView?.showKeyboard()
+    }
+
+    fun pasteInTerminal(text: String) {
+        terminalView?.pasteNow(text)
+    }
+
+    /** Runs [onMissing] when a file link leads nowhere. */
+    private fun openLink(link: TerminalLink, onMissing: () -> Unit) {
+        when (link) {
+            // The address is shown first, because a program can write anything there.
+            is TerminalLink.Url -> notices.show(
+                Message(R.string.link_to, link.url),
+                NoticeAction(R.string.open_link) { transfers.system?.openLink(link.url) },
+            )
+            is TerminalLink.File -> scope.launch {
+                val project = project ?: return@launch
+                val path = locate(link.path, project)
+                if (path == null) {
+                    onMissing()
+                    return@launch
+                }
+                hideKeyboard()
+                if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
+                openFile(path, keep = true)
+                if (link.line > 0) {
+                    project.editors.open.firstOrNull { it.path == path }?.target =
+                        LineTarget(link.line, link.column.coerceAtLeast(1))
+                    goToTarget()
+                }
+            }
+        }
+    }
+
+    private suspend fun locate(text: String, project: Project): HostPath? {
+        val folders = listOfNotNull(project.terminals.active?.directory, project.root).distinct()
+        return try {
+            linkedPaths(text, folders, state.home).firstOrNull { host.files.isFile(it) }
+        } catch (_: HostException) {
+            null
+        }
+    }
+
     fun runMenuItem(id: Int) {
         view?.runMenuItem(id)
     }
@@ -330,7 +468,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     }
 
     fun hideKeyboard() {
-        val view = view ?: return
+        val view: View = (if (isTerminalFocused) terminalView else view) ?: view ?: terminalView ?: return
         context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
     }
 
@@ -342,9 +480,19 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     }
 
     private fun copyText(text: String) {
+        putOnClipboard(text)
+        notices.show(Message(R.string.copied, text))
+    }
+
+    /** The user did not ask for this, so he is told. */
+    private fun copyFromProgram(text: String) {
+        putOnClipboard(text)
+        notices.show(Message(R.string.terminal_copied))
+    }
+
+    private fun putOnClipboard(text: String) {
         context.getSystemService(ClipboardManager::class.java)
             .setPrimaryClip(ClipData.newPlainText(context.getString(R.string.app_name), text))
-        notices.show(Message(R.string.copied, text))
     }
 
     /** Stores unsaved text at once. The process may end soon. */

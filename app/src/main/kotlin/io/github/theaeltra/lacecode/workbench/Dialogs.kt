@@ -42,12 +42,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
 @Composable
@@ -61,6 +63,11 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isPaletteOpen) Palette(workbench)
     if (workbench.isStatusOpen) StatusSheet(workbench)
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
+    if (workbench.isAgentOpen) AgentDialog(workbench)
+    project?.terminals?.closing?.let { StopDialog(project.terminals, it) }
+    project?.terminals?.active?.let { session ->
+        session.pasteQuestion?.let { PasteDialog(workbench, session, it) }
+    }
     if (workbench.isAboutOpen) About { workbench.isAboutOpen = false }
 }
 
@@ -129,38 +136,17 @@ private fun ExportDialog(transfers: Transfers, question: ExportQuestion) {
 /** The keys are written as text, which adds, removes, and reorders them without a screen of its own. */
 @Composable
 private fun KeyRowDialog(workbench: Workbench) {
-    val colors = LaceTheme.colors
     var isShown by remember { mutableStateOf(workbench.state.showsKeyRow) }
     var keys by remember { mutableStateOf(workbench.state.keyRow ?: DEFAULT_ROW_KEYS) }
     val close = { workbench.isKeyRowOpen = false }
-    val label = stringResource(R.string.keys)
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.key_row)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CheckRow(R.string.show_key_row, isShown) { isShown = it }
-                BasicTextField(
-                    value = keys,
-                    onValueChange = { keys = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors["input.background"], MaterialTheme.shapes.small)
-                        .padding(12.dp)
-                        .semantics { contentDescription = label },
-                    textStyle = TextStyle(
-                        color = colors["input.foreground"],
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                    ),
-                    cursorBrush = SolidColor(colors["editorCursor.foreground"]),
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false,
-                    ),
-                )
-                Text(stringResource(R.string.key_row_help), color = colors["descriptionForeground"], fontSize = 12.sp)
+                CodeField(keys, R.string.keys, maxLines = 5) { keys = it }
+                Hint(R.string.key_row_help)
             }
         },
         confirmButton = {
@@ -176,6 +162,101 @@ private fun KeyRowDialog(workbench: Workbench) {
             }
         },
     )
+}
+
+@Composable
+private fun AgentDialog(workbench: Workbench) {
+    var command by remember { mutableStateOf(workbench.state.agent ?: DEFAULT_AGENT) }
+    val close = { workbench.isAgentOpen = false }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.choose_agent)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CodeField(command, R.string.agent_command, maxLines = 1) { command = it.replace("\n", "") }
+                Hint(R.string.agent_help)
+            }
+        },
+        confirmButton = {
+            TextAction(R.string.save) {
+                close()
+                workbench.chooseAgent(command.trim().takeIf { it.isNotEmpty() && it != DEFAULT_AGENT })
+            }
+        },
+        dismissButton = { TextAction(R.string.cancel, onClick = close) },
+    )
+}
+
+@Composable
+private fun StopDialog(terminals: Terminals, session: TerminalSession) {
+    AlertDialog(
+        onDismissRequest = { terminals.closing = null },
+        title = { Text(stringResource(R.string.stop_program, session.process.orEmpty())) },
+        text = { Text(stringResource(R.string.stop_program_help)) },
+        confirmButton = { TextAction(R.string.stop) { terminals.closeNow(session) } },
+        dismissButton = { TextAction(R.string.cancel) { terminals.closing = null } },
+    )
+}
+
+@Composable
+private fun PasteDialog(workbench: Workbench, session: TerminalSession, text: String) {
+    AlertDialog(
+        onDismissRequest = { session.pasteQuestion = null },
+        title = { Text(stringResource(R.string.paste_lines, text.trimEnd().lines().size)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.paste_lines_help))
+                Text(
+                    text = text.take(PASTE_PREVIEW),
+                    color = LaceTheme.colors["descriptionForeground"],
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        confirmButton = {
+            TextAction(R.string.paste) {
+                session.pasteQuestion = null
+                workbench.pasteInTerminal(text)
+            }
+        },
+        dismissButton = { TextAction(R.string.cancel) { session.pasteQuestion = null } },
+    )
+}
+
+private const val PASTE_PREVIEW = 1_000
+
+@Composable
+private fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onChange: (String) -> Unit) {
+    val colors = LaceTheme.colors
+    val description = stringResource(label)
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors["input.background"], MaterialTheme.shapes.small)
+            .padding(12.dp)
+            .semantics { contentDescription = description },
+        textStyle = TextStyle(
+            color = colors["input.foreground"],
+            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+        ),
+        cursorBrush = SolidColor(colors["editorCursor.foreground"]),
+        maxLines = maxLines,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None,
+            autoCorrectEnabled = false,
+        ),
+    )
+}
+
+@Composable
+private fun Hint(@StringRes text: Int) {
+    Text(stringResource(text), color = LaceTheme.colors["descriptionForeground"], fontSize = 12.sp)
 }
 
 @Composable

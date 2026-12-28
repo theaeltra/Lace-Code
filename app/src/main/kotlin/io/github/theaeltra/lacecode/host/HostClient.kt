@@ -41,7 +41,9 @@ class HostClient(private val context: Context) {
     private val mutableEvents = MutableSharedFlow<HostEvent.Host>(extraBufferCapacity = 64)
     val events: SharedFlow<HostEvent.Host> = mutableEvents.asSharedFlow()
 
-    val files: HostFiles = RemoteFiles { connection.takeIf { state.value.connection is Connection.Connected } }
+    val files: HostFiles = RemoteFiles(::ready)
+
+    internal val terminals: HostTerminals = RemoteTerminals(::ready)
 
     private var connection: HostConnection? = null
     private var attempt: Job? = null
@@ -192,6 +194,8 @@ class HostClient(private val context: Context) {
         if (result.launchId != launchId) return
         Problem.of(result)?.let { outcome.complete(Outcome.Failed(it)) }
     }
+
+    private fun ready(): HostConnection? = connection.takeIf { state.value.connection is Connection.Connected }
 
     private suspend fun onClosed(host: HostConnection) {
         // An attempt that is still running reports the loss itself, unless it was just finishing.

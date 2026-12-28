@@ -25,6 +25,7 @@ class AppStorageTest {
             wrap = false,
             showsKeyRow = false,
             keyRow = "Tab =>",
+            agent = "claude --continue",
             accepted = setOf(root),
         )
             .opened(root).opened(HostPath("/home/b"))

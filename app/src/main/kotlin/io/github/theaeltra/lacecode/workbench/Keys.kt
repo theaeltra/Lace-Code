@@ -7,7 +7,7 @@ import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import io.github.theaeltra.lacecode.editor.EditorView
+import io.github.theaeltra.lacecode.editor.KeyTarget
 
 /** A modifier tapped in the key row: off, for the next key only, or until it is tapped again. */
 internal enum class Hold { Off, Once, Locked }
@@ -21,7 +21,7 @@ internal fun nextHold(hold: Hold, sinceLastTapMs: Long) = when (hold) {
 }
 
 /** Finds shortcuts in key events and adds the modifiers held in the key row to what is typed next. */
-internal class Keys(private val commands: () -> List<WorkbenchCommand>, private val view: () -> EditorView?) {
+internal class Keys(private val commands: () -> List<WorkbenchCommand>, private val target: () -> KeyTarget?) {
     var ctrl by mutableStateOf(Hold.Off)
         private set
     var alt by mutableStateOf(Hold.Off)
@@ -33,12 +33,12 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
 
     fun tapCtrl() {
         ctrl = nextHold(ctrl, sinceLastTap())
-        view()?.restartInput()
+        target()?.restartInput()
     }
 
     fun tapAlt() {
         alt = nextHold(alt, sinceLastTap())
-        view()?.restartInput()
+        target()?.restartInput()
     }
 
     /** Whether Alt is held for a tap in the text. That uses it up. */
@@ -92,10 +92,10 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
 
     /** Presses a key as a hardware keyboard would. */
     fun press(keyCode: Int, meta: Int = 0) {
-        val root = view()?.rootView ?: return
+        val receiver = target() ?: return
         val now = SystemClock.uptimeMillis()
         for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            root.dispatchKeyEvent(
+            receiver.pressKey(
                 KeyEvent(
                     now,
                     SystemClock.uptimeMillis(),
@@ -115,8 +115,7 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
     /** Types a symbol of the key row. */
     fun type(text: String) {
         if (interceptText(text)) return
-        val view = view() ?: return
-        view.edit(follow = true) { view.document?.insert(text) }
+        target()?.typeText(text)
     }
 
     /** Turns a character from the soft keyboard into a key press while a modifier is held. */
@@ -128,7 +127,7 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
             return false
         }
         press(key.keyCode, key.metaState and (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON))
-        view()?.restartInput()
+        target()?.restartInput()
         return true
     }
 

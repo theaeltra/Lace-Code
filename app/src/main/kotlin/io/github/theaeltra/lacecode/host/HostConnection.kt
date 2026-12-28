@@ -7,7 +7,10 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -95,13 +98,44 @@ class HostConnection private constructor(private val handle: Long) {
         NativeHost.finish(handle, id)
     }
 
-    private suspend fun stream(method: String, params: JSONObject, transfer: (Long) -> Unit): JSONObject {
+    /**
+     * A request that sends [input] while its output goes to [sink]. It ends when the host answers. Parts of [input]
+     * that were not sent yet stay in the channel.
+     */
+    suspend fun exchange(
+        method: String,
+        params: JSONObject,
+        input: ReceiveChannel<ByteArray>,
+        sink: (ByteArray) -> Unit,
+    ): JSONObject = coroutineScope {
+        var writer: Job? = null
+        try {
+            stream(method, params, onOpen = { id ->
+                writer = launch(Dispatchers.IO) {
+                    for (part in input) if (!NativeHost.push(handle, id, part)) break
+                }
+            }) { id ->
+                while (true) sink(NativeHost.pull(handle, id) ?: break)
+            }
+        } finally {
+            // The request is over here, so a blocked push has returned.
+            writer?.cancel()
+        }
+    }
+
+    private suspend fun stream(
+        method: String,
+        params: JSONObject,
+        onOpen: (Long) -> Unit = {},
+        transfer: (Long) -> Unit,
+    ): JSONObject {
         val id = nextId.getAndIncrement()
         val answer = CompletableDeferred<JSONObject>()
         pending[id] = answer
         try {
             NativeHost.open(handle, id, method, params.toString())
             if (ended) failPending()
+            onOpen(id)
             suspendCancellableCoroutine<Unit> { waiting ->
                 // The transfer blocks its thread, so only this can stop it.
                 waiting.invokeOnCancellation { NativeHost.cancel(handle, id) }

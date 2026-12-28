@@ -113,6 +113,7 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
         ids = listOf(
             "workbench.action.showCommands",
             "lace.keyRow",
+            "lace.chooseAgent",
             "lace.showConnection",
             "lace.testEditor",
             "lace.about",

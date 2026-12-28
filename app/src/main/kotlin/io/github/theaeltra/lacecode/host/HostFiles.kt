@@ -67,6 +67,9 @@ interface HostFiles {
 
     /** Packs [paths] as a ZIP file into [sink]. Returns how many items could not be read. */
     suspend fun archive(paths: List<HostPath>, skipIgnored: Boolean, sink: (ByteArray) -> Unit): Int
+
+    /** Whether there is a file, and not a folder or nothing. */
+    suspend fun isFile(path: HostPath): Boolean
 }
 
 internal class RemoteFiles(private val connection: () -> HostConnection?) : HostFiles {
@@ -162,4 +165,11 @@ internal class RemoteFiles(private val connection: () -> HostConnection?) : Host
 
     override suspend fun archive(paths: List<HostPath>, skipIgnored: Boolean, sink: (ByteArray) -> Unit): Int =
         host().read("fs.archive", paths(paths).put("skip_ignored", skipIgnored), sink).getInt("skipped")
+
+    override suspend fun isFile(path: HostPath): Boolean = try {
+        host().request("fs.stat", path(path)).getString("kind") == "file"
+    } catch (error: HostException) {
+        if (error.code != "not_found" && error.code != "not_a_directory") throw error
+        false
+    }
 }

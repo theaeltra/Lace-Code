@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity(), SetupActions {
 
         override fun createFile(name: String) = orExplain { createFile.launch(name) }
 
+        override fun openLink(url: String) = this@MainActivity.openLink(url)
+
         override fun share(intent: Intent) = open(Intent.createChooser(intent, null))
     }
 

@@ -37,6 +37,8 @@ internal interface SystemScreens {
 
     fun createFile(name: String)
 
+    fun openLink(url: String)
+
     fun share(intent: Intent)
 }
 

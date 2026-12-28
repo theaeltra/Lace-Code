@@ -108,6 +108,11 @@ internal class FakeFiles : HostFiles {
         return FolderListing(path, entries, truncated = false)
     }
 
+    override suspend fun isFile(path: HostPath): Boolean {
+        check()
+        return path.text in content
+    }
+
     override suspend fun version(path: HostPath): FileVersion {
         check()
         return versionOf(content[path.text] ?: fail("not_found"))

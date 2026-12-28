@@ -41,6 +41,8 @@ internal class WorkbenchCommand(
     val shortcut: Shortcut? = null,
     val isEnabled: () -> Boolean = { true },
     val isInPalette: Boolean = true,
+    /** Its shortcut is not passed on to the program in the terminal. */
+    val worksInTerminal: Boolean = false,
     val run: () -> Unit,
 )
 
@@ -81,6 +83,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             "workbench.action.showCommands",
             R.string.command_palette,
             Shortcut("P", KeyEvent.KEYCODE_P, ctrl = true, shift = true),
+            worksInTerminal = true,
         ) { workbench.isPaletteOpen = true },
         WorkbenchCommand(
             "workbench.action.files.openFolder",
@@ -351,6 +354,29 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         selected("lace.duplicateFile", R.string.duplicate) { duplicate(it.path) },
         selected("lace.copySelectedPath", R.string.copy_path) { workbench.copyPath(it.path) },
         selected("lace.copySelectedRelativePath", R.string.copy_relative_path) { workbench.copyRelativePath(it.path) },
+        WorkbenchCommand(
+            "workbench.action.togglePanel",
+            R.string.toggle_panel,
+            Shortcut("J", KeyEvent.KEYCODE_J, ctrl = true),
+            hasProject,
+            worksInTerminal = true,
+        ) { workbench.togglePanel() },
+        WorkbenchCommand(
+            "workbench.action.terminal.toggleTerminal",
+            R.string.toggle_terminal,
+            Shortcut("`", KeyEvent.KEYCODE_GRAVE, ctrl = true),
+            hasProject,
+            worksInTerminal = true,
+        ) { workbench.toggleTerminal() },
+        WorkbenchCommand(
+            "workbench.action.terminal.new",
+            R.string.new_terminal,
+            Shortcut("`", KeyEvent.KEYCODE_GRAVE, ctrl = true, shift = true),
+            hasProject,
+            worksInTerminal = true,
+        ) { workbench.project?.terminals?.openNew() },
+        WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
+        WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
         WorkbenchCommand("lace.keyRow", R.string.key_row) { workbench.isKeyRowOpen = true },
         WorkbenchCommand("lace.showConnection", R.string.connection_and_log) { workbench.page = Page.Connection },
         WorkbenchCommand("lace.testEditor", R.string.test_editor) { workbench.page = Page.EditorTest },
