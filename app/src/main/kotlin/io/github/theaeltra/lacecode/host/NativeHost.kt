@@ -17,6 +17,19 @@ internal object NativeHost {
 
     external fun request(handle: Long, id: Long, method: String, params: String)
 
+    /** Like [request], for methods that send or receive content next to the JSON. */
+    external fun open(handle: Long, id: Long, method: String, params: String)
+
+    /** Blocks until there is room. False when the request is over. */
+    external fun push(handle: Long, id: Long, bytes: ByteArray): Boolean
+
+    /** All content was pushed. */
+    external fun finish(handle: Long, id: Long)
+
+    /** Blocks until content arrives. Null at the end, but only the answer tells whether it is complete. */
+    external fun pull(handle: Long, id: Long): ByteArray?
+
+    /** Wakes up [push] and [pull]. Every request from [open] needs this at the end. */
     external fun cancel(handle: Long, id: Long)
 
     external fun close(handle: Long)

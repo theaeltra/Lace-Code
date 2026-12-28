@@ -36,7 +36,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.Connection
+import io.github.theaeltra.lacecode.host.HostState
+import io.github.theaeltra.lacecode.host.PermissionStatus
+import io.github.theaeltra.lacecode.host.Problem
 import io.github.theaeltra.lacecode.host.Termux
+import io.github.theaeltra.lacecode.host.TermuxStatus
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
 interface SetupActions {
@@ -59,7 +64,7 @@ private const val TERMUX_GITHUB = "https://github.com/termux/termux-app/releases
 private const val TERMUX_FDROID = "https://f-droid.org/packages/com.termux/"
 
 @Composable
-fun SetupScreen(state: SetupState, actions: SetupActions, onTestEditor: () -> Unit) {
+fun SetupScreen(state: HostState, actions: SetupActions, onTestEditor: () -> Unit) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     LazyColumn(
         modifier = Modifier
@@ -87,11 +92,6 @@ fun SetupScreen(state: SetupState, actions: SetupActions, onTestEditor: () -> Un
         if (connection is Connection.Connected) {
             item { SectionHeader(stringResource(R.string.measurements)) }
             item { MeasurementsText(connection) }
-            item { SectionHeader(connection.folder.path) }
-            items(connection.folder.entries) { entry ->
-                BodyText(if (entry.isFolder) "${entry.name}/" else entry.name)
-            }
-            if (connection.folder.truncated) item { Description(stringResource(R.string.list_truncated)) }
         }
         item { SectionHeader(stringResource(R.string.log)) }
         item {
@@ -149,7 +149,7 @@ private fun StepRow(step: Step, status: StepStatus, details: @Composable () -> U
 }
 
 @Composable
-private fun StepDetails(step: Step, state: SetupState, actions: SetupActions) {
+private fun StepDetails(step: Step, state: HostState, actions: SetupActions) {
     when (step) {
         Step.Termux -> {
             Description(
@@ -219,7 +219,6 @@ private fun MeasurementsText(connection: Connection.Connected) {
                 ?: stringResource(R.string.already_installed),
         )
         BodyText(stringResource(R.string.round_trip, measured.roundTripMicros))
-        BodyText(stringResource(R.string.list_time, measured.listMs))
     }
 }
 

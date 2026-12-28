@@ -13,19 +13,21 @@ sealed interface HostEvent {
 
     data class Error(val id: Long, val code: String, val message: String) : HostEvent
 
+    /** Something the host reports by itself, such as `watch.changed`. */
+    data class Host(val name: String, val data: JSONObject) : HostEvent
+
     data object Closed : HostEvent
 }
 
 class HostException(val code: String, message: String) : Exception(message)
 
-data class HostInfo(val version: String, val pid: Long, val home: String, val outdated: OutdatedHost?)
+data class HostInfo(val version: String, val pid: Long, val home: HostPath, val outdated: OutdatedHost?)
 
 /** An older host that still runs terminals or agents. */
 data class OutdatedHost(val version: String, val terminals: Int, val agents: Int)
 
-data class FolderListing(val path: String, val entries: List<FolderEntry>, val truncated: Boolean)
-
-data class FolderEntry(val name: String, val isFolder: Boolean)
+/** Entries of the watched folders that changed. With [rescan], anything may have. */
+data class Changes(val paths: List<HostPath>, val rescan: Boolean)
 
 /** Turns JSON from the native library into the types above. */
 object HostMessages {
@@ -45,6 +47,7 @@ object HostMessages {
                 val error = event.getJSONObject("error")
                 HostEvent.Error(event.getLong("id"), error.getString("code"), error.getString("message"))
             }
+            "host" -> HostEvent.Host(event.getString("event"), event.optJSONObject("data") ?: JSONObject())
             "closed" -> HostEvent.Closed
             else -> throw IllegalArgumentException("unknown event: $type")
         }
@@ -53,27 +56,32 @@ object HostMessages {
     fun info(value: JSONObject) = HostInfo(
         version = value.getString("version"),
         pid = value.getLong("pid"),
-        home = pathText(value.get("home")),
+        home = HostPath(HostText.fromJson(value.get("home"))),
         outdated = value.optJSONObject("outdated")?.let {
             OutdatedHost(it.getString("version"), it.getInt("terminals"), it.getInt("agents"))
         },
     )
 
     fun listing(value: JSONObject) = FolderListing(
-        path = pathText(value.get("path")),
+        path = HostPath(HostText.fromJson(value.get("path"))),
         entries = value.getJSONArray("entries").objects().map {
-            FolderEntry(pathText(it.get("name")), it.getString("kind") == "folder")
+            FolderEntry(
+                name = HostText.fromJson(it.get("name")),
+                isFolder = it.getString("kind") == "folder",
+                symlink = it.optBoolean("symlink"),
+            )
         },
         truncated = value.optBoolean("truncated"),
     )
 
-    /** Names that are not valid UTF-8 arrive as `{"raw": "<hex>"}`. */
-    private fun pathText(value: Any): String = when (value) {
-        is JSONObject -> value.getString("raw").chunked(2)
-            .map { it.toInt(16).toByte() }
-            .toByteArray()
-            .decodeToString()
-        else -> value.toString()
+    fun version(value: JSONObject) = FileVersion(value.getLong("size"), value.getString("hash"))
+
+    fun changes(value: JSONObject): Changes {
+        val paths = value.optJSONArray("paths") ?: JSONArray()
+        return Changes(
+            List(paths.length()) { HostPath(HostText.fromJson(paths.get(it))) },
+            value.optBoolean("rescan"),
+        )
     }
 
     private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }

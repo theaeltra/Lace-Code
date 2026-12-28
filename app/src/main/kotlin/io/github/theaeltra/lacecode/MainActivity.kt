@@ -26,16 +26,15 @@ import io.github.theaeltra.lacecode.editor.EditorTestViewModel
 import io.github.theaeltra.lacecode.host.Termux
 import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
-import io.github.theaeltra.lacecode.setup.SetupViewModel
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
 class MainActivity : ComponentActivity(), SetupActions {
-    private val setup: SetupViewModel by viewModels()
+    private val host by lazy { (application as LaceApp).host }
     private val editorTest: EditorTestViewModel by viewModels()
 
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            setup.onPermissionAnswer(granted, shouldShowRequestPermissionRationale(Termux.PERMISSION))
+            host.onPermissionAnswer(granted, shouldShowRequestPermissionRationale(Termux.PERMISSION))
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +42,7 @@ class MainActivity : ComponentActivity(), SetupActions {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
         setContent {
-            val state by setup.state.collectAsStateWithLifecycle()
+            val state by host.state.collectAsStateWithLifecycle()
             var testing by rememberSaveable { mutableStateOf(false) }
             LaceTheme {
                 if (testing) {
@@ -60,9 +59,19 @@ class MainActivity : ComponentActivity(), SetupActions {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        host.visible = true
+    }
+
+    override fun onStop() {
+        host.visible = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
-        setup.refresh()
+        host.refresh()
     }
 
     override fun askPermission() = permissionRequest.launch(Termux.PERMISSION)
@@ -81,10 +90,10 @@ class MainActivity : ComponentActivity(), SetupActions {
         openTermux()
     }
 
-    override fun connect() = setup.connect()
+    override fun connect() = host.connect()
 
     override fun copyLog() {
-        copy(setup.state.value.log.joinToString("\n"))
+        copy(host.state.value.log.joinToString("\n"))
         Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
     }
 

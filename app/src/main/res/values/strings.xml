@@ -48,7 +48,6 @@
     <string name="install_time">Helper installed after %1$d ms</string>
     <string name="already_installed">Helper was already installed</string>
     <string name="round_trip">Round trip %1$d µs</string>
-    <string name="list_time">Folder listed in %1$d ms</string>
     <string name="list_truncated">This folder has more entries than can be shown.</string>
 
     <string name="log">LOG</string>

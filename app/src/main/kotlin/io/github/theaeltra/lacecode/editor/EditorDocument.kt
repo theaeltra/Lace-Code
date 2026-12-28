@@ -1,10 +1,31 @@
 package io.github.theaeltra.lacecode.editor
 
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Content of a text at one moment. */
+internal class Snapshot(val bytes: ByteArray, val state: Long)
+
+/** The part of an open text that matters for its file. Only for the main thread. */
+internal interface EditedText : AutoCloseable {
+    val isSaved: Boolean
+
+    /** Null once closed. */
+    suspend fun snapshot(): Snapshot?
+
+    /** The text counts as saved whenever it is in this [state] again. */
+    fun markSaved(state: Long)
+
+    fun markUnsaved() = markSaved(-1)
+
+    /** Replaces the text as one undo step. False when [content] is not UTF-8. */
+    fun reload(content: ByteArray, saved: Boolean): Boolean
+}
 
 /** An open text. Only for the main thread, except [open]. */
-internal class EditorDocument private constructor(private val handle: Long) : AutoCloseable {
-    private val state = LongArray(14)
+internal class EditorDocument private constructor(private val handle: Long) : EditedText {
+    private val state = LongArray(15)
     private val place = IntArray(2)
     private val rowText = arrayOfNulls<String>(1)
     private val window = IntArray(4)
@@ -40,9 +61,10 @@ internal class EditorDocument private constructor(private val handle: Long) : Au
     val lineCount get() = state[8].toInt()
     val caretRow get() = state[9].toInt()
     val caretColumn get() = state[10].toInt()
-    val isSaved get() = state[11] != 0L
+    override val isSaved get() = state[11] != 0L
     val canUndo get() = state[12] != 0L
     val canRedo get() = state[13] != 0L
+    val hasWindowsLineEndings get() = state[14] != 0L
 
     init {
         NativeEditor.state(handle, state)
@@ -57,6 +79,19 @@ internal class EditorDocument private constructor(private val handle: Long) : Au
     override fun close() {
         onHighlighted = null
         NativeEditor.close(handle)
+    }
+
+    override suspend fun snapshot(): Snapshot? = withContext(Dispatchers.Default) {
+        val state = LongArray(1)
+        NativeEditor.snapshot(handle, state)?.let { Snapshot(it, state[0]) }
+    }
+
+    override fun markSaved(state: Long) = change { NativeEditor.markSaved(handle, state) }
+
+    override fun reload(content: ByteArray, saved: Boolean): Boolean {
+        var replaced = false
+        change { replaced = NativeEditor.reload(handle, content, saved) }
+        return replaced
     }
 
     /** Makes [rows] and [text] show this part of the grid. */
@@ -128,5 +163,8 @@ internal class EditorDocument private constructor(private val handle: Long) : Au
         /** Null when the content is not UTF-8. Takes time for large files. */
         fun open(content: ByteArray, fileName: String, tab: Int = 4): EditorDocument? =
             NativeEditor.open(content, fileName, tab).takeIf { it != 0L }?.let(::EditorDocument)
+
+        /** Null for plain text. */
+        fun languageName(fileName: String): String? = NativeEditor.languageName(fileName).ifEmpty { null }
     }
 }

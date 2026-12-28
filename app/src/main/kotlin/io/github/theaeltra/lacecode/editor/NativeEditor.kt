@@ -17,6 +17,18 @@ internal object NativeEditor {
 
     external fun close(handle: Long)
 
+    /** The whole text as bytes. [out] gets the state for [markSaved]. For a worker thread. Null once closed. */
+    external fun snapshot(handle: Long, out: LongArray): ByteArray?
+
+    /** The text counts as saved whenever it is in this [state] again. -1 fits no state. */
+    external fun markSaved(handle: Long, state: Long)
+
+    /** Replaces the text as one undo step. False when [content] is not UTF-8. */
+    external fun reload(handle: Long, content: ByteArray, saved: Boolean): Boolean
+
+    /** Empty for plain text. */
+    external fun languageName(fileName: String): String
+
     /**
      * Blocks until there is something to highlight and does one step of it.
      * False once the document is closed or has no highlighting.

@@ -5,7 +5,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -59,6 +61,43 @@ class HostConnection private constructor(private val handle: Long) {
         }
     }
 
+    /** A request whose content goes to [sink], on a worker thread. */
+    suspend fun read(method: String, params: JSONObject, sink: (ByteArray) -> Unit): JSONObject =
+        stream(method, params) { id ->
+            while (true) sink(NativeHost.pull(handle, id) ?: break)
+        }
+
+    /** A request that sends [content]. */
+    suspend fun write(method: String, params: JSONObject, content: ByteArray): JSONObject =
+        stream(method, params) { id ->
+            var start = 0
+            while (start < content.size) {
+                val end = minOf(start + CHUNK, content.size)
+                if (!NativeHost.push(handle, id, content.copyOfRange(start, end))) return@stream
+                start = end
+            }
+            NativeHost.finish(handle, id)
+        }
+
+    private suspend fun stream(method: String, params: JSONObject, transfer: (Long) -> Unit): JSONObject {
+        val id = nextId.getAndIncrement()
+        val answer = CompletableDeferred<JSONObject>()
+        pending[id] = answer
+        try {
+            NativeHost.open(handle, id, method, params.toString())
+            if (ended) failPending()
+            suspendCancellableCoroutine<Unit> { waiting ->
+                // The transfer blocks its thread, so only this can stop it.
+                waiting.invokeOnCancellation { NativeHost.cancel(handle, id) }
+                Dispatchers.IO.asExecutor().execute { waiting.resumeWith(runCatching { transfer(id) }) }
+            }
+            return answer.await()
+        } finally {
+            pending.remove(id)
+            NativeHost.cancel(handle, id)
+        }
+    }
+
     /** The host keeps running. */
     fun close() {
         ended = true
@@ -74,6 +113,8 @@ class HostConnection private constructor(private val handle: Long) {
     }
 
     companion object {
+        private const val CHUNK = 64 * 1024
+
         suspend fun start(version: String, timeoutMs: Long, readBinary: () -> ByteArray): HostConnection =
             withContext(Dispatchers.IO) {
                 HostConnection(NativeHost.start(version, readBinary(), timeoutMs))

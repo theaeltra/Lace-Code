@@ -48,7 +48,6 @@
     <string name="install_time">Program terpasang setelah %1$d ms</string>
     <string name="already_installed">Program sudah terpasang sebelumnya</string>
     <string name="round_trip">Bolak-balik %1$d µs</string>
-    <string name="list_time">Folder dibaca dalam %1$d ms</string>
     <string name="list_truncated">Isi folder ini lebih banyak daripada yang bisa ditampilkan.</string>
 
     <string name="log">LOG</string>

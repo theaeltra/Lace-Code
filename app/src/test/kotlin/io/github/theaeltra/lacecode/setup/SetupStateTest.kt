@@ -1,22 +1,27 @@
 package io.github.theaeltra.lacecode.setup
 
+import io.github.theaeltra.lacecode.host.Connection
+import io.github.theaeltra.lacecode.host.HostState
+import io.github.theaeltra.lacecode.host.PermissionStatus
+import io.github.theaeltra.lacecode.host.Problem
 import io.github.theaeltra.lacecode.host.TermuxResult
+import io.github.theaeltra.lacecode.host.TermuxStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SetupStateTest {
-    private val ready = SetupState(TermuxStatus.Installed, PermissionStatus.Granted)
+    private val ready = HostState(TermuxStatus.Installed, PermissionStatus.Granted)
 
-    private fun SetupState.current() = steps().filterValues { it == StepStatus.Current }.keys.single()
+    private fun HostState.current() = steps().filterValues { it == StepStatus.Current }.keys.single()
 
     private fun result(exitCode: Int?, error: String = "") = TermuxResult(1, exitCode, error, stderr = "")
 
     @Test
     fun showsTheFirstMissingStep() {
-        assertEquals(Step.Termux, SetupState().current())
-        assertEquals(Step.Termux, SetupState(TermuxStatus.TooOld, PermissionStatus.Granted).current())
-        assertEquals(Step.Permission, SetupState(TermuxStatus.Installed).current())
+        assertEquals(Step.Termux, HostState().current())
+        assertEquals(Step.Termux, HostState(TermuxStatus.TooOld, PermissionStatus.Granted).current())
+        assertEquals(Step.Permission, HostState(TermuxStatus.Installed).current())
         assertEquals(Step.Connect, ready.current())
     }
 

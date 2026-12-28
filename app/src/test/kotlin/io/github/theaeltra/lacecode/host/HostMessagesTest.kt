@@ -40,9 +40,21 @@ class HostMessagesTest {
                     {"name":{"raw":"61ff"},"kind":"file","size":1,"modified":0}]}""",
             ),
         )
-        assertEquals("/home", listing.path)
+        assertEquals(HostPath("/home"), listing.path)
         assertEquals(FolderEntry("src", isFolder = true), listing.entries[0])
-        assertEquals("a\uFFFD", listing.entries[1].name)
+        assertEquals("a\uDCFF", listing.entries[1].name)
+    }
+
+    @Test
+    fun readsWhatTheHostReports() {
+        val event = HostMessages.event(
+            """{"type":"host","event":"watch.changed","data":{"paths":["/a/b",{"raw":"2fff"}],"rescan":false}}""",
+        ) as HostEvent.Host
+        assertEquals("watch.changed", event.name)
+        assertEquals(
+            Changes(listOf(HostPath("/a/b"), HostPath("/\uDCFF")), rescan = false),
+            HostMessages.changes(event.data),
+        )
     }
 
     @Test

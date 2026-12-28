@@ -1,50 +1,66 @@
-package io.github.theaeltra.lacecode.setup
+package io.github.theaeltra.lacecode.host
 
-import android.app.Application
+import android.content.Context
 import android.os.Build
 import android.os.SystemClock
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import io.github.theaeltra.lacecode.BuildConfig
-import io.github.theaeltra.lacecode.host.FolderListing
-import io.github.theaeltra.lacecode.host.HostConnection
-import io.github.theaeltra.lacecode.host.HostEvent
-import io.github.theaeltra.lacecode.host.HostException
-import io.github.theaeltra.lacecode.host.HostMessages
-import io.github.theaeltra.lacecode.host.Termux
-import io.github.theaeltra.lacecode.host.TermuxResult
-import io.github.theaeltra.lacecode.host.TermuxResults
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
-class SetupViewModel(application: Application) : AndroidViewModel(application) {
+/**
+ * The connection to the host in Termux. Starts it, and gets it back after a
+ * loss. Only for the main thread.
+ */
+class HostClient(private val context: Context) {
     private sealed interface Outcome {
         data class Connected(val event: HostEvent.Connected) : Outcome
 
         data class Failed(val problem: Problem) : Outcome
     }
 
-    private val termux = Termux(application)
-    private val mutableState = MutableStateFlow(SetupState())
-    val state: StateFlow<SetupState> = mutableState.asStateFlow()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val termux = Termux(context)
+    private val mutableState = MutableStateFlow(HostState())
+    val state: StateFlow<HostState> = mutableState.asStateFlow()
+
+    private val mutableEvents = MutableSharedFlow<HostEvent.Host>(extraBufferCapacity = 64)
+    val events: SharedFlow<HostEvent.Host> = mutableEvents.asSharedFlow()
+
+    val files: HostFiles = RemoteFiles { connection.takeIf { state.value.connection is Connection.Connected } }
 
     private var connection: HostConnection? = null
     private var attempt: Job? = null
+    private var retry: Job? = null
+    private var failures = 0
+    private var wasConnected = false
     private var launchId = SystemClock.elapsedRealtime().toInt()
     private var outcome = CompletableDeferred<Outcome>()
 
+    /** A lost connection only comes back by itself while somebody is looking. */
+    var visible = false
+        set(value) {
+            field = value
+            if (!value) retry?.cancel()
+        }
+
     init {
         log("Lace Code ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
-        viewModelScope.launch { TermuxResults.flow.collect { onTermuxResult(it) } }
+        scope.launch { TermuxResults.flow.collect { onTermuxResult(it) } }
     }
 
     /** Called on every resume, because the user comes back from Termux or Settings. */
@@ -83,7 +99,8 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connect() {
         if (!state.value.readyToConnect || attempt?.isActive == true) return
-        attempt = viewModelScope.launch {
+        retry?.cancel()
+        attempt = scope.launch {
             mutableState.update { it.copy(connection = Connection.Connecting) }
             val result = try {
                 start()
@@ -100,13 +117,26 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                 log("No connection: ${result.problem}")
                 connection?.close()
                 connection = null
+                failures++
+            } else {
+                failures = 0
+                wasConnected = true
             }
             mutableState.update { it.copy(connection = result) }
+            if (result is Connection.Failed) retryLater(result.problem)
         }
     }
 
-    override fun onCleared() {
-        connection?.close()
+    private fun retryLater(problem: Problem) {
+        val pointless = problem == Problem.ExternalAppsOff || problem == Problem.StartRefused
+        if (!wasConnected || !visible || pointless) return
+        retry?.cancel()
+        retry = scope.launch {
+            delay(RETRY_DELAYS_MS[failures.coerceAtMost(RETRY_DELAYS_MS.lastIndex)])
+            // connect() cancels this job, which must not stop the new attempt.
+            retry = null
+            connect()
+        }
     }
 
     private suspend fun start(): Connection {
@@ -114,16 +144,16 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         val outcome = CompletableDeferred<Outcome>()
         this.outcome = outcome
         val id = ++launchId
-        val assets = getApplication<Application>().assets
         val host = HostConnection.start(BuildConfig.VERSION_NAME, START_TIMEOUT_MS) {
-            assets.open("host/lace-host").use { it.readBytes() }
+            context.assets.open("host/lace-host").use { it.readBytes() }
         }
         connection = host
-        host.readEvents(viewModelScope) { event ->
+        host.readEvents(scope) { event ->
             when (event) {
                 is HostEvent.Connected -> outcome.complete(Outcome.Connected(event))
                 is HostEvent.Failed -> outcome.complete(Outcome.Failed(Problem.of(event.reason)))
-                else -> viewModelScope.launch { onClosed(host) }
+                is HostEvent.Host -> scope.launch { mutableEvents.emit(event) }
+                else -> scope.launch { onClosed(host) }
             }
         }
 
@@ -145,40 +175,15 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         val connectMs = SystemClock.elapsedRealtime() - sent
         log("Connected after $connectMs ms, " + (event.installedMs?.let { "installed after $it ms" } ?: "already installed"))
 
+        val asked = System.nanoTime()
         val info = HostMessages.info(host.request("host.info"))
-        log("Host ${info.version}, process ${info.pid}")
-        info.outdated?.let { log("An older host is busy: $it") }
-        val roundTrip = measureRoundTrip(host)
-        log("Round trip: $roundTrip µs")
-        val listStart = SystemClock.elapsedRealtime()
-        val folder = listProjects(host)
-        val listMs = SystemClock.elapsedRealtime() - listStart
-        log("Listed ${folder.entries.size} entries in $listMs ms")
-        return Connection.Connected(
-            info,
-            folder,
-            Measurements(connectMs, event.installedMs, roundTrip, listMs),
-        )
-    }
-
-    private suspend fun measureRoundTrip(host: HostConnection): Long {
-        val times = List(PINGS) {
-            val start = System.nanoTime()
-            host.request("host.ping")
-            System.nanoTime() - start
+        val roundTrip = (System.nanoTime() - asked) / 1_000
+        log("Host ${info.version}, process ${info.pid}, round trip $roundTrip µs")
+        info.outdated?.let {
+            log("An older host is busy: $it")
+            return Connection.Failed(Problem.OtherProtocol)
         }
-        return times.sorted()[PINGS / 2] / 1_000
-    }
-
-    private suspend fun listProjects(host: HostConnection): FolderListing {
-        suspend fun list(path: String) =
-            HostMessages.listing(host.request("fs.list", JSONObject().put("path", path)))
-        return try {
-            list("~/projects")
-        } catch (e: HostException) {
-            if (e.code != "not_found") throw e
-            list("~")
-        }
+        return Connection.Connected(info, Measurements(connectMs, event.installedMs, roundTrip))
     }
 
     private fun onTermuxResult(result: TermuxResult) {
@@ -195,6 +200,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         log("The connection ended")
         connection = null
         mutableState.update { it.copy(connection = Connection.Failed(Problem.Disconnected)) }
+        retryLater(Problem.Disconnected)
     }
 
     private fun log(message: String) {
@@ -204,8 +210,10 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val START_TIMEOUT_MS = 30_000L
-        const val PINGS = 21
         const val LOG_LINES = 300
         val LOG_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+
+        /** The first one is for a connection that worked until now. */
+        val RETRY_DELAYS_MS = longArrayOf(0, 2_000, 5_000, 10_000, 30_000)
     }
 }
