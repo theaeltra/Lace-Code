@@ -1,0 +1,221 @@
+package io.github.theaeltra.lacecode.editor
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import androidx.compose.ui.graphics.toArgb
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.theme.TokenColors
+import io.github.theaeltra.lacecode.theme.WorkbenchColors
+import kotlin.math.ceil
+
+/** Draws rows of the text grid. Allocates nothing while drawing. */
+internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: TokenColors) {
+    private class Style(val color: Int, val bold: Boolean, val italic: Boolean, val underline: Boolean)
+
+    private val styles = NativeEditor.styles().split('\n').map { scope ->
+        val style = tokens[scope]
+        Style(style.color.toArgb(), style.bold, style.italic, style.underline)
+    }.toTypedArray()
+
+    private val background = colors["editor.background"].toArgb()
+    private val currentLine = colors["editor.lineHighlightBackground"].toArgb()
+    private val selection = colors["editor.selectionBackground"].toArgb()
+    private val foreground = colors["editor.foreground"].toArgb()
+    private val caret = colors["editorCursor.foreground"].toArgb()
+    private val number = colors["editorLineNumber.foreground"].toArgb()
+    private val activeNumber = colors["editorLineNumber.activeForeground"].toArgb()
+    private val handle = colors["focusBorder"].toArgb()
+    private val scrollbar = colors["scrollbarSlider.background"].toArgb()
+
+    private val density = context.resources.displayMetrics.density
+    private val gutterStart = 8 * density
+    private val gutterEnd = 12 * density
+    private val caretWidth = 2 * density
+    private val handleRadius = 11 * density
+
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = context.resources.getFont(R.font.jetbrains_mono)
+        isSubpixelText = true
+        isLinearText = true
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val digits = CharArray(10)
+    private var baseline = 0f
+
+    /** Width of one cell. */
+    var cell = 1f
+        private set
+    var rowHeight = 1
+        private set
+
+    /** In pixels. */
+    var textSize = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            textPaint.textSize = value
+            cell = textPaint.measureText("0")
+            val font = textPaint.fontMetrics
+            rowHeight = ceil(value * ROW_HEIGHT).toInt().coerceAtLeast(1)
+            baseline = (rowHeight - font.descent - font.ascent) / 2
+        }
+
+    /** Where the text starts when it is not scrolled sideways. */
+    fun gutter(lineCount: Int): Float {
+        var digits = 2
+        var rest = lineCount / 100
+        while (rest > 0) {
+            digits++
+            rest /= 10
+        }
+        return gutterStart + digits * cell + gutterEnd
+    }
+
+    /**
+     * Draws the fetched rows of [document]. [top] is where row [first] starts and
+     * [textLeft] where cell 0 is. Text stays right of [gutter].
+     */
+    fun draw(
+        canvas: Canvas,
+        document: EditorDocument,
+        first: Int,
+        top: Float,
+        textLeft: Float,
+        gutter: Float,
+        width: Float,
+        height: Float,
+    ) {
+        canvas.drawColor(background)
+        val data = document.rows
+        val caretLine = if (document.hasSelection) -1 else lineOfRow(data, document.caretRow - first)
+
+        canvas.save()
+        canvas.clipRect(gutter - caretWidth, 0f, width, height)
+        var y = top
+        var i = 0
+        while (i + ROW <= data.size) {
+            if (data[i] == caretLine) fill(canvas, currentLine, gutter - caretWidth, y, width, y + rowHeight)
+            if (data[i + 2] >= 0) {
+                fill(canvas, selection, textLeft + data[i + 2] * cell, y, textLeft + data[i + 3] * cell, y + rowHeight)
+            }
+            val runs = data[i + 6]
+            val composedFrom = data[i + 4]
+            val composedTo = data[i + 5]
+            i += ROW
+            repeat(runs) {
+                drawRun(canvas, document.text, data, i, textLeft, y + baseline)
+                i += RUN
+            }
+            if (composedFrom >= 0) {
+                val bottom = y + rowHeight - density
+                fill(canvas, foreground, textLeft + composedFrom * cell, bottom - density, textLeft + composedTo * cell, bottom)
+            }
+            y += rowHeight
+        }
+        canvas.restore()
+
+        drawNumbers(canvas, data, top, gutter, lineOfRow(data, document.caretRow - first))
+    }
+
+    private fun lineOfRow(data: IntArray, row: Int): Int {
+        if (row < 0) return -1
+        var i = 0
+        var left = row
+        while (i + ROW <= data.size) {
+            if (left == 0) return data[i]
+            left--
+            i += ROW + data[i + 6] * RUN
+        }
+        return -1
+    }
+
+    private fun drawRun(canvas: Canvas, text: String, data: IntArray, at: Int, textLeft: Float, y: Float) {
+        val start = data[at + 2]
+        val end = start + data[at + 3]
+        val style = styles[data[at + 4]]
+        textPaint.color = style.color
+        textPaint.isFakeBoldText = style.bold
+        textPaint.isUnderlineText = style.underline
+        textPaint.textSkewX = if (style.italic) ITALIC else 0f
+        val x = textLeft + data[at] * cell
+        val kind = data[at + 5]
+        if (kind != SINGLE && kind != SHAPED) {
+            canvas.drawText(text, start, end, x, y, textPaint)
+            return
+        }
+        // These come from other fonts, so their width has to be fitted to the grid.
+        val room = data[at + 1] * cell
+        val measured = textPaint.measureText(text, start, end)
+        if (measured > room) {
+            textPaint.textScaleX = room / measured
+            canvas.drawText(text, start, end, x, y, textPaint)
+            textPaint.textScaleX = 1f
+        } else {
+            val shift = if (kind == SINGLE) (room - measured) / 2 else 0f
+            canvas.drawText(text, start, end, x + shift, y, textPaint)
+        }
+    }
+
+    private fun drawNumbers(canvas: Canvas, data: IntArray, top: Float, gutter: Float, caretLine: Int) {
+        textPaint.isFakeBoldText = false
+        textPaint.isUnderlineText = false
+        textPaint.textSkewX = 0f
+        var y = top + baseline
+        var i = 0
+        while (i + ROW <= data.size) {
+            if (data[i + 1] != 0) {
+                var rest = data[i] + 1
+                var from = digits.size
+                do {
+                    digits[--from] = '0' + rest % 10
+                    rest /= 10
+                } while (rest > 0)
+                val count = digits.size - from
+                textPaint.color = if (data[i] == caretLine) activeNumber else number
+                canvas.drawText(digits, from, count, gutter - gutterEnd - count * cell, y, textPaint)
+            }
+            y += rowHeight
+            i += ROW + data[i + 6] * RUN
+        }
+    }
+
+    fun drawCaret(canvas: Canvas, x: Float, top: Float) =
+        fill(canvas, caret, x - caretWidth / 2, top, x + caretWidth / 2, top + rowHeight)
+
+    /** A drop whose tip is at [x], [y]: left of it, right of it, or centered below. */
+    fun drawHandle(canvas: Canvas, x: Float, y: Float, side: HandleSide) {
+        canvas.save()
+        canvas.translate(x, y)
+        when (side) {
+            HandleSide.Start -> canvas.scale(-1f, 1f)
+            HandleSide.End -> Unit
+            HandleSide.Caret -> canvas.rotate(45f)
+        }
+        fill.color = handle
+        canvas.drawCircle(handleRadius, handleRadius, handleRadius, fill)
+        canvas.drawRect(0f, 0f, handleRadius, handleRadius, fill)
+        canvas.restore()
+    }
+
+    fun drawScrollbar(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) =
+        fill(canvas, scrollbar, left, top, right, bottom)
+
+    private fun fill(canvas: Canvas, color: Int, left: Float, top: Float, right: Float, bottom: Float) {
+        fill.color = color
+        canvas.drawRect(left, top, right, bottom, fill)
+    }
+
+    private companion object {
+        // The layout of `Rows` in `crates/lace-editor/src/rows.rs`.
+        const val ROW = 7
+        const val RUN = 6
+        const val SINGLE = 2
+        const val SHAPED = 3
+
+        const val ROW_HEIGHT = 1.4f
+        const val ITALIC = -0.2f
+    }
+}
+
+internal enum class HandleSide { Start, End, Caret }

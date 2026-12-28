@@ -33,12 +33,52 @@ private val LaceDark = WorkbenchColors(
         "button.secondaryBackground" to Color(0xFF313131),
         "button.secondaryForeground" to Color(0xFFCCCCCC),
         "testing.iconPassed" to Color(0xFF73C991),
+        "editor.foreground" to Color(0xFFCCCCCC),
+        "editor.lineHighlightBackground" to Color(0xFF282828),
+        "editor.selectionBackground" to Color(0xFF264F78),
+        "editorCursor.foreground" to Color(0xFFAEAFAD),
+        "editorLineNumber.foreground" to Color(0xFF6E7681),
+        "editorLineNumber.activeForeground" to Color(0xFFCCCCCC),
+        "scrollbarSlider.background" to Color(0x66797979),
+    ),
+)
+
+private val LaceDarkTokens = TokenColors(
+    plain = TokenStyle(Color(0xFFCCCCCC)),
+    styles = mapOf(
+        "comment" to TokenStyle(Color(0xFF6A9955)),
+        "string" to TokenStyle(Color(0xFFCE9178)),
+        "constant.character.escape" to TokenStyle(Color(0xFFD7BA7D)),
+        "constant.numeric" to TokenStyle(Color(0xFFB5CEA8)),
+        "keyword" to TokenStyle(Color(0xFF569CD6)),
+        "keyword.control" to TokenStyle(Color(0xFFC586C0)),
+        "keyword.operator" to TokenStyle(Color(0xFFD4D4D4)),
+        "entity.name.function" to TokenStyle(Color(0xFFDCDCAA)),
+        "entity.name.type" to TokenStyle(Color(0xFF4EC9B0)),
+        "entity.name.tag" to TokenStyle(Color(0xFF569CD6)),
+        "entity.name.label" to TokenStyle(Color(0xFFC8C8C8)),
+        "entity.other.attribute-name" to TokenStyle(Color(0xFF9CDCFE)),
+        "variable" to TokenStyle(Color(0xFF9CDCFE)),
+        "variable.other.constant" to TokenStyle(Color(0xFF4FC1FF)),
+        "markup.heading" to TokenStyle(Color(0xFF569CD6), bold = true),
+        "markup.bold" to TokenStyle(Color(0xFF569CD6), bold = true),
+        "markup.italic" to TokenStyle(Color(0xFFCCCCCC), italic = true),
+        "markup.underline.link" to TokenStyle(Color(0xFFCE9178), underline = true),
+        "markup.inline.raw" to TokenStyle(Color(0xFFCE9178)),
+        "invalid" to TokenStyle(Color(0xFFF44747)),
+        "editorUnicodeHighlight" to TokenStyle(Color(0xFFBD9B03)),
     ),
 )
 
 private val LocalColors = staticCompositionLocalOf { LaceDark }
+private val LocalTokens = staticCompositionLocalOf { LaceDarkTokens }
 
 object LaceTheme {
+    val tokens: TokenColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalTokens.current
+
     val colors: WorkbenchColors
         @Composable
         @ReadOnlyComposable

@@ -1,0 +1,132 @@
+package io.github.theaeltra.lacecode.editor
+
+import kotlin.concurrent.thread
+
+/** An open text. Only for the main thread, except [open]. */
+internal class EditorDocument private constructor(private val handle: Long) : AutoCloseable {
+    private val state = LongArray(14)
+    private val place = IntArray(2)
+    private val rowText = arrayOfNulls<String>(1)
+    private val window = IntArray(4)
+
+    /** Set when the fetched rows no longer show the document. */
+    @Volatile
+    private var stale = true
+
+    /** Called on the highlighting thread. */
+    @Volatile
+    var onHighlighted: (() -> Unit)? = null
+
+    var rows = IntArray(0)
+        private set
+    var text = ""
+        private set
+
+    val version get() = state[0]
+
+    /** Changes when the keyboard has to start over. */
+    val epoch get() = state[1]
+    val anchor get() = state[2].toInt()
+    val head get() = state[3].toInt()
+    val selectionStart get() = minOf(anchor, head)
+    val selectionEnd get() = maxOf(anchor, head)
+    val hasSelection get() = anchor != head
+
+    /** -1 when nothing is being composed. */
+    val composingStart get() = state[4].toInt()
+    val composingEnd get() = state[5].toInt()
+    val rowCount get() = state[6].toInt()
+    val width get() = state[7].toInt()
+    val lineCount get() = state[8].toInt()
+    val caretRow get() = state[9].toInt()
+    val caretColumn get() = state[10].toInt()
+    val isSaved get() = state[11] != 0L
+    val canUndo get() = state[12] != 0L
+    val canRedo get() = state[13] != 0L
+
+    init {
+        NativeEditor.state(handle, state)
+        thread(name = "lace-highlight", isDaemon = true) {
+            while (NativeEditor.highlight(handle)) {
+                stale = true
+                onHighlighted?.invoke()
+            }
+        }
+    }
+
+    override fun close() {
+        onHighlighted = null
+        NativeEditor.close(handle)
+    }
+
+    /** Makes [rows] and [text] show this part of the grid. */
+    fun fetch(first: Int, count: Int, fromCell: Int, toCell: Int) {
+        if (!stale && window[0] == first && window[1] == count && window[2] == fromCell && window[3] == toCell) return
+        stale = false
+        window[0] = first
+        window[1] = count
+        window[2] = fromCell
+        window[3] = toCell
+        NativeEditor.state(handle, state)
+        rows = NativeEditor.rows(handle, first, count, fromCell, toCell, rowText)
+        text = rowText[0].orEmpty()
+    }
+
+    fun positionAt(row: Int, column: Float) = NativeEditor.hit(handle, row, column)
+
+    fun rowOf(position: Int): Int {
+        NativeEditor.locate(handle, position, place)
+        return place[0]
+    }
+
+    /** Only valid right after [rowOf]. */
+    val locatedColumn get() = place[1]
+
+    fun wrap(columns: Int) = change { NativeEditor.wrap(handle, columns) }
+
+    fun select(anchor: Int, head: Int) = change { NativeEditor.select(handle, anchor, head) }
+
+    fun selectWord(position: Int) = change { NativeEditor.selectWord(handle, position) }
+
+    fun selectLine(position: Int) = change { NativeEditor.selectLine(handle, position) }
+
+    fun move(motion: Motion, rows: Int, extend: Boolean) =
+        change { NativeEditor.moveCursor(handle, motion.ordinal, rows, extend) }
+
+    fun delete(motion: Motion) = change { NativeEditor.delete(handle, motion.ordinal) }
+
+    fun run(command: Command) = change { NativeEditor.run(handle, command.ordinal) }
+
+    fun insert(text: String) = change { NativeEditor.insert(handle, text) }
+
+    fun paste(text: String) = change { NativeEditor.paste(handle, text) }
+
+    fun selectedText() = NativeEditor.selectedText(handle)
+
+    fun textBefore(length: Int) = NativeEditor.textBefore(handle, length)
+
+    fun textAfter(length: Int) = NativeEditor.textAfter(handle, length)
+
+    fun compose(text: String, newCursor: Int) = change { NativeEditor.compose(handle, text, newCursor) }
+
+    fun commit(text: String, newCursor: Int) = change { NativeEditor.commit(handle, text, newCursor) }
+
+    fun composeRegion(start: Int, end: Int) = change { NativeEditor.composeRegion(handle, start, end) }
+
+    fun imeSelect(start: Int, end: Int) = change { NativeEditor.imeSelect(handle, start, end) }
+
+    fun deleteSurrounding(before: Int, after: Int, codePoints: Boolean) =
+        change { NativeEditor.deleteSurrounding(handle, before, after, codePoints) }
+
+    private inline fun change(action: () -> Unit) {
+        action()
+        NativeEditor.state(handle, state)
+        stale = true
+    }
+
+    companion object {
+        /** Null when the content is not UTF-8. Takes time for large files. */
+        fun open(content: ByteArray, fileName: String, tab: Int = 4): EditorDocument? =
+            NativeEditor.open(content, fileName, tab).takeIf { it != 0L }?.let(::EditorDocument)
+    }
+}

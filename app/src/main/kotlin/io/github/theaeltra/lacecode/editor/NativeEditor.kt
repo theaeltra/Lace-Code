@@ -1,0 +1,80 @@
+package io.github.theaeltra.lacecode.editor
+
+/**
+ * Implemented in `crates/lace-jni`. Positions are UTF-16 offsets, rows and
+ * columns are cells of the text grid. Calls with a closed handle do nothing.
+ */
+internal object NativeEditor {
+    init {
+        System.loadLibrary("lace_jni")
+    }
+
+    /** TextMate scopes, one per line. The style numbers in [rows] count these lines. */
+    external fun styles(): String
+
+    /** Returns 0 when the content is not UTF-8. */
+    external fun open(content: ByteArray, fileName: String, tab: Int): Long
+
+    external fun close(handle: Long)
+
+    /**
+     * Blocks until there is something to highlight and does one step of it.
+     * False once the document is closed or has no highlighting.
+     */
+    external fun highlight(handle: Long): Boolean
+
+    /** Takes new highlighting, then fills [out] with the fields of `EditorDocument`. */
+    external fun state(handle: Long, out: LongArray)
+
+    /** Rows as numbers, see `rows.rs`. Their text goes to the first element of [text]. */
+    external fun rows(handle: Long, first: Int, count: Int, fromCell: Int, toCell: Int, text: Array<String?>): IntArray
+
+    external fun wrap(handle: Long, columns: Int)
+
+    external fun hit(handle: Long, row: Int, x: Float): Int
+
+    /** Writes row and column to [out]. */
+    external fun locate(handle: Long, position: Int, out: IntArray)
+
+    external fun select(handle: Long, anchor: Int, head: Int)
+
+    external fun selectWord(handle: Long, position: Int)
+
+    external fun selectLine(handle: Long, position: Int)
+
+    /** [motion] is the ordinal of a `Motion`. */
+    external fun moveCursor(handle: Long, motion: Int, rows: Int, extend: Boolean)
+
+    external fun delete(handle: Long, motion: Int)
+
+    /** [command] is the ordinal of a `Command`. */
+    external fun run(handle: Long, command: Int)
+
+    external fun insert(handle: Long, text: String)
+
+    external fun paste(handle: Long, text: String)
+
+    external fun selectedText(handle: Long): String
+
+    external fun textBefore(handle: Long, length: Int): String
+
+    external fun textAfter(handle: Long, length: Int): String
+
+    external fun compose(handle: Long, text: String, newCursor: Int)
+
+    external fun commit(handle: Long, text: String, newCursor: Int)
+
+    external fun composeRegion(handle: Long, start: Int, end: Int)
+
+    external fun imeSelect(handle: Long, start: Int, end: Int)
+
+    external fun deleteSurrounding(handle: Long, before: Int, after: Int, codePoints: Boolean)
+}
+
+/** The order matches `motion` in `crates/lace-jni/src/editor.rs`. */
+internal enum class Motion {
+    Left, Right, WordLeft, WordRight, LineStart, LineEnd, Up, Down, DocumentStart, DocumentEnd
+}
+
+/** The order matches `run` in `crates/lace-jni/src/editor.rs`. */
+internal enum class Command { Newline, Tab, Undo, Redo, SelectAll, FinishComposing }
