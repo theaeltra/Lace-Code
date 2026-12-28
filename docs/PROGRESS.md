@@ -34,6 +34,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | `lace-editor` with all Phase 2 editing features, same file: open, wrap, first colors | Termux, release build | 50 ms, 22 ms, 257 ms |
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
+| 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
 | 2026-12 | Key press to screen, 176 characters | Phone, dev-22 | median 14.5 ms, 95th percentile 20.5 ms, max 27.4 ms |
@@ -54,7 +55,7 @@ Builds dev-4 to dev-22, Termux 0.118.3, Android 16:
 
 ## Waiting for phone test
 
-Terminal, first build after dev-22:
+Terminal, from dev-27:
 
 1. Open the terminal with its button in the title bar. Colors, prompt, and typing with each keyboard. Ctrl then C, Esc, Tab, and arrows from the key row.
 2. `opencode` through ✦, then `vim`, `htop`, `lazygit`, and `less` on a long file: borders without gaps, swipe to scroll, taps where the program uses the mouse.
