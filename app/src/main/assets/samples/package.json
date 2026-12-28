@@ -1,0 +1,11 @@
+{
+  "name": "sample",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "test": "node --test \"dist/**/*.test.js\""
+  },
+  "ratio": 1.5e-3,
+  "nothing": null
+}

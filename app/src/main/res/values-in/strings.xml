@@ -55,4 +55,21 @@
     <string name="copy_log">Salin log</string>
     <string name="log_copied">Log disalin</string>
     <string name="nothing_opens_this">Tidak ada aplikasi di HP ini yang bisa membukanya.</string>
+
+    <string name="test_editor">Coba editor</string>
+    <string name="back">Kembali</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="wrap_on">Nyalakan Word Wrap</string>
+    <string name="wrap_off">Matikan Word Wrap</string>
+    <string name="measure">Ukur</string>
+    <string name="measuring">Mengukur…</string>
+    <string name="result_file">%1$s, dibuka dalam %2$d ms, layar %3$d Hz</string>
+    <string name="result_scrolling">Menggulir: %1$d frame, p50 %2$s ms, p95 %3$s ms, lambat %4$s%%, telat %5$s</string>
+    <string name="result_typing">Mengetik: %1$d frame, p50 %2$s ms, p95 %3$s ms, lambat %4$s%%, telat %5$s</string>
+    <string name="result_latency">Ketikan ke layar: %1$d huruf, p50 %2$s ms, p95 %3$s ms, terlama %4$s ms</string>
+    <string name="copy_result">Salin hasil</string>
+    <string name="result_copied">Hasil disalin</string>
+    <string name="close">Tutup</string>
+    <string name="selection_too_long">Teks yang dipilih terlalu panjang untuk disalin.</string>
 </resources>

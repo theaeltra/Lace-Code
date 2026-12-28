@@ -59,7 +59,7 @@ private const val TERMUX_GITHUB = "https://github.com/termux/termux-app/releases
 private const val TERMUX_FDROID = "https://f-droid.org/packages/com.termux/"
 
 @Composable
-fun SetupScreen(state: SetupState, actions: SetupActions) {
+fun SetupScreen(state: SetupState, actions: SetupActions, onTestEditor: () -> Unit) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     LazyColumn(
         modifier = Modifier
@@ -82,6 +82,7 @@ fun SetupScreen(state: SetupState, actions: SetupActions) {
         items(state.steps().toList(), key = { (step, _) -> step.name }) { (step, status) ->
             StepRow(step, status) { StepDetails(step, state, actions) }
         }
+        item { SecondaryButton(R.string.test_editor, onTestEditor) }
         val connection = state.connection
         if (connection is Connection.Connected) {
             item { SectionHeader(stringResource(R.string.measurements)) }

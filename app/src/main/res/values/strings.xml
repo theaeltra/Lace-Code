@@ -55,4 +55,21 @@
     <string name="copy_log">Copy log</string>
     <string name="log_copied">Log copied</string>
     <string name="nothing_opens_this">No app on this phone can open this.</string>
+
+    <string name="test_editor">Try the editor</string>
+    <string name="back">Back</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="wrap_on">Turn on Word Wrap</string>
+    <string name="wrap_off">Turn off Word Wrap</string>
+    <string name="measure">Measure</string>
+    <string name="measuring">Measuring…</string>
+    <string name="result_file">%1$s, opened in %2$d ms, screen %3$d Hz</string>
+    <string name="result_scrolling">Scrolling: %1$d frames, p50 %2$s ms, p95 %3$s ms, slow %4$s%%, late %5$s</string>
+    <string name="result_typing">Typing: %1$d frames, p50 %2$s ms, p95 %3$s ms, slow %4$s%%, late %5$s</string>
+    <string name="result_latency">Key to screen: %1$d keys, p50 %2$s ms, p95 %3$s ms, longest %4$s ms</string>
+    <string name="copy_result">Copy result</string>
+    <string name="result_copied">Result copied</string>
+    <string name="close">Close</string>
+    <string name="selection_too_long">This selection is too long to copy.</string>
 </resources>

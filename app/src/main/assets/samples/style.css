@@ -1,0 +1,17 @@
+:root {
+  --accent: #0078d4;
+}
+
+/* Two columns on wide screens. */
+@media (min-width: 840px) {
+  .layout > main {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    gap: calc(8px * 2);
+  }
+}
+
+a[href^="https"]::after {
+  content: " \2197";
+  color: var(--accent) !important;
+}

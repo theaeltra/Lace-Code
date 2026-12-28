@@ -11,12 +11,18 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.theaeltra.lacecode.editor.EditorTestScreen
+import io.github.theaeltra.lacecode.editor.EditorTestViewModel
 import io.github.theaeltra.lacecode.host.Termux
 import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
@@ -25,6 +31,7 @@ import io.github.theaeltra.lacecode.theme.LaceTheme
 
 class MainActivity : ComponentActivity(), SetupActions {
     private val setup: SetupViewModel by viewModels()
+    private val editorTest: EditorTestViewModel by viewModels()
 
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -37,7 +44,19 @@ class MainActivity : ComponentActivity(), SetupActions {
         super.onCreate(savedInstanceState)
         setContent {
             val state by setup.state.collectAsStateWithLifecycle()
-            LaceTheme { SetupScreen(state, this) }
+            var testing by rememberSaveable { mutableStateOf(false) }
+            LaceTheme {
+                if (testing) {
+                    val leave = {
+                        testing = false
+                        editorTest.close()
+                    }
+                    BackHandler(onBack = leave)
+                    EditorTestScreen(editorTest, window, ::copyResult, leave)
+                } else {
+                    SetupScreen(state, this, onTestEditor = { testing = true })
+                }
+            }
         }
     }
 
@@ -67,6 +86,11 @@ class MainActivity : ComponentActivity(), SetupActions {
     override fun copyLog() {
         copy(setup.state.value.log.joinToString("\n"))
         Toast.makeText(this, R.string.log_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copyResult(text: String) {
+        copy(text)
+        Toast.makeText(this, R.string.result_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun copy(text: String) {

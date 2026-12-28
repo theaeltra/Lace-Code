@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Halo &amp; selamat datang</title>
+    <style>
+      body { margin: 0; color: #cccccc; }
+      .card:hover { transform: scale(1.05); }
+    </style>
+  </head>
+  <body>
+    <!-- One card -->
+    <div class="card" id="first">Halo</div>
+    <script>
+      const card = document.querySelector("#first");
+      card.addEventListener("click", () => alert(`Clicked ${card.id}`));
+    </script>
+  </body>
+</html>
