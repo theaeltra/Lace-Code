@@ -7,6 +7,10 @@ pub const MAX_PAYLOAD: usize = 64 * 1024;
 /// Largest JSON message after joining its frames.
 pub const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 
+/// Bytes that may be on their way in one direction of a stream before the
+/// receiver grants more.
+pub const WINDOW: usize = 256 * 1024;
+
 /// Set on every frame of a message except the last.
 const MORE: u8 = 0x80;
 
@@ -17,6 +21,16 @@ pub enum Kind {
     Response = 2,
     Event = 3,
     Cancel = 4,
+    /// Raw bytes from the side that sent the request.
+    Input = 5,
+    /// The input is complete. A stream that ends without it was cut off.
+    InputEnd = 6,
+    /// Raw bytes from the side that answers. The response ends them.
+    Output = 7,
+    /// The answering side took this many bytes of input, as a `u32`.
+    InputCredit = 8,
+    /// The requesting side took this many bytes of output, as a `u32`.
+    OutputCredit = 9,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,6 +68,11 @@ impl Header {
             2 => Kind::Response,
             3 => Kind::Event,
             4 => Kind::Cancel,
+            5 => Kind::Input,
+            6 => Kind::InputEnd,
+            7 => Kind::Output,
+            8 => Kind::InputCredit,
+            9 => Kind::OutputCredit,
             _ => return Err(HeaderError::UnknownKind),
         };
         Ok(Self {
@@ -71,7 +90,17 @@ mod tests {
 
     #[test]
     fn header_round_trips() {
-        for kind in [Kind::Request, Kind::Response, Kind::Event, Kind::Cancel] {
+        for kind in [
+            Kind::Request,
+            Kind::Response,
+            Kind::Event,
+            Kind::Cancel,
+            Kind::Input,
+            Kind::InputEnd,
+            Kind::Output,
+            Kind::InputCredit,
+            Kind::OutputCredit,
+        ] {
             for more in [false, true] {
                 let header = Header {
                     len: MAX_PAYLOAD,

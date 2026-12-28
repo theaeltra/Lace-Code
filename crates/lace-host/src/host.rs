@@ -4,7 +4,7 @@ use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use lace_link::{Handler, Link, handshake};
+use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
@@ -224,12 +224,7 @@ fn idle_limit() -> Duration {
 struct Methods(Host);
 
 impl Handler for Methods {
-    async fn handle(
-        &self,
-        method: String,
-        params: Value,
-        cancel: CancellationToken,
-    ) -> Result<Value, RpcError> {
+    async fn handle(&self, method: String, params: Value, call: Call) -> Result<Value, RpcError> {
         let host = &self.0;
         match method.as_str() {
             HostInfo::NAME => {
@@ -259,7 +254,7 @@ impl Handler for Methods {
             FsList::NAME => {
                 answer::<FsList, _>(params, |params| {
                     let home = host.0.paths.home.clone();
-                    blocking(move || files::list(&home, params.path.as_path(), &cancel))
+                    blocking(move || files::list(&home, params.path.as_path(), &call.cancel))
                 })
                 .await
             }

@@ -9,7 +9,7 @@ mod message;
 mod methods;
 mod path;
 
-pub use message::{ErrorCode, Request, Response, RpcError};
+pub use message::{ErrorCode, Event, Request, Response, RpcError};
 pub use methods::*;
 pub use path::WirePath;
 

@@ -4,4 +4,4 @@
 pub mod handshake;
 mod link;
 
-pub use link::{Handler, Link, NoMethods};
+pub use link::{Call, Exchange, Handler, Input, Link, NoMethods, Output, Pending, Sender};

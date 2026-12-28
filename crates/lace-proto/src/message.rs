@@ -9,6 +9,16 @@ pub struct Request {
     pub method: String,
     #[serde(default)]
     pub params: Value,
+    /// Input frames follow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Event {
+    pub event: String,
+    #[serde(default)]
+    pub data: Value,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -33,6 +43,10 @@ pub enum ErrorCode {
     Unsupported,
     Cancelled,
     ToolMissing,
+    /// The folder does not allow a temporary file, so a safe save is impossible.
+    FolderReadOnly,
+    /// A folder cannot be moved or copied into itself.
+    InsideItself,
     /// An older host is still running. See `host.replace`.
     HostOutdated,
     /// The connection ended before the answer arrived. Never sent.
