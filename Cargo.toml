@@ -9,6 +9,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+lace-editor = { path = "crates/lace-editor" }
 lace-client = { path = "crates/lace-client" }
 lace-link = { path = "crates/lace-link" }
 lace-proto = { path = "crates/lace-proto" }

@@ -4,9 +4,10 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 0. All code is written and the connection works on the owner's phone, even right after a restart. Two phone tests are open, see below.
-- **Next task:** Phase 1, once the owner agrees to start it with those two tests open.
-- **Waiting for the owner:** that decision, and the screen-off test.
+- **Phase:** 1. The owner agreed to start it while two Phase 0 phone tests stay open, see below.
+- **Done:** `lace-editor` with its tests: buffer, undo, layout, highlighting, IME edits.
+- **Next task:** the JNI module for the editor, then `EditorView`, the input connection, and the test screen.
+- **Waiting for the owner:** the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -22,6 +23,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Connection right after a phone restart, host already installed | Phone, dev-5 | 2,296 ms |
 | 2026-12 | Request round trip, median of 21 | Phone, dev-5, right after restart | 1,425 µs |
 | 2026-12 | List `~/projects`, 9 entries | Phone, dev-5, right after restart | 18 ms |
+| 2026-12 | `lace-editor`, 20,000-line Rust file: open, wrap at 45 columns, first colors | Termux, release build | 48 ms, 20 ms, 250 ms |
+| 2026-12 | Same file, work behind one key press, fetching 60 rows | Termux, release build | median 2.4 ms, 95th percentile 2.8 ms |
 
 ## Confirmed on the phone
 

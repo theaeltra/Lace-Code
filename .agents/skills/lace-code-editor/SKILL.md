@@ -11,9 +11,9 @@ Read "Type a character" and "Save" in `docs/ARCHITECTURE.md`, and "Editor touch 
 
 | Rust `lace-editor` | Kotlin view |
 |---|---|
-| Text, versions, undo, cursors, find, folding, highlight spans | Pixels, fonts, wrap widths, scrolling, gestures, IME connection |
+| Text, versions, undo, cursors, IME edits, wrapping, rows, hit testing, find, folding, highlight spans | Pixels, font, scrolling, gestures, IME connection |
 
-Text state exists only in Rust. The view keeps a cache of visible lines, tagged with the buffer version.
+Text state exists only in Rust. Rust lays text out on a grid of cells: each grapheme takes 0, 1, or 2 cells, and tabs reach the next stop. Kotlin turns cells into pixels and keeps only the visible rows.
 
 ## Positions
 
@@ -52,10 +52,10 @@ This is the hardest part. Test on real keyboards early.
 
 ## Drawing
 
-- Only draw visible lines plus a small margin. Cache measured lines by content, font, and size.
+- Only draw visible rows. A run marked `Plain` is drawn as text at its cell. `Single` and `Shaped` runs are fitted into their cells, because fallback fonts have other widths.
 - No allocation in `onDraw`. Fetch visible lines in one JNI call as flat arrays, not one call per token.
-- Wrap, folding, and tabs all change the line-to-pixel mapping. Keep it in one class with its own tests.
-- Very long lines: measure and draw only the visible part.
+- Wrap, folding, and tabs all change which row a line is on. That mapping lives in `layout.rs` and `cells.rs`, never in Kotlin.
+- Very long lines: ask `rows` only for the visible window of cells.
 
 ## Highlighting
 
@@ -73,6 +73,7 @@ This is the hardest part. Test on real keyboards early.
 
 ## Tests
 
+- `cargo run --release -p lace-editor --example measure` times the work behind one key press.
 - Property test: random edits, undo, and redo on `lace-editor` and on a plain `String` must agree.
 - Replay recorded IME call sequences from Gboard and Lace Keyboard as unit tests. Add one for each IME bug.
 - Report frame times from a release build on the phone, never from a debug build.

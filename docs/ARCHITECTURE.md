@@ -32,7 +32,7 @@ Android isolates apps from each other, so Lace cannot open files in Termux's hom
 |---|---|---|
 | `app/` (Kotlin) | Screens, gestures, IME connection, drawing, Android pickers, notifications | Handshake and frames, text algorithms, direct project file access |
 | `crates/lace-jni` | Conversion between Kotlin and Rust types | Logic. If it needs a test, it belongs elsewhere. |
-| `crates/lace-editor` | Text buffer, undo, cursors, selections, find, folding, highlighting, theme scopes | Android types, pixels, I/O |
+| `crates/lace-editor` | Text buffer, undo, cursors, selections, IME edits, wrapping, rows and hit testing on a grid of cells, find, folding, highlighting | Android types, pixels, I/O |
 | `crates/lace-term` | Terminal grid, scrollback, selection, key encoding | PTYs, drawing |
 | `crates/lace-client` | Starting the host, handing over the binary, accepting the connection. `Session` turns it into events for `lace-jni`. | UI state |
 | `crates/lace-link` | Handshake, requests, and streams, shared by client and host | Methods |
@@ -64,7 +64,7 @@ Lace-Code/
 ### Type a character
 
 1. The IME or a hardware key reaches the editor view.
-2. JNI applies the edit to the `lace-editor` buffer. It returns the changed lines.
+2. JNI applies the edit to the `lace-editor` buffer. The view then fetches the visible rows in one call.
 3. The view redraws with the previous highlighting shifted. No other thread is involved yet.
 4. A worker reparses incrementally and publishes new highlighting by buffer version. Stale results are dropped.
 5. A debounced job writes the hot-exit backup to app storage.
@@ -157,6 +157,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D8 | `git` CLI instead of a library | Same credentials, hooks, and config as the user's terminal | Must parse output. Use `--porcelain=v2 -z`. |
 | D9 | VS Code themes and snippets, no JavaScript extensions | Large library of data, no Node extension host | Many extensions will not work. To be reviewed later, see the roadmap. |
 | D10 | Baselines for agent turns are stored outside Git | Works in folders without Git and never touches the index or stash | Needs size limits |
+| D11 | Text is laid out on a grid of cells in Rust, like a terminal | Wrapping, cursor movement, and hit testing run and are tested in Termux. Kotlin only draws. | The code font must be monospaced. Scripts whose letters join, such as Arabic, are drawn as one run, and the cursor inside them is approximate. |
 
 ### Rejected
 
