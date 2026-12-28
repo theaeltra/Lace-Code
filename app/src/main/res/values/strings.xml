@@ -190,4 +190,11 @@
     <string name="reason_inside_itself">A folder can\'t go inside itself.</string>
     <string name="reason_disconnected">There is no connection to Termux.</string>
     <string name="reason_unknown">Something went wrong in Termux.</string>
+    <string name="select">Select</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="stop_selecting">Stop selecting</string>
+    <string name="marked">Selected</string>
+    <string name="move_to">Move to…</string>
+    <string name="move_here">Move here</string>
+    <string name="ready_to_paste">Copied. Hold a folder and choose Paste.</string>
 </resources>

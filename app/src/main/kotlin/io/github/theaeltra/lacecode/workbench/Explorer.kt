@@ -38,6 +38,10 @@ internal class Explorer(
     var expanded by mutableStateOf<Set<HostPath>>(emptySet())
         private set
     var selected by mutableStateOf<HostPath?>(null)
+
+    /** The chosen items while several are being selected, else null. */
+    var marked by mutableStateOf<Set<HostPath>?>(null)
+        private set
     var input by mutableStateOf<NameInput?>(null)
         private set
     var clip by mutableStateOf<Clip?>(null)
@@ -72,13 +76,22 @@ internal class Explorer(
                 if (error.code == "not_found" && folder != root) null else Contents.Failed(Message.reason(error))
             }
             if (turns[folder] != turn) return@launch
-            if (result == null) forget(folder) else contents = contents + (folder to result)
+            if (result == null) {
+                forget(folder)
+            } else {
+                contents = contents + (folder to result)
+                if (result is Contents.Loaded && !result.truncated) {
+                    val names = result.entries.map { it.name }.toSet()
+                    unmark { it.parent == folder && it.name !in names }
+                }
+            }
         }
     }
 
     private fun forget(folder: HostPath) {
         contents = contents.filterKeys { !it.isIn(folder) }
         expanded = expanded.filter { !it.isIn(folder) }.toSet()
+        unmark { it.isIn(folder) }
         follow()
     }
 
@@ -97,8 +110,8 @@ internal class Explorer(
         editors.saveSession()
     }
 
-    private fun expand(folder: HostPath) {
-        if (folder == root || folder in expanded) return
+    fun expand(folder: HostPath) {
+        if (folder == root || !folder.isIn(root) || folder in expanded) return
         expanded = expanded + folder
         load(folder)
         follow()
@@ -218,6 +231,29 @@ internal class Explorer(
         generateSequence(folder) { it.parent }.takeWhile { it.isIn(root) }.filter { it in contents }.forEach(::load)
     }
 
+    // Selecting several items
+
+    fun startMarking(path: HostPath) {
+        input = null
+        marked = setOf(path)
+    }
+
+    fun toggleMark(path: HostPath) {
+        val marked = marked ?: return
+        this.marked = (if (path in marked) marked - path else marked + path).ifEmpty { null }
+    }
+
+    fun stopMarking() {
+        marked = null
+    }
+
+    private fun unmark(isGone: (HostPath) -> Boolean) {
+        marked = marked?.filterNot(isGone)?.toSet()?.ifEmpty { null }
+    }
+
+    /** What an action applies to: the marked items, or else the selected one. */
+    fun targets(): List<HostPath> = topmost(marked ?: setOfNotNull(selectedItem()?.path))
+
     // Moving, copying, deleting
 
     fun cut(paths: List<HostPath>) {
@@ -226,6 +262,8 @@ internal class Explorer(
 
     fun copy(paths: List<HostPath>) {
         clip = Clip(paths, isCut = false)
+        if (marked != null) notices.show(Message(R.string.ready_to_paste))
+        stopMarking()
     }
 
     fun paste(folder: HostPath) {
@@ -255,20 +293,24 @@ internal class Explorer(
     private class Done(val from: HostPath, val to: HostPath, val replaced: String?)
 
     fun transfer(paths: List<HostPath>, folder: HostPath, isCopy: Boolean) {
+        stopMarking()
         scope.launch {
             val done = mutableListOf<Done>()
+            var problem: Message? = null
             for (path in paths) {
-                val target = folder.child(path.name)
-                if (target == path && !isCopy) continue
+                if (path.parent == folder && !isCopy) continue
                 try {
-                    done += transfer(path, target, isCopy) ?: break
+                    done += transfer(path, folder.child(path.name), isCopy) ?: break
                 } catch (error: HostException) {
                     val text = if (isCopy) R.string.could_not_copy else R.string.could_not_move
-                    notices.show(Message(text, HostText.display(path.name), Message.reason(error)))
+                    problem = Message(text, HostText.display(path.name), Message.reason(error))
                     break
                 }
             }
-            if (done.isEmpty()) return@launch
+            if (done.isEmpty()) {
+                problem?.let { notices.show(it) }
+                return@launch
+            }
             expand(folder)
             (paths.mapNotNull { it.parent } + folder).toSet().filter { it in contents }.forEach(::load)
             reveal(done.last().to)
@@ -278,8 +320,8 @@ internal class Explorer(
                 done.size > 1 -> Message(if (isCopy) R.string.copied_many else R.string.moved_many, done.size)
                 else -> Message(if (isCopy) R.string.copied_one else R.string.moved_one, name)
             }
-            // A failure is more important than the undo offer for what came before it.
-            if (done.size == paths.size) notices.show(message, action)
+            // After a failure halfway, Undo takes back what came before it.
+            notices.show(problem ?: message, action)
         }
     }
 
@@ -335,8 +377,10 @@ internal class Explorer(
     }
 
     fun delete(paths: List<HostPath>) {
+        stopMarking()
         scope.launch {
             val ids = mutableListOf<String>()
+            var problem: Message? = null
             for (path in paths) {
                 try {
                     editors.whileIdle(listOf(path)) {
@@ -345,17 +389,21 @@ internal class Explorer(
                     }
                     forget(path)
                 } catch (error: HostException) {
-                    notices.show(Message(R.string.could_not_delete, HostText.display(path.name), Message.reason(error)))
+                    problem = Message(R.string.could_not_delete, HostText.display(path.name), Message.reason(error))
                     break
                 }
             }
             paths.mapNotNull { it.parent }.toSet().filter { it in contents }.forEach(::load)
-            if (ids.size < paths.size) return@launch
+            if (ids.isEmpty()) {
+                problem?.let { notices.show(it) }
+                return@launch
+            }
             val message = when (paths.size) {
                 1 -> Message(R.string.deleted_one, HostText.display(paths.first().name))
                 else -> Message(R.string.deleted_many, paths.size)
             }
-            notices.show(message, NoticeAction(R.string.undo) { attempt { ids.forEach { files.restore(it) } } })
+            val action = NoticeAction(R.string.undo) { attempt { ids.forEach { files.restore(it) } } }
+            notices.show(problem ?: message, action)
         }
     }
 
@@ -376,6 +424,7 @@ internal class Explorer(
         expanded = expanded.map { it.moved(from, to) }.toSet()
         contents = contents.mapKeys { it.key.moved(from, to) }
         selected = selected?.moved(from, to)
+        marked = marked?.map { it.moved(from, to) }?.toSet()
         editors.onMoved(from, to)
     }
 

@@ -4,6 +4,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.FolderEntry
 import io.github.theaeltra.lacecode.host.HostPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,5 +79,28 @@ class TreeTest {
             assertEquals(name, R.string.name_is_invalid, checkName(name, siblings, isRename = false))
         }
         assertTrue(checkName("ü".repeat(127), siblings, isRename = false) == null)
+    }
+
+    @Test
+    fun leavesOutWhatIsInsideAnotherItem() {
+        val lib = root.child("src-lib")
+        assertEquals(listOf(lib, src), topmost(listOf(src.child("main.rs"), lib, src)))
+    }
+
+    @Test
+    fun dropsIntoTheFolderOfAFile() {
+        val rows = flatten(root, contents, setOf(src), null)
+        assertEquals(listOf(src, src, src, root), rows.map { folderOf(it, root) })
+        assertEquals(root, folderOf(null, root))
+    }
+
+    @Test
+    fun refusesDropsThatMakeNoSense() {
+        val file = root.child("a.txt")
+        assertTrue(canDrop(listOf(file), src))
+        assertFalse(canDrop(listOf(file), root))
+        assertFalse(canDrop(listOf(src), src))
+        assertFalse(canDrop(listOf(src), src.child("deep")))
+        assertTrue(canDrop(listOf(file, src.child("main.rs")), root))
     }
 }

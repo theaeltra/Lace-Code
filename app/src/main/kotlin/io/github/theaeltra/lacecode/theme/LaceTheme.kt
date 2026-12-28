@@ -58,6 +58,7 @@ private val LaceDark = WorkbenchColors(
         "list.activeSelectionBackground" to Color(0xFF04395E),
         "list.activeSelectionForeground" to Color(0xFFFFFFFF),
         "list.inactiveSelectionBackground" to Color(0xFF37373D),
+        "list.dropBackground" to Color(0xFF062F4A),
         "input.background" to Color(0xFF313131),
         "input.foreground" to Color(0xFFCCCCCC),
         "input.border" to Color(0xFF3C3C3C),

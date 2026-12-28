@@ -179,6 +179,17 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }.also { it.start(listOfNotNull(state.browsed, it.projects, home)) }
     }
 
+    /** Asks for a folder and moves [paths] there. */
+    fun moveTo(paths: List<HostPath>) {
+        val explorer = project?.explorer ?: return
+        val home = state.home ?: return
+        val first = paths.firstOrNull() ?: return
+        browser = FolderBrowser(scope, host.files, home, R.string.move_to, R.string.move_here) { picked ->
+            closeBrowser()
+            explorer.transfer(paths, picked, isCopy = false)
+        }.also { it.start(listOfNotNull(first.parent, explorer.root)) }
+    }
+
     fun closeBrowser() {
         browser?.leave()
         browser = null

@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.HostPath
 
 /**
  * A key combination. With [inEditor] the editor handles it by itself, so that the same keys keep working in text
@@ -61,6 +62,15 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             isEnabled = hasSelection,
             isInPalette = false,
             run = explorer { selectedItem()?.let { action(it) } },
+        )
+
+    fun chosen(id: String, @StringRes title: Int, action: Explorer.(List<HostPath>) -> Unit) =
+        WorkbenchCommand(
+            id,
+            title,
+            isEnabled = { workbench.project?.explorer?.targets().orEmpty().isNotEmpty() },
+            isInPalette = false,
+            run = explorer { action(targets()) },
         )
 
     return listOf(
@@ -180,9 +190,11 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             workbench.activeFile?.let { workbench.copyRelativePath(it.path) }
         },
         selected("renameFile", R.string.rename) { startRename(it.path, it.isFolder) },
-        selected("deleteFile", R.string.delete) { delete(listOf(it.path)) },
-        selected("filesExplorer.cut", R.string.cut) { cut(listOf(it.path)) },
-        selected("filesExplorer.copy", R.string.copy) { copy(listOf(it.path)) },
+        selected("lace.selectItems", R.string.select) { startMarking(it.path) },
+        chosen("lace.moveTo", R.string.move_to) { workbench.moveTo(it) },
+        chosen("deleteFile", R.string.delete) { delete(it) },
+        chosen("filesExplorer.cut", R.string.cut) { cut(it) },
+        chosen("filesExplorer.copy", R.string.copy) { copy(it) },
         WorkbenchCommand(
             "filesExplorer.paste",
             R.string.paste,

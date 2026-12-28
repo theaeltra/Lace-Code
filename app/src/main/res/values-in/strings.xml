@@ -190,4 +190,11 @@
     <string name="reason_inside_itself">Folder tidak bisa dimasukkan ke dalam dirinya sendiri.</string>
     <string name="reason_disconnected">Tidak ada koneksi ke Termux.</string>
     <string name="reason_unknown">Terjadi kesalahan di Termux.</string>
+    <string name="select">Pilih</string>
+    <string name="selected_count">%1$d dipilih</string>
+    <string name="stop_selecting">Selesai memilih</string>
+    <string name="marked">Dipilih</string>
+    <string name="move_to">Pindahkan ke…</string>
+    <string name="move_here">Pindahkan ke sini</string>
+    <string name="ready_to_paste">Disalin. Tahan sebuah folder, lalu pilih Tempel.</string>
 </resources>

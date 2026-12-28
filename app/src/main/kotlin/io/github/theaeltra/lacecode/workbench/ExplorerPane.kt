@@ -1,25 +1,26 @@
 package io.github.theaeltra.lacecode.workbench
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,20 +33,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import kotlin.math.roundToInt
 
 private val ItemMenu = listOf(
     "explorer.newFile",
     "explorer.newFolder",
     "renameFile",
     "lace.duplicateFile",
+    "lace.selectItems",
+    "lace.moveTo",
     "filesExplorer.cut",
     "filesExplorer.copy",
     "filesExplorer.paste",
@@ -125,6 +136,21 @@ internal fun ExplorerPane(
         if (target >= 0 && !isVisible) list.scrollToItem((target - 2).coerceAtLeast(0))
     }
     BackHandler(enabled = input != null) { explorer.cancelInput() }
+    BackHandler(enabled = explorer.marked != null) { explorer.stopMarking() }
+
+    val drag = remember(explorer, list) { TreeDrag(explorer, list) }
+    val haptics = LocalHapticFeedback.current
+    var menu by remember(project) { mutableStateOf<HostPath?>(null) }
+    val onHold = { path: HostPath ->
+        if (explorer.marked != null) {
+            explorer.toggleMark(path)
+        } else {
+            explorer.selected = path
+            menu = path
+        }
+    }
+    DragEffects(drag, explorer, list)
+    val dropTarget = drag.target
 
     Column(modifier.fillMaxHeight().background(LaceTheme.colors["sideBar.background"])) {
         Text(
@@ -133,48 +159,119 @@ internal fun ExplorerPane(
             color = LaceTheme.colors["sideBarTitle.foreground"],
             fontSize = 11.sp,
         )
-        ProjectRow(workbench, project)
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(bottom = 80.dp),
-        ) {
-            items(rows, key = { it.key }) { row ->
-                when (row) {
-                    is TreeRow.Item -> ItemRow(
-                        workbench = workbench,
-                        row = row,
-                        isSelected = row.path == selected,
-                        onClick = {
-                            explorer.selected = row.path
-                            if (row.isFolder) {
-                                explorer.toggle(row.path)
-                            } else {
-                                workbench.openFile(row.path, keep = doubleTap.tap(row.path))
-                            }
+        if (explorer.marked == null) ProjectRow(workbench, project) else SelectionRow(workbench, explorer)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(
+                state = list,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (dropTarget == explorer.root) {
+                            Modifier.background(LaceTheme.colors["list.dropBackground"])
+                        } else {
+                            Modifier
                         },
-                        onHold = { explorer.selected = row.path },
                     )
-                    is TreeRow.Input -> NameField(
-                        input = row.input,
-                        onSubmit = explorer::submitInput,
-                        onCancel = explorer::cancelInput,
-                        modifier = Modifier.padding(start = indent(row.depth) + 16.dp),
-                    )
-                    is TreeRow.Note -> Text(
-                        text = row.message.text(),
-                        modifier = Modifier.padding(
-                            start = indent(row.depth) + 20.dp,
-                            top = 8.dp,
-                            end = 8.dp,
-                            bottom = 8.dp,
-                        ),
-                        color = LaceTheme.colors["descriptionForeground"],
-                        fontSize = 12.sp,
-                    )
+                    .treeGestures(
+                        drag = drag,
+                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onHold = onHold,
+                    ),
+                contentPadding = PaddingValues(bottom = 80.dp),
+            ) {
+                items(rows, key = { it.key }) { row ->
+                    when (row) {
+                        is TreeRow.Item -> ItemRow(
+                            workbench = workbench,
+                            row = row,
+                            isMarked = explorer.marked?.contains(row.path),
+                            background = when {
+                                dropTarget != null && row.path.isIn(dropTarget) -> "list.dropBackground"
+                                explorer.marked?.contains(row.path) == true -> "list.activeSelectionBackground"
+                                explorer.marked == null && row.path == selected -> "list.inactiveSelectionBackground"
+                                else -> null
+                            },
+                            isMenuOpen = menu == row.path,
+                            onCloseMenu = { menu = null },
+                            onClick = {
+                                if (explorer.marked != null) {
+                                    explorer.toggleMark(row.path)
+                                } else {
+                                    explorer.selected = row.path
+                                    if (row.isFolder) {
+                                        explorer.toggle(row.path)
+                                    } else {
+                                        workbench.openFile(row.path, keep = doubleTap.tap(row.path))
+                                    }
+                                }
+                            },
+                            onToggle = { explorer.toggle(row.path) },
+                            onHold = { onHold(row.path) },
+                        )
+                        is TreeRow.Input -> NameField(
+                            input = row.input,
+                            onSubmit = explorer::submitInput,
+                            onCancel = explorer::cancelInput,
+                            modifier = Modifier.padding(start = indent(row.depth) + 16.dp),
+                        )
+                        is TreeRow.Note -> Text(
+                            text = row.message.text(),
+                            modifier = Modifier.padding(
+                                start = indent(row.depth) + 20.dp,
+                                top = 8.dp,
+                                end = 8.dp,
+                                bottom = 8.dp,
+                            ),
+                            color = LaceTheme.colors["descriptionForeground"],
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
             }
+            if (drag.isActive) DraggedItems(drag)
         }
+    }
+}
+
+/** Follows the finger, a little above it so that it stays visible. */
+@Composable
+private fun DraggedItems(drag: TreeDrag) {
+    val paths = drag.paths
+    Text(
+        text = if (paths.size == 1) {
+            HostText.display(paths.first().name)
+        } else {
+            stringResource(R.string.selected_count, paths.size)
+        },
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    drag.position.x.roundToInt() + 12.dp.roundToPx(),
+                    drag.position.y.roundToInt() - 48.dp.roundToPx(),
+                )
+            }
+            .background(LaceTheme.colors["list.activeSelectionBackground"], MaterialTheme.shapes.small)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        color = LaceTheme.colors["list.activeSelectionForeground"],
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun SelectionRow(workbench: Workbench, explorer: Explorer) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(Codicon.Close, R.string.stop_selecting, width = 40.dp) { explorer.stopMarking() }
+        Text(
+            text = stringResource(R.string.selected_count, explorer.marked.orEmpty().size),
+            modifier = Modifier.weight(1f),
+            color = LaceTheme.colors["foreground"],
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        IconAction(Codicon.Move, R.string.move_to, width = 40.dp) { workbench.moveTo(explorer.targets()) }
+        IconAction(Codicon.Copy, R.string.copy, width = 40.dp) { explorer.copy(explorer.targets()) }
+        IconAction(Codicon.Trash, R.string.delete, width = 40.dp) { explorer.delete(explorer.targets()) }
     }
 }
 
@@ -220,41 +317,54 @@ private fun ProjectRow(workbench: Workbench, project: Project) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * [isMarked] is null unless several items are being selected. Then a tap marks the row, and only the arrow opens a
+ * folder. Holding is handled by the list, [onHold] serves screen readers.
+ */
 @Composable
 private fun ItemRow(
     workbench: Workbench,
     row: TreeRow.Item,
-    isSelected: Boolean,
+    isMarked: Boolean?,
+    background: String?,
+    isMenuOpen: Boolean,
+    onCloseMenu: () -> Unit,
     onClick: () -> Unit,
+    onToggle: () -> Unit,
     onHold: () -> Unit,
 ) {
     val colors = LaceTheme.colors
-    var isMenuOpen by remember { mutableStateOf(false) }
+    val more = stringResource(R.string.more)
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 40.dp)
-                .then(
-                    if (isSelected) Modifier.background(colors["list.inactiveSelectionBackground"]) else Modifier,
-                )
-                .combinedClickable(
-                    onLongClickLabel = stringResource(R.string.more),
-                    onLongClick = {
+                .then(if (background != null) Modifier.background(colors[background]) else Modifier)
+                .clickable(onClick = onClick)
+                .semantics {
+                    if (isMarked != null) this.selected = isMarked
+                    onLongClick(more) {
                         onHold()
-                        isMenuOpen = true
-                    },
-                    onClick = onClick,
-                )
-                .padding(start = indent(row.depth), end = 8.dp),
+                        true
+                    }
+                }
+                .padding(start = indent(row.depth) - 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            when {
-                !row.isFolder -> Spacer(Modifier.size(16.dp))
-                row.isExpanded -> Glyph(Codicon.ChevronDown, stringResource(R.string.folder_expanded))
-                else -> Glyph(Codicon.ChevronRight, stringResource(R.string.folder_collapsed))
+            Box(
+                modifier = Modifier
+                    .size(width = 24.dp, height = 40.dp)
+                    .then(
+                        if (isMarked != null && row.isFolder) Modifier.clickable(onClick = onToggle) else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    !row.isFolder -> Unit
+                    row.isExpanded -> Glyph(Codicon.ChevronDown, stringResource(R.string.folder_expanded))
+                    else -> Glyph(Codicon.ChevronRight, stringResource(R.string.folder_collapsed))
+                }
             }
             Glyph(
                 when {
@@ -265,7 +375,7 @@ private fun ItemRow(
             )
             Text(
                 text = HostText.display(row.name),
-                modifier = Modifier.weight(1f).padding(start = 2.dp),
+                modifier = Modifier.weight(1f).padding(start = 6.dp),
                 color = colors["foreground"],
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -273,8 +383,9 @@ private fun ItemRow(
             if (row.isLink) {
                 Glyph(Codicon.Link, stringResource(R.string.link), size = 12.dp, colors["descriptionForeground"])
             }
+            if (isMarked == true) Glyph(Codicon.Check, stringResource(R.string.marked))
         }
-        CommandMenu(workbench, isMenuOpen, onClose = { isMenuOpen = false }, ids = ItemMenu)
+        CommandMenu(workbench, isMenuOpen, onClose = onCloseMenu, ids = ItemMenu)
     }
 }
 

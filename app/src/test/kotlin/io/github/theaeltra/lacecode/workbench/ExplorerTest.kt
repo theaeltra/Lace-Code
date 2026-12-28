@@ -136,4 +136,61 @@ class ExplorerTest {
         assertEquals("old", files["/p/src/a.rs"])
         assertEquals("a", files["/p/a.rs"])
     }
+
+    @Test
+    fun movesSeveralItemsAndUndoesAllOfThem() = run { explorer, _ ->
+        files["/p/c.rs"] = "c"
+        explorer.startMarking(a)
+        explorer.toggleMark(root.child("c.rs"))
+        explorer.transfer(explorer.targets(), src, isCopy = false)
+        assertNull(explorer.marked)
+        until { files["/p/src/a.rs"] == "a" && files["/p/src/c.rs"] == "c" }
+        undo()
+        until { files["/p/a.rs"] == "a" && files["/p/c.rs"] == "c" }
+    }
+
+    @Test
+    fun skipsItemsThatAreAlreadyThere() = run { explorer, _ ->
+        explorer.transfer(listOf(src.child("b.rs"), a), src, isCopy = false)
+        until { files["/p/src/a.rs"] == "a" }
+        undo()
+        until { files["/p/a.rs"] == "a" }
+        assertEquals("b", files["/p/src/b.rs"])
+    }
+
+    @Test
+    fun offersUndoForWhatWasDoneBeforeAFailure() = run { explorer, _ ->
+        explorer.delete(listOf(a, root.child("missing")))
+        until { notices.current?.action != null }
+        assertNull(files["/p/a.rs"])
+        undo()
+        until { files["/p/a.rs"] == "a" }
+    }
+
+    @Test
+    fun stopsMarkingWithTheLastItem() = run { explorer, _ ->
+        explorer.toggleMark(a)
+        assertNull(explorer.marked)
+        explorer.startMarking(a)
+        explorer.toggleMark(src)
+        explorer.toggleMark(a)
+        assertEquals(setOf(src), explorer.marked)
+        explorer.toggleMark(src)
+        assertNull(explorer.marked)
+    }
+
+    @Test
+    fun forgetsMarkedItemsThatDisappear() = run { explorer, _ ->
+        explorer.startMarking(a)
+        files.content.remove("/p/a.rs")
+        explorer.refresh()
+        until { explorer.marked == null }
+    }
+
+    @Test
+    fun movingOutOfTheProjectDoesNotOpenThatFolderHere() = run { explorer, _ ->
+        explorer.transfer(listOf(a), HostPath("/other"), isCopy = false)
+        until { files["/other/a.rs"] == "a" && notices.current != null }
+        assertTrue(explorer.expanded.isEmpty())
+    }
 }

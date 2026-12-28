@@ -103,3 +103,19 @@ internal fun checkName(name: String, siblings: Collection<String>, isRename: Boo
     if (parts.size == 1 && name in siblings) return R.string.name_exists
     return null
 }
+
+/** Without what lies inside another one of [paths], since it goes along with that. */
+internal fun topmost(paths: Collection<HostPath>): List<HostPath> =
+    paths.filter { path -> paths.none { it != path && path.isIn(it) } }
+
+/** The folder that something dropped on [row] goes to. */
+internal fun folderOf(row: TreeRow?, root: HostPath): HostPath = when (row) {
+    is TreeRow.Item -> if (row.isFolder) row.path else row.path.parent ?: root
+    is TreeRow.Input -> row.input.parent
+    is TreeRow.Note -> row.folder
+    null -> root
+}
+
+/** False inside the items themselves, and where all of them already are. */
+internal fun canDrop(paths: List<HostPath>, folder: HostPath): Boolean =
+    paths.none { folder.isIn(it) } && paths.any { it.parent != folder }
