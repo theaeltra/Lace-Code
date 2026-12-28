@@ -21,7 +21,7 @@
 
     <string name="step_external_apps">Buat Termux menerimanya</string>
     <string name="external_apps_why">Termux mengabaikan aplikasi lain sampai setelan ini dinyalakan. Hanya aplikasi yang punya izin di atas yang bisa memakainya.</string>
-    <string name="external_apps_how">Di Termux, sentuh dan tahan, ketuk Paste, lalu tekan Enter. Setelah itu kembali ke sini.</string>
+    <string name="external_apps_how">Di Termux, sentuh dan tahan, ketuk Paste, lalu tekan Enter. Setelah itu kembali ke sini. Sebelum itu, Termux mungkin menampilkan notifikasi error tentang setelan ini. Abaikan saja.</string>
     <string name="copy_and_open_termux">Salin perintah dan buka Termux</string>
     <string name="check_again">Periksa lagi</string>
 

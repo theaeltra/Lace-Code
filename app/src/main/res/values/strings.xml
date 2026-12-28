@@ -21,7 +21,7 @@
 
     <string name="step_external_apps">Let Termux accept it</string>
     <string name="external_apps_why">Termux ignores other apps until you turn on this setting. Only apps with the permission above can use it.</string>
-    <string name="external_apps_how">In Termux, touch and hold, tap Paste, and press Enter. Then come back here.</string>
+    <string name="external_apps_how">In Termux, touch and hold, tap Paste, and press Enter. Then come back here. Until then, Termux may show an error notification about this setting. You can ignore it.</string>
     <string name="copy_and_open_termux">Copy command and open Termux</string>
     <string name="check_again">Check again</string>
 

@@ -47,7 +47,7 @@ App                                         Termux
 
 - All extra names start with `com.termux.`.
 - The manifest needs the permission, and `<queries>` for the package `com.termux`.
-- Never put a secret in arguments, in the label, or in a log.
+- Never put a secret in arguments, in the label, or in a log. If Termux refuses the command, its own error report still shows the whole script, so the app closes the attempt at once and the secret stops working.
 - Termux documents `startService`. `startForegroundService` is probably needed when Termux is not running, since its service enters the foreground on creation. Phase 0 must test both cases.
 - The pending intent reports setup errors, such as a missing `allow-external-apps`. For a successful start it reports only when the host exits.
 
