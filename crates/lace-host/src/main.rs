@@ -1,10 +1,12 @@
 //! The part of Lace Code that runs inside Termux. The app starts it through
 //! the bootstrap script. See `docs/PROTOCOL.md`.
 
+mod agents;
 mod control;
 mod files;
 mod find;
 mod git;
+mod group;
 mod host;
 mod paths;
 mod start;

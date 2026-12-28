@@ -1,5 +1,6 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::control::Status;
 use crate::{RpcError, WirePath};
@@ -95,6 +96,25 @@ methods! {
     /// Ends the programs of a terminal and forgets it.
     PtyClose = "pty.close" (PtyParams) -> Empty;
     PtyList = "pty.list" (Empty) -> PtyListResult;
+    /// Begins a session with an agent. Answers at once, the events tell the
+    /// rest. Only for a folder the user trusts.
+    AgentOpen = "agent.open" (AgentOpenParams) -> AgentId;
+    /// Starts the agent again for a session that has stopped or failed.
+    AgentResume = "agent.resume" (AgentId) -> Empty;
+    /// Signs in with a method of the agent, then starts the session again.
+    AgentAuthenticate = "agent.authenticate" (AgentAuthenticateParams) -> Empty;
+    /// The events of a session, as JSON lines, until it is deleted.
+    AgentAttach = "agent.attach" (AgentAttachParams) -> AgentAttachResult;
+    AgentPrompt = "agent.prompt" (AgentPromptParams) -> Empty;
+    /// Asks the agent to end its turn, and ends the agent if it does not.
+    AgentCancel = "agent.cancel" (AgentId) -> Empty;
+    /// Answers a `request` event.
+    AgentAnswer = "agent.answer" (AgentAnswerParams) -> Empty;
+    AgentSetOption = "agent.set_option" (AgentSetOptionParams) -> Empty;
+    AgentStop = "agent.stop" (AgentId) -> Empty;
+    /// Stops a session and removes what is stored of it.
+    AgentDelete = "agent.delete" (AgentId) -> Empty;
+    AgentList = "agent.list" (AgentListParams) -> AgentListResult;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -418,6 +438,103 @@ pub struct PtyEntry {
     pub busy: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<PtyExit>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentOpenParams {
+    pub folder: WirePath,
+    /// The program and its arguments, without a shell.
+    pub command: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentId {
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentAuthenticateParams {
+    pub id: String,
+    pub method: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentAttachParams {
+    pub id: String,
+    /// The number of the last event the app has.
+    #[serde(default)]
+    pub after: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(tag = "end", rename_all = "snake_case")]
+pub enum AgentAttachResult {
+    /// The session was deleted.
+    Closed,
+    /// The app took nothing for a while. It can attach again.
+    Behind,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentPromptParams {
+    pub id: String,
+    /// Content blocks of the Agent Client Protocol.
+    pub prompt: Vec<Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentAnswerParams {
+    pub id: String,
+    /// The number of the `request` event.
+    pub request: u64,
+    /// The result for the agent, as its protocol defines it.
+    pub result: Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentSetOptionParams {
+    pub id: String,
+    pub option: String,
+    pub value: Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct AgentListParams {
+    /// Only the sessions of this folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<WirePath>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct AgentListResult {
+    /// The newest first.
+    pub sessions: Vec<AgentEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentEntry {
+    pub id: String,
+    pub folder: WirePath,
+    pub command: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub state: AgentState,
+    /// A turn is in progress.
+    pub running: bool,
+    /// Questions that wait for the user.
+    pub waiting: u32,
+    /// Milliseconds since 1970.
+    pub created: i64,
+    pub updated: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentState {
+    Starting,
+    Ready,
+    Stopped,
+    Failed,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

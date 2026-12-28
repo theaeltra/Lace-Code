@@ -6,8 +6,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
-- **Next task:** the Phase 5 gate: find out why `opencode acp` does not answer `session/new`, then finish one full turn from a small Rust test.
-- **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Done in Phase 5:** the ACP client in the host (`agent.*`), tested in Termux against a fake agent only.
+- **Next task:** the rest of the Phase 5 gate: one full turn with the real OpenCode through the host (prompt, permission request, file change, end). It sends a prompt to a model, so the owner must agree first. Then the chat view.
+- **Waiting for the owner:** his agreement to that turn. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -41,6 +42,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
 | 2026-12 | Key press to screen, 176 characters | Phone, dev-22 | median 14.5 ms, 95th percentile 20.5 ms, max 27.4 ms |
+| 2026-12 | `opencode acp` 2.5.1 answers `session/new`, one try each | Termux | 112 s with the owner's three plugins, 15 s without |
 | 2026-12 | Open that file | Phone, dev-22 | 58 ms, in dev-9 12 ms. The cause was not looked into. |
 
 ## Confirmed on the phone
@@ -74,7 +76,7 @@ From earlier phases:
 
 | Problem | Known so far |
 |---|---|
-| `opencode acp` does not answer `session/new` | OpenCode 2.5.1, two tries of 60 seconds, one in an empty folder. `initialize` works. Phase 5 gate. |
+| `opencode acp` answers `session/new` only after 112 seconds | It loads the owner's plugins one after another first. Why each takes 16 to 50 seconds is not known. The panel must show that the agent is still starting. |
 | A full disk during installation is untested | The script handles it, but Termux offers no simple way to simulate it |
 | Typing misses about half of the 120 Hz deadlines | It meets the 60 Hz target. Worth another look only if typing ever feels slow. |
 | Dismissing the permission dialog without an answer may show "Android no longer asks" | Android reports both cases the same way. The app settings still work. |

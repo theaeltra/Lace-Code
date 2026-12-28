@@ -135,7 +135,7 @@ Versions were checked in December 2026.
 | Fuzzy match | `nucleo-matcher` 0.3 | Compiles [phone] |
 | Diff | `similar` 3.3, in `lace-editor`. The app compares, also for Git, so there is one diff view. | Tested in Termux |
 | Async | `tokio` 1.55 in host and client | Compiles [phone] |
-| Agents | `agent-client-protocol` 5.10, protocol v1 | Not compiled yet |
+| Agents | Own JSON-RPC client for ACP v1 in `lace-host` | Tested against a fake agent. The `agent-client-protocol` crate is not used, because the host passes messages on unchanged, also those a crate version does not know. |
 | Git | The `git` program in Termux | — |
 | UI | Jetpack Compose, plus two custom Canvas views | Compose setup proven in Zetilace Gallery |
 | JNI | `jni` 0.22 | Proven in Lace Keyboard |

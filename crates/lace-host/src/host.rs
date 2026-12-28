@@ -10,13 +10,15 @@ use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
-    Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate,
-    FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
-    FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
-    GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
-    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
-    PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError,
-    WatchSet, WatchSetResult,
+    AgentAnswer, AgentAttach, AgentAuthenticate, AgentCancel, AgentDelete, AgentId, AgentList,
+    AgentOpen, AgentPrompt, AgentResume, AgentSetOption, AgentStop, Empty, ErrorCode, FindFiles,
+    FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead,
+    FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, GitBranches,
+    GitBranchesResult, GitClone, GitCommit, GitContent, GitContentResult, GitDiscard,
+    GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus, GitSwitch, GitUnstage,
+    HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION,
+    PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError, WatchSet,
+    WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -25,6 +27,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use crate::agents::Agents;
 use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
@@ -44,6 +47,7 @@ struct Shared {
     trash: files::Trash,
     staging: files::Staging,
     terminals: Terminals,
+    agents: Agents,
     lock: Mutex<Option<Lock>>,
     outdated: Mutex<Option<Status>>,
     links: watch::Sender<Vec<Link>>,
@@ -56,6 +60,7 @@ impl Host {
             trash: files::Trash::new(paths.trash(), paths.protected()),
             staging: files::Staging::new(paths.staging()),
             terminals: Terminals::new(),
+            agents: Agents::new(paths.agents(), paths.home.clone()),
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),
@@ -110,6 +115,7 @@ impl Host {
             link.closed().await;
         }
         self.0.terminals.close_all().await;
+        self.0.agents.close_all().await;
         if guard(&self.0.lock).is_some() {
             let _ = std::fs::remove_file(&self.0.paths.socket);
         }
@@ -153,10 +159,12 @@ impl Host {
     async fn idle(&self) {
         let mut links = self.0.links.subscribe();
         let mut terminals = self.0.terminals.running();
+        let mut agents = self.0.agents.running();
         loop {
             // The senders live in `self`.
             let _ = links.wait_for(Vec::is_empty).await;
             let _ = terminals.wait_for(|running| *running == 0).await;
+            let _ = agents.wait_for(|running| *running == 0).await;
             let limit = if guard(&self.0.lock).is_some() {
                 idle_limit()
             } else {
@@ -165,6 +173,7 @@ impl Host {
             tokio::select! {
                 _ = links.wait_for(|links| !links.is_empty()) => {}
                 _ = terminals.wait_for(|running| *running > 0) => {}
+                _ = agents.wait_for(|running| *running > 0) => {}
                 () = tokio::time::sleep(limit) => return,
             }
         }
@@ -222,7 +231,7 @@ impl Host {
             version: VERSION.into(),
             pid: std::process::id(),
             terminals: *self.0.terminals.running().borrow(),
-            agents: 0,
+            agents: *self.0.agents.running().borrow(),
         }
     }
 
@@ -576,6 +585,84 @@ impl Handler for Methods {
                 .await
             }
             PtyList::NAME => files::<PtyList>(params, move |_| Ok(host.0.terminals.list())).await,
+            AgentOpen::NAME => {
+                answer::<AgentOpen, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    let id = host.0.agents.open(folder, params.command)?;
+                    Ok(AgentId { id })
+                })
+                .await
+            }
+            AgentResume::NAME => {
+                answer::<AgentResume, _>(params, |params| async move {
+                    host.0.agents.resume(&params.id)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentAuthenticate::NAME => {
+                answer::<AgentAuthenticate, _>(params, |params| async move {
+                    host.0.agents.authenticate(params)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentAttach::NAME => {
+                answer::<AgentAttach, _>(params, |params| async move {
+                    host.0.agents.attach(&params, &cancel, &output).await
+                })
+                .await
+            }
+            AgentPrompt::NAME => {
+                answer::<AgentPrompt, _>(params, |params| async move {
+                    host.0.agents.prompt(&params)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentCancel::NAME => {
+                answer::<AgentCancel, _>(params, |params| async move {
+                    host.0.agents.cancel(&params.id)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentAnswer::NAME => {
+                answer::<AgentAnswer, _>(params, |params| async move {
+                    host.0.agents.answer(&params)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentSetOption::NAME => {
+                answer::<AgentSetOption, _>(params, |params| async move {
+                    host.0.agents.set_option(&params).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentStop::NAME => {
+                answer::<AgentStop, _>(params, |params| async move {
+                    host.0.agents.stop(&params.id).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentDelete::NAME => {
+                answer::<AgentDelete, _>(params, |params| async move {
+                    host.0.agents.delete(&params.id).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentList::NAME => {
+                files::<AgentList>(params, move |params| {
+                    let folder = params.folder.as_ref().map(WirePath::as_path);
+                    let folder = folder.map(|folder| files::expand(host.home(), folder));
+                    host.0.agents.list(folder.transpose()?.as_deref())
+                })
+                .await
+            }
             _ => Err(RpcError::new(ErrorCode::Unsupported, method)),
         }
     }

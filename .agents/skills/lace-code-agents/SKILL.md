@@ -16,10 +16,11 @@ Read "Run an agent turn" in `docs/ARCHITECTURE.md`, "Agent panel" in `docs/DESIG
 
 - JSON-RPC messages over stdio, one per line. The client starts the agent, for example `opencode acp`.
 - Build for protocol v1. Version 2 was a preview in December 2026 and removes some client methods. The version is negotiated per connection.
-- Rust crate: `agent-client-protocol`. Check its current documentation before writing code.
+- The host has its own small JSON-RPC client in `crates/lace-host/src/agents/`. It passes agent messages on unchanged and reads only the fields it needs.
 - OpenCode 2.5.1 ignores the client's `fs/*` methods and works on the disk directly. Do not rely on `fs/*` to see or stop changes.
 - OpenCode supports session list, resume, fork, close, images, and embedded context. Model, effort, and mode come as config options.
-- `session/new` gave no answer on this phone. See the Phase 5 gate.
+- `session/new` can take minutes, because OpenCode loads its plugins first. Never set a short time limit, and show that the agent is still starting.
+- Tests use `crates/lace-host/examples/fake-agent.rs`. Run `cargo build -p lace-host --examples` before `cargo test -p lace-host --test agents`.
 
 Agents differ. Use the capabilities each one reports, and never check for an agent by name in shared code.
 

@@ -6,12 +6,13 @@ use std::time::Duration;
 
 use lace_link::Sender;
 use lace_proto::{ErrorCode, RpcError};
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::Signal;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use crate::files;
+use crate::group::Group;
 
 /// Larger output is cut off. See [`Done::is_cut`].
 pub const MAX_OUTPUT: usize = 64 << 20;
@@ -102,7 +103,7 @@ impl<'a> Git<'a> {
                 error.into()
             }
         })?;
-        let mut group = Group(child.id().and_then(|id| Pid::from_raw(id.cast_signed())));
+        let group = Group::of(&child);
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
@@ -140,12 +141,12 @@ impl<'a> Git<'a> {
                             group.signal(Signal::KILL);
                             let _ = child.wait().await;
                         }
-                        group.0 = None;
+                        group.forget();
                         return Err(files::cancelled());
                     }
                 }
             };
-            group.0 = None;
+            group.forget();
             if !is_read {
                 let _ = tokio::time::timeout(LEFTOVERS, &mut pipes).await;
             }
@@ -224,23 +225,6 @@ impl Done {
             ErrorCode::GitFailed
         };
         RpcError::new(code, message)
-    }
-}
-
-/// Ends the programs that Git has started, also when the work is dropped.
-struct Group(Option<Pid>);
-
-impl Group {
-    fn signal(&self, signal: Signal) {
-        if let Some(pid) = self.0 {
-            let _ = kill_process_group(pid, signal);
-        }
-    }
-}
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        self.signal(Signal::KILL);
     }
 }
 

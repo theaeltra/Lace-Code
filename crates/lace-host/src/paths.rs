@@ -43,6 +43,10 @@ impl Paths {
         self.data().join("trash")
     }
 
+    pub fn agents(&self) -> PathBuf {
+        self.data().join("agents")
+    }
+
     pub fn staging(&self) -> PathBuf {
         self.data().join("staging")
     }

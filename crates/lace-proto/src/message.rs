@@ -55,6 +55,8 @@ pub enum ErrorCode {
     GitFailed,
     /// Git wanted to ask for a password, a passphrase, or trust in a server.
     CredentialsNeeded,
+    /// An agent refused. The message is its own, for the user to read.
+    AgentFailed,
     /// An older host is still running. See `host.replace`.
     HostOutdated,
     /// The connection ended before the answer arrived. Never sent.

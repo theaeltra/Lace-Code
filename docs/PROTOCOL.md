@@ -133,7 +133,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, terminals, finding, and Git. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, finding, Git, and agents. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -144,7 +144,7 @@ Implemented so far: the host, files, watching, terminals, finding, and Git. The 
 | Git | `git.status`, `git.content`, `git.stage`, `git.unstage`, `git.stage_content`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (init, fetch, pull, push, publish, abort, continue, with progress), `git.clone` |
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.start`, `lsp.stop`, plus one stream of LSP messages per server |
-| Agents | `agent.list`, `agent.start`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop` |
+| Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list` |
 | Turns | `turn.changes`, `turn.diff`, `turn.revert` |
 
 ### Rules by area
@@ -171,14 +171,20 @@ Implemented so far: the host, files, watching, terminals, finding, and Git. The 
 - **A terminal has one attachment.** A new one ends the old one. The answer tells why it ended: `exited` with a code or signal, `replaced`, or `behind` when the app took nothing for 5 seconds, for example because Android froze it. The app then attaches again.
 - **A program waits** when an attached app is 128 KB behind. Without an app it runs freely.
 - **`pty.close`** sends `SIGHUP` to the shell and to the program in front, and `SIGKILL` after a second.
-- **`agent.attach`** takes the last event number and replays what came after it. An unanswered permission request is always sent again.
+- **`agent.*`** starts programs in a folder, so the app calls these only for a trusted folder. The host is the ACP client. Sessions of the same folder and command share one agent process.
+- **`agent.open`** returns the id of the session at once. Starting an agent can take minutes, so there is no time limit, and progress arrives as events. `agent.resume` starts the agent again for a stored session.
+- **`agent.attach`** takes the number of the last event the app has and sends every later one as a line of JSON, then new ones as they happen. Several apps can be attached. It ends with `closed` when the session was deleted, or `behind` like a terminal.
+- **Events** have a number `n` from 1, a time `at` in milliseconds, and a `kind`: `state`, `agent` (its name and capabilities), `options`, `prompt`, `update`, `request`, `answered`, `turn_end`, and `fault`. What the agent sent is passed on as it is, so the app must accept values it does not know. The host writes each event to the transcript before sending it.
+- **`agent.answer`** names a `request` event by its number. A request is open until an `answered` event names it. The answer to a permission request must be one of the offered options.
+- **`agent.cancel`** asks the agent to stop and closes its open requests. If the turn has not ended after 10 seconds, the host ends the agent.
+- **A running turn** keeps the host alive without an app.
 - **Cancelling** a request stops the work in the host, not only the display.
 
 ### Errors
 
-An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees. The exceptions are `git_failed` and `bad_pattern`, whose message explains the cause and is shown.
+An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees. The exceptions are `git_failed`, `agent_failed`, and `bad_pattern`, whose message explains the cause and is shown.
 
-`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `git_failed`, `credentials_needed`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
+`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `git_failed`, `credentials_needed`, `agent_failed`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
 
 ## Changing the protocol
 

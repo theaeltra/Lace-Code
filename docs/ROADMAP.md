@@ -100,9 +100,9 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 5: agent panel
 
-**Gate first.** `opencode acp` answered `initialize` on this phone, but `session/new` gave no reply within 60 seconds in two tries. Find the cause with `--print-logs` before building any interface. Finish one full turn from a small Rust test: prompt, permission request, file change, end. If OpenCode cannot do it, repeat with another ACP agent.
+**Gate first.** `opencode acp` answers `session/new` on this phone, but only after its plugins are loaded: 112 seconds with the owner's three plugins, 15 seconds without. Still to do before building any interface: finish one full turn from a small Rust test: prompt, permission request, file change, end. If OpenCode cannot do it, repeat with another ACP agent.
 
-- [ ] ACP client in the host, with stored transcripts and replay (AGT-2, CON-6)
+- [x] ACP client in the host, with stored transcripts and replay (AGT-2, CON-6)
 - [ ] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4)
 - [ ] Permission requests and questions (AGT-5)
 - [ ] Context chips, `@file`, images, "Ask agent" from editor, problems, and terminal (AGT-3)
