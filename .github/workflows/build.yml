@@ -24,3 +24,89 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      NDK_VERSION: 29.0.14206865
+      CARGO_NDK_PLATFORM: 26
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Rust and the version
+        run: |
+          rustup target add aarch64-linux-android
+          for name in ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
+            echo "$name=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          done
+          case "$GITHUB_REF" in
+            refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;;
+            *) version="dev-$GITHUB_RUN_NUMBER" ;;
+          esac
+          echo "LACE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the host and the native library
+        run: |
+          command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
+          cargo ndk -t arm64-v8a build --release --locked -p lace-host
+          mkdir -p app/src/main/assets/host
+          cp target/aarch64-linux-android/release/lace-host app/src/main/assets/host/
+          cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --locked -p lace-jni
+
+      - name: Check the host
+        run: |
+          host=app/src/main/assets/host/lace-host
+          grep -aqF "$LACE_VERSION" "$host"
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$readelf" -d "$host" | grep NEEDED | tee needed.txt
+          # Anything else would have to come from Termux packages.
+          ! grep -vE '\[(libc|libm|libdl|liblog)\.so\]' needed.txt
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Test Kotlin
+        run: gradle :app:testDebugUnitTest
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.LACE_CODE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lace-code.p12"
+            echo "LACE_CODE_KEYSTORE=$RUNNER_TEMP/lace-code.p12" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK
+        env:
+          LACE_CODE_KEYSTORE_PASSWORD: ${{ secrets.LACE_CODE_KEYSTORE_PASSWORD }}
+        run: gradle :app:assembleRelease
+
+      - name: Check APK
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=$(ls app/build/outputs/apk/release/*.apk)
+          unzip -l "$apk" | grep lib/arm64-v8a/liblace_jni.so
+          built=$(sha256sum < app/src/main/assets/host/lace-host)
+          packed=$(unzip -p "$apk" assets/host/lace-host | sha256sum)
+          [ "$built" = "$packed" ]
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" | grep -E "^package|^uses-permission|dkVersion" | tee badging.txt
+          grep -q "name='io.github.theaeltra.lacecode'" badging.txt
+          grep -q "versionName='$LACE_VERSION'" badging.txt
+          if [ -n "$LACE_CODE_KEYSTORE" ]; then "$tools/apksigner" verify --print-certs "$apk"; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lace-code-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

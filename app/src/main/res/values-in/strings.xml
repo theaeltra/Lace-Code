@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lace Code</string>
+
+    <string name="setup_title">Atur sekali saja</string>
+    <string name="step_done">Selesai</string>
+    <string name="step_current">Langkah berikutnya</string>
+    <string name="step_waiting">Belum selesai</string>
+
+    <string name="step_termux">Termux terpasang</string>
+    <string name="termux_why">Lace Code membuka project yang ada di Termux.</string>
+    <string name="termux_too_old">Versi Termux ini terlalu lama. Pasang versi 0.109 atau yang lebih baru.</string>
+    <string name="get_from_github">Ambil dari GitHub</string>
+    <string name="get_from_fdroid">Ambil dari F-Droid</string>
+
+    <string name="step_permission">Izinkan Lace Code berjalan di Termux</string>
+    <string name="permission_why">Lace Code menjalankan program kecil di Termux untuk membaca dan menyimpan file Anda.</string>
+    <string name="permission_blocked">Android tidak lagi menanyakan izin ini. Buka pengaturan, pilih Izin, lalu izinkan menjalankan perintah di Termux. Jika tidak ada di sana, pasang ulang Lace Code.</string>
+    <string name="allow">Izinkan</string>
+    <string name="open_app_settings">Buka pengaturan</string>
+
+    <string name="step_external_apps">Buat Termux menerimanya</string>
+    <string name="external_apps_why">Termux mengabaikan aplikasi lain sampai setelan ini dinyalakan. Hanya aplikasi yang punya izin di atas yang bisa memakainya.</string>
+    <string name="external_apps_how">Di Termux, sentuh dan tahan, ketuk Paste, lalu tekan Enter. Setelah itu kembali ke sini.</string>
+    <string name="copy_and_open_termux">Salin perintah dan buka Termux</string>
+    <string name="check_again">Periksa lagi</string>
+
+    <string name="step_connect">Hubungkan</string>
+    <string name="connecting">Menghubungkan ke Termux…</string>
+    <string name="try_again">Coba lagi</string>
+    <string name="open_termux">Buka Termux</string>
+
+    <string name="problem_termux_not_ready">Termux belum selesai menyiapkan dirinya. Buka sekali, tunggu sampai siap, lalu coba lagi.</string>
+    <string name="problem_start_refused">Android tidak mengizinkan Lace Code menjalankan Termux. Penyebabnya ada di log di bawah.</string>
+    <string name="problem_nothing_arrived">Termux tidak menjawab dalam 30 detik. Buka Termux sekali, lalu coba lagi.</string>
+    <string name="problem_script_failed">Program di Termux berhenti. Penyebabnya ada di log di bawah.</string>
+    <string name="problem_cannot_reach_app">Termux tidak bisa menjangkau Lace Code. Biarkan Lace Code terbuka, lalu coba lagi.</string>
+    <string name="problem_download_damaged">Program belum tersalin sepenuhnya. Coba lagi.</string>
+    <string name="problem_cannot_write">Termux tidak bisa menyimpan program. Pastikan penyimpanan HP masih cukup.</string>
+    <string name="problem_host_did_not_connect">Program sudah disalin ke Termux tetapi tidak terhubung. Coba lagi.</string>
+    <string name="problem_other_protocol">Program di Termux berasal dari versi Lace Code yang lain. Tutup Termux lewat Exit di notifikasinya, lalu coba lagi.</string>
+    <string name="problem_disconnected">Koneksi ke Termux terputus.</string>
+    <string name="problem_internal">Terjadi kesalahan di Lace Code. Rinciannya ada di log di bawah.</string>
+
+    <string name="measurements">KONEKSI</string>
+    <string name="host_version">Versi program %1$s</string>
+    <string name="connect_time">Terhubung setelah %1$d ms</string>
+    <string name="install_time">Program terpasang setelah %1$d ms</string>
+    <string name="already_installed">Program sudah terpasang sebelumnya</string>
+    <string name="round_trip">Bolak-balik %1$d µs</string>
+    <string name="list_time">Folder dibaca dalam %1$d ms</string>
+    <string name="list_truncated">Isi folder ini lebih banyak daripada yang bisa ditampilkan.</string>
+
+    <string name="log">LOG</string>
+    <string name="copy_log">Salin log</string>
+    <string name="log_copied">Log disalin</string>
+    <string name="nothing_opens_this">Tidak ada aplikasi di HP ini yang bisa membukanya.</string>
+</resources>

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lace Code</string>
+
+    <string name="setup_title">Set up once</string>
+    <string name="step_done">Done</string>
+    <string name="step_current">Next step</string>
+    <string name="step_waiting">Not done yet</string>
+
+    <string name="step_termux">Termux is installed</string>
+    <string name="termux_why">Lace Code opens the projects that live in Termux.</string>
+    <string name="termux_too_old">This version of Termux is too old. Install 0.109 or later.</string>
+    <string name="get_from_github">Get it from GitHub</string>
+    <string name="get_from_fdroid">Get it from F-Droid</string>
+
+    <string name="step_permission">Allow Lace Code to run in Termux</string>
+    <string name="permission_why">Lace Code starts a small helper in Termux that reads and saves your files.</string>
+    <string name="permission_blocked">Android no longer asks for this permission. Open the settings, then Permissions, and allow running commands in Termux. If it is not listed there, reinstall Lace Code.</string>
+    <string name="allow">Allow</string>
+    <string name="open_app_settings">Open settings</string>
+
+    <string name="step_external_apps">Let Termux accept it</string>
+    <string name="external_apps_why">Termux ignores other apps until you turn on this setting. Only apps with the permission above can use it.</string>
+    <string name="external_apps_how">In Termux, touch and hold, tap Paste, and press Enter. Then come back here.</string>
+    <string name="copy_and_open_termux">Copy command and open Termux</string>
+    <string name="check_again">Check again</string>
+
+    <string name="step_connect">Connect</string>
+    <string name="connecting">Connecting to Termux…</string>
+    <string name="try_again">Try again</string>
+    <string name="open_termux">Open Termux</string>
+
+    <string name="problem_termux_not_ready">Termux has not finished its own setup. Open it once, wait until it is ready, then try again.</string>
+    <string name="problem_start_refused">Android did not let Lace Code start Termux. The log below shows why.</string>
+    <string name="problem_nothing_arrived">Termux did not answer within 30 seconds. Open Termux once, then try again.</string>
+    <string name="problem_script_failed">The helper stopped in Termux. The log below shows why.</string>
+    <string name="problem_cannot_reach_app">Termux could not reach Lace Code. Keep Lace Code open and try again.</string>
+    <string name="problem_download_damaged">The helper was not copied completely. Try again.</string>
+    <string name="problem_cannot_write">Termux could not save the helper. Check that the phone has free storage.</string>
+    <string name="problem_host_did_not_connect">The helper was copied to Termux but did not connect. Try again.</string>
+    <string name="problem_other_protocol">The helper in Termux belongs to another version of Lace Code. Close Termux with Exit in its notification, then try again.</string>
+    <string name="problem_disconnected">The connection to Termux ended.</string>
+    <string name="problem_internal">Something went wrong in Lace Code. The log below shows what.</string>
+
+    <string name="measurements">CONNECTION</string>
+    <string name="host_version">Helper version %1$s</string>
+    <string name="connect_time">Connected after %1$d ms</string>
+    <string name="install_time">Helper installed after %1$d ms</string>
+    <string name="already_installed">Helper was already installed</string>
+    <string name="round_trip">Round trip %1$d µs</string>
+    <string name="list_time">Folder listed in %1$d ms</string>
+    <string name="list_truncated">This folder has more entries than can be shown.</string>
+
+    <string name="log">LOG</string>
+    <string name="copy_log">Copy log</string>
+    <string name="log_copied">Log copied</string>
+    <string name="nothing_opens_this">No app on this phone can open this.</string>
+</resources>
