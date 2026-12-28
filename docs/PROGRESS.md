@@ -8,7 +8,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
 - **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`). Source Control, clone, and folder trust (`git/` in the host, `HostGit.kt`, `SourceControl.kt`, `SourceControlPane.kt`, `GitReview.kt`). Marks of changed lines beside the text (`gutter.rs`, `Gutter.kt`). Saved commands, tasks of `.vscode/tasks.json`, and the Run button (`TaskFile.kt`, `Tasks.kt`, `TasksDialog.kt`).
 - **Next task:** the phone test of Phase 4. Every task of the phase is built.
-- **Waiting for the owner:** a day of real use and the screen-off test.
+- **Waiting for the owner:** the Phase 4 list below with dev-36, a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -37,6 +37,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.8 ms, 95th percentile 3.1 ms |
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
 | 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
+| 2026-12 | APK size with all Phase 4 features | CI, dev-36 | 18.4 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
@@ -59,7 +60,7 @@ Builds dev-4 to dev-27, Termux 0.118.3, Android 16:
 
 ## Waiting for phone test
 
-Phase 4, first build after dev-28:
+Phase 4, from dev-36:
 
 1. Tap the file name in the title bar, or press Ctrl+P: recent files first, then a few letters of a name, `name:12`, `:12`, and `>` for commands. The keyboard comes up, and after closing the cursor is back in the text.
 2. Search in the side bar, or Ctrl+Shift+F: results while typing, a tap opens the place. Limit it to a folder with the `…` button. Then replace one result, one file, and everything, and undo it. Try it also with a file that has unsaved text: the change must appear in the editor and Undo there must work.
