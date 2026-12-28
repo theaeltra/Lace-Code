@@ -39,6 +39,10 @@ fn class(c: char) -> Class {
     }
 }
 
+pub(crate) fn is_word(c: char) -> bool {
+    class(c) == Class::Word
+}
+
 /// The line's text on both sides of a position.
 struct Around {
     before: String,

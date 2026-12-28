@@ -24,7 +24,12 @@ fn rows(document: &Document) -> Vec<(String, [i32; 4])> {
     let mut data = &rows.data[..];
     while !data.is_empty() {
         let (row, rest) = data.split_at(Rows::ROW);
+        let (marks, rest) = rest.split_at(row[5] as usize * Rows::MARK);
         let (runs, rest) = rest.split_at(row[6] as usize * Rows::RUN);
+        let selected = marks
+            .chunks(Rows::MARK)
+            .find(|mark| mark[2] == Rows::SELECTION)
+            .map_or([-1, -1], |mark| [mark[0], mark[1]]);
         let mut line = String::new();
         for run in runs.chunks(Rows::RUN) {
             let from = run[2] as usize;
@@ -32,7 +37,7 @@ fn rows(document: &Document) -> Vec<(String, [i32; 4])> {
             line.push_str(&String::from_utf16(&units[from..from + run[3] as usize]).unwrap());
             line.push('|');
         }
-        out.push((line, row[2..6].try_into().unwrap()));
+        out.push((line, [selected[0], selected[1], row[2], row[3]]));
         data = rest;
     }
     out

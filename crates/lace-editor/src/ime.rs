@@ -6,6 +6,7 @@ use std::ops::Range;
 use crate::buffer::normalize;
 use crate::document::{Document, Selection};
 use crate::history::EditKind;
+use crate::movement::{self, Motion};
 use crate::position::{CharPos, Utf16Pos};
 
 impl Document {
@@ -42,19 +43,14 @@ impl Document {
         } else {
             EditKind::Typing
         };
-        let start = match self.composition.take() {
-            Some(range) => {
-                let start = range.start;
-                self.edit(range, &text, kind, None);
-                start
-            }
-            None => {
-                let start = self.selection.range().start;
-                self.replace_selection(&text, kind);
-                start
-            }
-        };
-        let end = CharPos(start.0 + text.chars().count());
+        match self.composition.take() {
+            Some(range) => self.edit(range, &text, kind, None),
+            None if !compose && new_cursor == 1 => return self.type_text(&text),
+            None => self.replace_selections(&text, kind),
+        }
+        // Changes at other cursors may have moved it.
+        let end = self.selection.head;
+        let start = CharPos(end.0.saturating_sub(text.chars().count()));
         if compose && start != end {
             self.composition = Some(start..end);
         }
@@ -93,6 +89,9 @@ impl Document {
     /// Deletes text next to the selection and the composed text, but neither
     /// of those. Never leaves half of a surrogate pair.
     pub fn delete_surrounding(&mut self, before: usize, after: usize) {
+        if (before, after) == (1, 0) && self.is_plain() && self.delete_pair() {
+            return;
+        }
         let kept = self.kept();
         let from = self.buffer.to_utf16(kept.start).0.saturating_sub(before);
         let to = self.buffer.to_utf16(kept.end).0.saturating_add(after);
@@ -104,10 +103,18 @@ impl Document {
     }
 
     pub fn delete_surrounding_code_points(&mut self, before: usize, after: usize) {
+        if (before, after) == (1, 0) && self.is_plain() && self.delete_pair() {
+            return;
+        }
         let kept = self.kept();
         let from = CharPos(kept.start.0.saturating_sub(before));
         let to = CharPos(kept.end.0.saturating_add(after).min(self.buffer.len().0));
         self.delete_around(kept, from, to);
+    }
+
+    /// Whether the keyboard sees only a cursor.
+    fn is_plain(&self) -> bool {
+        self.composition.is_none() && self.selection.is_empty()
     }
 
     fn kept(&self) -> Range<CharPos> {
@@ -119,23 +126,37 @@ impl Document {
     }
 
     fn delete_around(&mut self, kept: Range<CharPos>, from: CharPos, to: CharPos) {
+        let one_back = to == kept.end && from == movement::left(&self.buffer, kept.start);
+        if !self.others.is_empty() && one_back && self.is_plain() {
+            return self.delete(Motion::Left);
+        }
+        let head = self.selection.head.0;
+        // The other cursors' changes move the main one, and with it the
+        // composed text.
+        let composition = self.composition.take().map(|range| {
+            let offset = |pos: CharPos| pos.0 as isize - head as isize;
+            offset(range.start)..offset(range.end)
+        });
         if kept.end < to {
             let selection = self.selection;
             self.edit(kept.end..to, "", EditKind::Deleting, Some(selection));
         }
         if from < kept.start {
-            let removed = kept.start.0 - from.0;
-            let back = |pos: CharPos| CharPos(pos.0 - removed);
+            let shift = self.selection.head.0 as isize - head as isize;
+            let start = kept.start.0.saturating_add_signed(shift);
+            let removed = (kept.start.0 - from.0).min(start);
+            let back = |pos: CharPos| CharPos(pos.0.saturating_sub(removed));
             let selection = Selection {
                 anchor: back(self.selection.anchor),
                 head: back(self.selection.head),
             };
-            self.composition = self
-                .composition
-                .take()
-                .map(|range| back(range.start)..back(range.end));
-            self.edit(from..kept.start, "", EditKind::Deleting, Some(selection));
+            let range = CharPos(start - removed)..CharPos(start);
+            self.edit(range, "", EditKind::Deleting, Some(selection));
         }
+        self.composition = composition.map(|range| {
+            let pos = |offset| CharPos(self.selection.head.0.saturating_add_signed(offset));
+            pos(range.start)..pos(range.end)
+        });
     }
 
     /// The position itself, or the end of the pair it would split.

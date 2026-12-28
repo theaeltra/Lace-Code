@@ -3,6 +3,7 @@ use std::ops::Range;
 use crate::buffer::Buffer;
 use crate::cells::{self, Kind, RowStart};
 use crate::document::Selection;
+use crate::folds::{self, Folds};
 use crate::highlight::Style;
 use crate::layout::Layout;
 use crate::position::{CharPos, Utf16Pos};
@@ -13,11 +14,12 @@ const MARK: &str = "·";
 
 /// Rows to draw, as flat arrays so they cross into Kotlin in one call.
 ///
-/// Each row is seven numbers: line, 1 if it is the line's first row, start and
-/// end of the selection, start and end of the composed text, and the number of
-/// runs. The runs follow, six numbers each: x, width, start in `text`, length
-/// in `text`, style, and kind. Horizontal values are cells and a missing range
-/// is `-1, -1`. Text offsets are UTF-16.
+/// Each row is seven numbers: line, flags, start and end of the composed text,
+/// cells that indent guides may use, the number of marks, and the number of
+/// runs. The marks follow, three numbers each: start, end, and what they mark.
+/// Then the runs, six numbers each: x, width, start in `text`, length in
+/// `text`, style, and kind. Horizontal values are cells and a missing range is
+/// `-1, -1`. Text offsets are UTF-16.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Rows {
     pub text: String,
@@ -26,7 +28,30 @@ pub struct Rows {
 
 impl Rows {
     pub const ROW: usize = 7;
+    pub const MARK: usize = 3;
     pub const RUN: usize = 6;
+
+    /// Flags of a row.
+    pub const FIRST: i32 = 1;
+    pub const FOLDABLE: i32 = 2;
+    pub const FOLDED: i32 = 4;
+    pub const LAST: i32 = 8;
+
+    /// What a mark is for.
+    pub const SELECTION: i32 = 0;
+    pub const MATCH: i32 = 1;
+    pub const BRACKET: i32 = 2;
+    pub const CURSOR: i32 = 3;
+}
+
+/// What is drawn behind and around the text.
+pub(crate) struct Marks<'a> {
+    pub selection: Selection,
+    /// Sorted, like the matches.
+    pub others: &'a [Selection],
+    pub composition: Option<&'a Range<CharPos>>,
+    pub matches: &'a [Range<CharPos>],
+    pub brackets: Option<(CharPos, CharPos)>,
 }
 
 /// A place on the grid, in rows from the top and cells from the left.
@@ -41,11 +66,19 @@ pub struct Place {
 pub(crate) struct Grid<'a> {
     pub buffer: &'a Buffer,
     pub layout: &'a Layout,
+    pub folds: &'a Folds,
 }
 
 impl Grid<'_> {
+    /// Folded text is at the end of the line that stands for it.
     pub fn locate(&self, pos: CharPos) -> Place {
-        let line = self.buffer.line_of(pos);
+        let own = self.buffer.line_of(pos);
+        let line = self.folds.header_of(own);
+        let pos = if line == own {
+            pos
+        } else {
+            self.buffer.line_end(line)
+        };
         let column = self.column(line, pos);
         let starts = self.layout.starts(self.buffer, line);
         let index = starts.partition_point(|start| start.column <= column) - 1;
@@ -96,42 +129,144 @@ impl Grid<'_> {
         rows: Range<usize>,
         window: Range<usize>,
         spans: &Spans,
-        selection: Selection,
-        composition: Option<&Range<CharPos>>,
+        marks: &Marks,
     ) -> Rows {
         let mut out = Writer::default();
         let rows = rows.start..rows.end.min(self.layout.row_count());
         if rows.is_empty() {
             return out.rows;
         }
+        let tab = self.layout.tab();
         let (mut line, mut index) = self.layout.line_at(rows.start);
         let mut left = rows.len();
         while left > 0 {
             let text = self.buffer.line(line);
             let starts = self.layout.starts(self.buffer, line);
-            let selected = self.columns(line, &selection.range());
-            let composed = composition.and_then(|range| self.columns(line, range));
+            let composed = marks
+                .composition
+                .and_then(|range| self.columns(line, range));
+            let guides = folds::guides(self.buffer, line, tab);
+            let folded = self.folds.is_folded(line);
+            let foldable = folded || folds::can_fold(self.buffer, line, tab);
             for i in index..starts.len().min(index + left) {
                 let start = &starts[i];
                 let end = starts.get(i + 1).map_or(usize::MAX, |next| next.column);
-                let part =
-                    |columns: Option<Range<usize>>| self.part(&text, start, end, columns.as_ref());
-                out.row(line, i == 0, part(selected.clone()), part(composed.clone()));
+                let mut flags = 0;
+                for (is_set, flag) in [
+                    (i == 0, Rows::FIRST),
+                    (foldable, Rows::FOLDABLE),
+                    (folded, Rows::FOLDED),
+                    (i + 1 == starts.len(), Rows::LAST),
+                ] {
+                    flags |= if is_set { flag } else { 0 };
+                }
+                let guides = if i == 0 {
+                    guides
+                } else {
+                    guides.min(start.indent)
+                };
+                let part = self.part(&text, start, end, composed.as_ref());
+                let row = out.row(line, flags, part, guides);
+                let place = RowPlace {
+                    line,
+                    text: &text,
+                    start,
+                    end,
+                };
+                self.marks(&mut out, row, &place, &window, marks);
                 out.runs(
-                    cells::cells_from(&text, start, self.layout.tab())
-                        .take_while(|cell| cell.column < end),
+                    row,
+                    cells::cells_from(&text, start, tab).take_while(|cell| cell.column < end),
                     start,
                     &window,
                     spans.line(line),
                 );
                 left -= 1;
             }
-            line += 1;
+            line = self.folds.next_visible(line + 1);
             index = 0;
         }
         out.rows
     }
 
+    fn marks(
+        &self,
+        out: &mut Writer,
+        row: usize,
+        place: &RowPlace,
+        window: &Range<usize>,
+        marks: &Marks,
+    ) {
+        let &RowPlace {
+            line,
+            text,
+            start,
+            end,
+        } = place;
+        let tab = self.layout.tab();
+        let line_end = self.buffer.line_end(line);
+        let from = self.at(line, start.column);
+        let to = match end {
+            usize::MAX => line_end,
+            end => self.at(line, end),
+        };
+        // Only what is on screen of a long row.
+        let seen = |x| {
+            cells::cells_from(text, start, tab)
+                .take_while(|cell| cell.column < end)
+                .find(|cell| start.indent + cell.x + cell.width - start.x > x)
+                .map(|cell| self.at(line, cell.column))
+        };
+        let from = match window.start {
+            0 => from,
+            x => seen(x).unwrap_or(to),
+        };
+        let to = match window.end {
+            usize::MAX => to,
+            x => seen(x).unwrap_or(to),
+        };
+
+        let mut add = |range: &Range<CharPos>, kind: i32| {
+            if range.end < from || range.start > to {
+                return;
+            }
+            let columns = self.columns(line, range);
+            let [x0, x1] = self.part(text, start, end, columns.as_ref());
+            if x0 >= 0 {
+                out.mark(row, [x0, x1, kind]);
+            }
+        };
+        let first = marks.matches.partition_point(|found| found.end <= from);
+        for found in &marks.matches[first..] {
+            if found.start > to {
+                break;
+            }
+            add(found, Rows::MATCH);
+        }
+        add(&marks.selection.range(), Rows::SELECTION);
+        let first = marks
+            .others
+            .partition_point(|other| other.range().end < from);
+        let others = marks.others[first..]
+            .iter()
+            .take_while(|other| other.range().start <= to);
+        for other in others.clone() {
+            add(&other.range(), Rows::SELECTION);
+        }
+        if let Some((open, close)) = marks.brackets {
+            for pos in [open, close] {
+                add(&(pos..CharPos(pos.0 + 1)), Rows::BRACKET);
+            }
+        }
+        for other in others {
+            let head = other.head;
+            let is_here = head >= from && (head < to || head == to && end == usize::MAX);
+            if is_here {
+                let x = x_of(text, start, tab, self.column(line, head)) as i32;
+                out.mark(row, [x, x, Rows::CURSOR]);
+            }
+        }
+    }
     /// The part of a range on this line. `usize::MAX` means it goes on to the
     /// next line.
     fn columns(&self, line: usize, range: &Range<CharPos>) -> Option<Range<usize>> {
@@ -182,6 +317,14 @@ fn x_of(text: &str, start: &RowStart, tab: usize, column: usize) -> usize {
     start.indent + x - start.x
 }
 
+struct RowPlace<'a> {
+    line: usize,
+    text: &'a str,
+    start: &'a RowStart,
+    /// Column where the next row starts, or `usize::MAX` in the last one.
+    end: usize,
+}
+
 #[derive(Default)]
 struct Writer {
     rows: Rows,
@@ -190,22 +333,30 @@ struct Writer {
 }
 
 impl Writer {
-    fn row(&mut self, line: usize, first: bool, selected: [i32; 2], composed: [i32; 2]) {
+    /// Returns where the row begins in the data.
+    fn row(&mut self, line: usize, flags: i32, composed: [i32; 2], guides: usize) -> usize {
         let data = &mut self.rows.data;
-        data.extend([line as i32, i32::from(first)]);
-        data.extend(selected);
+        let row = data.len();
+        data.extend([line as i32, flags]);
         data.extend(composed);
-        data.push(0);
+        data.extend([guides as i32, 0, 0]);
+        row
+    }
+
+    /// All marks of a row come before its runs.
+    fn mark(&mut self, row: usize, mark: [i32; Rows::MARK]) {
+        self.rows.data.extend(mark);
+        self.rows.data[row + 5] += 1;
     }
 
     fn runs<'a>(
         &mut self,
+        row: usize,
         cells: impl Iterator<Item = cells::Cell<'a>>,
         start: &RowStart,
         window: &Range<usize>,
         spans: &[crate::spans::Span],
     ) {
-        let count = self.rows.data.len() - 1;
         let mut next_span = spans.partition_point(|span| span.end as usize <= start.column);
         let mut open: Option<(Style, Kind)> = None;
         for cell in cells {
@@ -246,7 +397,7 @@ impl Writer {
                     style as i32,
                     cell.kind as i32,
                 ]);
-                self.rows.data[count] += 1;
+                self.rows.data[row + 6] += 1;
                 open = joins.then_some((style, cell.kind));
             }
             self.rows.text.push_str(text);

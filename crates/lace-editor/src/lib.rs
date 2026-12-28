@@ -1,17 +1,26 @@
 //! A text editor without a screen: text, undo, selection, wrapping, and
 //! highlighting. The Android view only draws what it returns.
 
+mod brackets;
 mod buffer;
 mod cells;
+mod cursors;
 mod document;
+mod folds;
 mod highlight;
 mod history;
 mod ime;
+mod indent;
 mod layout;
+mod lines;
 mod movement;
 mod position;
 mod rows;
 mod spans;
+mod syntax;
+#[cfg(test)]
+mod tests;
+mod typing;
 
 pub use buffer::{LineEnding, NotUtf8};
 pub use document::{Document, Selection, Snapshot};

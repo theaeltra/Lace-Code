@@ -340,6 +340,7 @@ mod tests {
         let mut data = &rows.data[..];
         while !data.is_empty() {
             let (row, rest) = data.split_at(crate::Rows::ROW);
+            let rest = &rest[row[5] as usize * crate::Rows::MARK..];
             let (runs, rest) = rest.split_at(row[6] as usize * crate::Rows::RUN);
             for run in runs.chunks(crate::Rows::RUN) {
                 let text = &units[run[2] as usize..][..run[3] as usize];

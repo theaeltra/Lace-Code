@@ -123,6 +123,30 @@ impl Layout {
         self.blocks.splice(changed, rebuilt);
     }
 
+    /// Hidden lines take no rows. Lines that are not hidden are measured.
+    pub fn rehide(&mut self, buffer: &Buffer, lines: Range<usize>, hidden: impl Fn(usize) -> bool) {
+        if lines.is_empty() {
+            return;
+        }
+        let (mut index, offset) = self.block_of(lines.start);
+        let mut line = lines.start - offset;
+        while line < lines.end {
+            let mut entries = std::mem::take(&mut self.blocks[index].lines);
+            for entry in &mut entries {
+                if lines.contains(&line) {
+                    *entry = if hidden(line) {
+                        Entry { rows: 0, width: 0 }
+                    } else {
+                        self.measure(buffer, line)
+                    };
+                }
+                line += 1;
+            }
+            self.blocks[index] = Block::new(entries);
+            index += 1;
+        }
+    }
+
     fn block_of(&self, line: usize) -> (usize, usize) {
         let mut left = line;
         for (index, block) in self.blocks.iter().enumerate() {

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use crate::document::Selection;
+use crate::document::Cursors;
 
 const PAUSE: Duration = Duration::from_secs(1);
 
@@ -52,8 +52,8 @@ fn byte_at(text: &str, chars: usize) -> usize {
 
 pub(crate) struct Group {
     pub edits: Vec<Edit>,
-    pub before: Selection,
-    pub after: Selection,
+    pub before: Cursors,
+    pub after: Cursors,
     kind: EditKind,
     state_before: u64,
     state_after: u64,
@@ -83,13 +83,15 @@ impl History {
         }
     }
 
+    /// Edits of one step are in the order they were made.
+    #[allow(clippy::too_many_arguments)]
     pub fn record(
         &mut self,
-        edit: Edit,
+        mut edits: Vec<Edit>,
         kind: EditKind,
         starts_word: bool,
-        before: Selection,
-        after: Selection,
+        before: Cursors,
+        after: Cursors,
         now: Instant,
     ) {
         self.redo.clear();
@@ -108,19 +110,19 @@ impl History {
             && let Some(group) = self.undo.last_mut()
             && group.kind == kind
         {
-            let joined = group
-                .edits
-                .last_mut()
-                .is_some_and(|last| last.absorb(&edit));
+            let joined = match (group.edits.last_mut(), &edits[..]) {
+                (Some(last), [edit]) => last.absorb(edit),
+                _ => false,
+            };
             if !joined {
-                group.edits.push(edit);
+                group.edits.append(&mut edits);
             }
             group.after = after;
             group.state_after = state;
             return;
         }
         self.undo.push(Group {
-            edits: vec![edit],
+            edits,
             before,
             after,
             kind,
