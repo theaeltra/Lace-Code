@@ -5,6 +5,7 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import io.github.theaeltra.lacecode.R
 
 /** The floating menu next to the selection or the cursor. */
 internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2() {
@@ -40,6 +41,7 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
             android.R.id.copy to android.R.string.copy,
             android.R.id.paste to android.R.string.paste,
             android.R.id.selectAll to android.R.string.selectAll,
+            R.id.next_occurrence to R.string.add_next_occurrence,
         )
         items.forEachIndexed { order, (id, title) -> menu.add(Menu.NONE, id, order, title) }
         return true
@@ -49,6 +51,7 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
         val hasSelection = view.document?.hasSelection == true
         menu.findItem(android.R.id.cut)?.isVisible = hasSelection
         menu.findItem(android.R.id.copy)?.isVisible = hasSelection
+        menu.findItem(R.id.next_occurrence)?.isVisible = hasSelection
         menu.findItem(android.R.id.paste)?.isVisible = view.canPaste
         return true
     }

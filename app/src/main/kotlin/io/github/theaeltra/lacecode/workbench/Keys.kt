@@ -41,6 +41,13 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
         view()?.restartInput()
     }
 
+    /** Whether Alt is held for a tap in the text. That uses it up. */
+    fun takeAlt(): Boolean {
+        if (alt == Hold.Off) return false
+        if (alt == Hold.Once) alt = Hold.Off
+        return true
+    }
+
     private fun sinceLastTap(): Long {
         val now = SystemClock.uptimeMillis()
         return (now - lastTap).also { lastTap = now }

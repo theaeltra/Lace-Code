@@ -25,12 +25,18 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private val caret = colors["editorCursor.foreground"].toArgb()
     private val number = colors["editorLineNumber.foreground"].toArgb()
     private val activeNumber = colors["editorLineNumber.activeForeground"].toArgb()
+    private val guide = colors["editorIndentGuide.background1"].toArgb()
+    private val match = colors["editor.findMatchHighlightBackground"].toArgb()
+    private val currentMatch = colors["editor.findMatchBackground"].toArgb()
+    private val bracket = colors["editorBracketMatch.border"].toArgb()
+    private val foldArrow = colors["editorGutter.foldingControlForeground"].toArgb()
     private val handle = colors["focusBorder"].toArgb()
     private val scrollbar = colors["scrollbarSlider.background"].toArgb()
 
     private val density = context.resources.displayMetrics.density
     private val gutterStart = 8 * density
-    private val gutterEnd = 12 * density
+    /** Holds the arrows that fold. */
+    private val gutterEnd = 20 * density
     private val caretWidth = 2 * density
     private val handleRadius = 11 * density
 
@@ -40,6 +46,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         isLinearText = true
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val digits = CharArray(10)
     private var baseline = 0f
 
@@ -74,7 +81,8 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
 
     /**
      * Draws the fetched rows of [document]. [top] is where row [first] starts and
-     * [textLeft] where cell 0 is. Text stays right of [gutter].
+     * [textLeft] where cell 0 is. Text stays right of [gutter]. [cursors] tells
+     * whether the cursors besides the main one are visible right now.
      */
     fun draw(
         canvas: Canvas,
@@ -85,10 +93,16 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         gutter: Float,
         width: Float,
         height: Float,
+        cursors: Boolean,
     ) {
         canvas.drawColor(background)
         val data = document.rows
         val caretLine = if (document.hasSelection) -1 else lineOfRow(data, document.caretRow - first)
+
+        // A match that was just found is the selection.
+        val isMatch = document.matchIndex >= 0 && document.cursorCount == 1
+        val selected = if (isMatch) currentMatch else selection
+        val step = maxOf(1, document.indentWidth) * cell
 
         canvas.save()
         canvas.clipRect(gutter - caretWidth, 0f, width, height)
@@ -96,17 +110,36 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         var i = 0
         while (i + ROW <= data.size) {
             if (data[i] == caretLine) fill(canvas, currentLine, gutter - caretWidth, y, width, y + rowHeight)
-            if (data[i + 2] >= 0) {
-                fill(canvas, selection, textLeft + data[i + 2] * cell, y, textLeft + data[i + 3] * cell, y + rowHeight)
-            }
-            val runs = data[i + 6]
-            val composedFrom = data[i + 4]
-            val composedTo = data[i + 5]
+            val flags = data[i + 1]
+            val composedFrom = data[i + 2]
+            val composedTo = data[i + 3]
+            val guides = textLeft + data[i + 4] * cell
+            val marks = data[i + MARKS]
+            val runs = data[i + RUNS]
             i += ROW
+            repeat(marks) {
+                val from = textLeft + data[i] * cell
+                val to = textLeft + data[i + 1] * cell
+                when (data[i + 2]) {
+                    SELECTION -> fill(canvas, selected, from, y, to, y + rowHeight)
+                    MATCH -> fill(canvas, match, from, y, to, y + rowHeight)
+                    BRACKET -> outline(canvas, from, y, to, y + rowHeight)
+                    CURSOR -> if (cursors) drawCaret(canvas, from, y)
+                }
+                i += MARK
+            }
+            var x = textLeft
+            while (x < guides) {
+                fill(canvas, guide, x, y, x + density, y + rowHeight)
+                x += step
+            }
+            var end = textLeft
             repeat(runs) {
                 drawRun(canvas, document.text, data, i, textLeft, y + baseline)
+                end = textLeft + (data[i] + data[i + 1]) * cell
                 i += RUN
             }
+            if (flags and FOLDED != 0 && flags and LAST != 0) drawFolded(canvas, end + cell / 2, y)
             if (composedFrom >= 0) {
                 val bottom = y + rowHeight - density
                 fill(canvas, foreground, textLeft + composedFrom * cell, bottom - density, textLeft + composedTo * cell, bottom)
@@ -125,10 +158,27 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         while (i + ROW <= data.size) {
             if (left == 0) return data[i]
             left--
-            i += ROW + data[i + 6] * RUN
+            i = next(data, i)
         }
         return -1
     }
+
+    private fun next(data: IntArray, row: Int) = row + ROW + data[row + MARKS] * MARK + data[row + RUNS] * RUN
+
+    /** The line whose fold arrow is at [x] in this fetched row, or -1. */
+    fun foldAt(data: IntArray, row: Int, x: Float, gutter: Float): Int {
+        if (x < gutter - gutterEnd - 6 * density || x > gutter) return -1
+        var i = 0
+        var left = row
+        while (i + ROW <= data.size && left > 0) {
+            left--
+            i = next(data, i)
+        }
+        val isThere = i + ROW <= data.size && hasArrow(data[i + 1])
+        return if (isThere) data[i] else -1
+    }
+
+    private fun hasArrow(flags: Int) = flags and FIRST != 0 && flags and (FOLDABLE or FOLDED) != 0
 
     private fun drawRun(canvas: Canvas, text: String, data: IntArray, at: Int, textLeft: Float, y: Float) {
         val start = data[at + 2]
@@ -164,7 +214,9 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         var y = top + baseline
         var i = 0
         while (i + ROW <= data.size) {
-            if (data[i + 1] != 0) {
+            val flags = data[i + 1]
+            if (hasArrow(flags)) drawArrow(canvas, gutter - gutterEnd / 2, y - baseline + rowHeight / 2f, flags and FOLDED != 0)
+            if (flags and FIRST != 0) {
                 var rest = data[i] + 1
                 var from = digits.size
                 do {
@@ -176,8 +228,37 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
                 canvas.drawText(digits, from, count, gutter - gutterEnd - count * cell, y, textPaint)
             }
             y += rowHeight
-            i += ROW + data[i + 6] * RUN
+            i = next(data, i)
         }
+    }
+
+    private fun drawArrow(canvas: Canvas, x: Float, y: Float, isFolded: Boolean) {
+        val long = 4 * density
+        val short = 2 * density
+        stroke.color = foldArrow
+        stroke.strokeWidth = 1.5f * density
+        if (isFolded) {
+            canvas.drawLine(x - short, y - long, x + short, y, stroke)
+            canvas.drawLine(x + short, y, x - short, y + long, stroke)
+        } else {
+            canvas.drawLine(x - long, y - short, x, y + short, stroke)
+            canvas.drawLine(x, y + short, x + long, y - short, stroke)
+        }
+    }
+
+    /** Three dots stand for the hidden lines. */
+    private fun drawFolded(canvas: Canvas, x: Float, y: Float) {
+        val middle = y + rowHeight / 2f
+        outline(canvas, x, middle - cell / 2, x + 2 * cell, middle + cell / 2)
+        fill.color = foldArrow
+        for (dot in 1..3) canvas.drawCircle(x + dot * cell / 2, middle, density, fill)
+    }
+
+    private fun outline(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
+        val half = density / 2
+        stroke.color = bracket
+        stroke.strokeWidth = density
+        canvas.drawRect(left + half, top + half, right - half, bottom - half, stroke)
     }
 
     fun drawCaret(canvas: Canvas, x: Float, top: Float) =
@@ -209,7 +290,18 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private companion object {
         // The layout of `Rows` in `crates/lace-editor/src/rows.rs`.
         const val ROW = 7
+        const val MARKS = 5
+        const val RUNS = 6
+        const val MARK = 3
         const val RUN = 6
+        const val FIRST = 1
+        const val FOLDABLE = 2
+        const val FOLDED = 4
+        const val LAST = 8
+        const val SELECTION = 0
+        const val MATCH = 1
+        const val BRACKET = 2
+        const val CURSOR = 3
         const val SINGLE = 2
         const val SHAPED = 3
 

@@ -30,9 +30,19 @@ internal interface EditedText : AutoCloseable {
     fun reload(content: ByteArray, saved: Boolean): Boolean
 }
 
+/** What to look for in a text. */
+internal data class SearchQuery(
+    val text: String,
+    val matchCase: Boolean = false,
+    val isWord: Boolean = false,
+    val isRegex: Boolean = false,
+) {
+    val options get() = (if (matchCase) 1 else 0) or (if (isWord) 2 else 0) or (if (isRegex) 4 else 0)
+}
+
 /** An open text. Only for the main thread, except [open]. */
 internal class EditorDocument private constructor(private val handle: Long) : EditedText {
-    private val state = LongArray(15)
+    private val state = LongArray(19)
     private val place = IntArray(2)
     private val rowText = arrayOfNulls<String>(1)
     private val window = IntArray(4)
@@ -72,6 +82,14 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
     val canUndo get() = state[12] != 0L
     val canRedo get() = state[13] != 0L
     val hasWindowsLineEndings get() = state[14] != 0L
+
+    /** Cells of one indentation step. */
+    val indentWidth get() = state[15].toInt()
+    val cursorCount get() = state[16].toInt()
+    val matchCount get() = state[17].toInt()
+
+    /** The selected match, or -1. */
+    val matchIndex get() = state[18].toInt()
 
     init {
         NativeEditor.state(handle, state)
@@ -159,6 +177,28 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     fun deleteSurrounding(before: Int, after: Int, codePoints: Boolean) =
         change { NativeEditor.deleteSurrounding(handle, before, after, codePoints) }
+
+    fun addCursor(position: Int) = change { NativeEditor.addCursor(handle, position) }
+
+    fun toggleFold(line: Int) = change { NativeEditor.toggleFold(handle, line) }
+
+    /** Marks what is found. Returns what is wrong with a regular expression, or null. */
+    suspend fun search(query: SearchQuery): String? {
+        val problem = withContext(Dispatchers.Default) { NativeEditor.search(handle, query.text, query.options) }
+        change {}
+        return problem
+    }
+
+    /** Replaces the selected match and selects the next one. */
+    fun replace(query: SearchQuery, replacement: String) =
+        change { NativeEditor.replace(handle, query.text, query.options, replacement, all = false) }
+
+    /** Returns how many there were. */
+    fun replaceAll(query: SearchQuery, replacement: String): Int {
+        var count = 0
+        change { count = NativeEditor.replace(handle, query.text, query.options, replacement, all = true) }
+        return count
+    }
 
     private inline fun change(action: () -> Unit) {
         action()

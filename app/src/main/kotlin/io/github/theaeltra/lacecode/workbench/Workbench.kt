@@ -6,12 +6,15 @@ import android.content.Context
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.StringRes
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorView
+import io.github.theaeltra.lacecode.editor.KeyAction
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostMessages
@@ -60,6 +63,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isPaletteOpen by mutableStateOf(false)
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
+    var isKeyRowOpen by mutableStateOf(false)
 
     /** Set by the screen: the side bar has its own place instead of covering the editor. */
     var isWide = false
@@ -75,6 +79,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isEditorFocused by mutableStateOf(false)
         private set
 
+    val find = Find(scope, notices) { view }
+    val rowKeys by derivedStateOf { parseRowKeys(state.keyRow ?: DEFAULT_ROW_KEYS) }
     val commands: List<WorkbenchCommand> = commands(this)
     val keys = Keys(
         commands = { if (page == Page.Main && browser == null && !needsSetup) commands else emptyList() },
@@ -162,6 +168,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             notices.show(Message(R.string.backup_failed))
             return false
         }
+        find.close()
         view?.show(null, null)
         shown = null
         project = null
@@ -181,7 +188,6 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }.also { it.start(listOfNotNull(state.browsed, it.projects, home)) }
     }
 
-    /** Asks for a folder and moves [paths] there. */
     fun askForFolder(@StringRes title: Int, @StringRes confirm: Int, onPick: (HostPath) -> Unit) {
         val home = state.home ?: return
         hideKeyboard()
@@ -191,6 +197,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }.also { it.start(listOfNotNull(project?.explorer?.targetFolder(), state.browsed, it.projects, home)) }
     }
 
+    /** Asks for a folder and moves [paths] there. */
     fun moveTo(paths: List<HostPath>) {
         val explorer = project?.explorer ?: return
         val home = state.home ?: return
@@ -249,6 +256,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             shown = file
             shownRevision = file?.revision ?: 0
             view.show(text, file?.place)
+            find.onChanged()
         } else if (file != null && file.revision != shownRevision) {
             shownRevision = file.revision
             view.refresh()
@@ -261,8 +269,11 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         shown = null
         view.onChanged = {
             shown?.let { if (view.document === it.text) project?.editors?.onChanged(it) }
+            find.onChanged()
         }
         view.interceptText = keys::interceptText
+        view.interceptEscape = { find.isOpen.also { if (it) find.close() } }
+        view.addsCursor = keys::takeAlt
         view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> isEditorFocused = hasFocus }
     }
 
@@ -284,6 +295,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun runMenuItem(id: Int) {
         view?.runMenuItem(id)
     }
+
+    fun runInEditor(command: Command) {
+        view?.run(KeyAction.Run(command))
+    }
+
+    /** [keys] is null for the usual ones. */
+    fun setKeyRow(isShown: Boolean, keys: String?) = update { copy(showsKeyRow = isShown, keyRow = keys) }
 
     fun toggleWrap() {
         update { copy(wrap = !wrap) }

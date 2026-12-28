@@ -20,7 +20,8 @@ class AppStorageTest {
     fun remembersTheState() {
         val storage = AppStorage(folder.root)
         assertEquals(AppState(), storage.load())
-        val state = AppState(home = HostPath("/home"), wrap = false).opened(root).opened(HostPath("/home/b"))
+        val state = AppState(home = HostPath("/home"), wrap = false, showsKeyRow = false, keyRow = "Tab =>")
+            .opened(root).opened(HostPath("/home/b"))
         storage.save(state)
         assertEquals(state, AppStorage(folder.root).load())
         assertEquals(listOf(HostPath("/home/b"), root), state.recents)

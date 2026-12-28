@@ -81,6 +81,21 @@ internal object NativeEditor {
     external fun imeSelect(handle: Long, start: Int, end: Int)
 
     external fun deleteSurrounding(handle: Long, before: Int, after: Int, codePoints: Boolean)
+
+    /** Removes the cursor when there is one already. */
+    external fun addCursor(handle: Long, position: Int)
+
+    external fun toggleFold(handle: Long, line: Int)
+
+    /**
+     * Marks what is found, unless the text changes meanwhile. For a worker thread.
+     * [options] are the bits of `SearchQuery`. Returns what is wrong with a
+     * regular expression, or null.
+     */
+    external fun search(handle: Long, text: String, options: Int): String?
+
+    /** Replaces the selected match, or all of them. Returns how many when replacing all. */
+    external fun replace(handle: Long, text: String, options: Int, replacement: String, all: Boolean): Int
 }
 
 /** The order matches `motion` in `crates/lace-jni/src/editor.rs`. */
@@ -89,4 +104,11 @@ internal enum class Motion {
 }
 
 /** The order matches `run` in `crates/lace-jni/src/editor.rs`. */
-internal enum class Command { Newline, Tab, Undo, Redo, SelectAll, FinishComposing }
+internal enum class Command {
+    Newline, Tab, Undo, Redo, SelectAll, FinishComposing,
+    Outdent, Indent, MoveLinesUp, MoveLinesDown, CopyLinesUp, CopyLinesDown, DeleteLines,
+    InsertLineAbove, InsertLineBelow, ToggleComment, GoToBracket,
+    AddCursorAbove, AddCursorBelow, AddNextOccurrence, SelectOccurrences, SingleCursor,
+    Fold, Unfold, FoldAll, UnfoldAll,
+    FindHere, FindNext, FindPrevious, ClearMatches,
+}

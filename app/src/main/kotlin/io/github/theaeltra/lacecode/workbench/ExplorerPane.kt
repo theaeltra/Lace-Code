@@ -112,6 +112,7 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
         onClose = onClose,
         ids = listOf(
             "workbench.action.showCommands",
+            "lace.keyRow",
             "lace.showConnection",
             "lace.testEditor",
             "lace.about",

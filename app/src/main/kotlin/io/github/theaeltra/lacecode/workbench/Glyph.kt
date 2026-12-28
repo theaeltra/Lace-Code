@@ -56,6 +56,11 @@ internal enum class Codicon(val code: Int) {
     Copy(0xEBCC),
     Trash(0xEA81),
     Move(0xEB22),
+    CaseSensitive(0xEAB1),
+    WholeWord(0xEB7E),
+    Regex(0xEB38),
+    Replace(0xEB3D),
+    ReplaceAll(0xEB3C),
 }
 
 private val Codicons = FontFamily(Font(R.font.codicon))

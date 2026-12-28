@@ -15,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -107,13 +109,14 @@ internal fun DragEffects(drag: TreeDrag, explorer: Explorer, list: LazyListState
 }
 
 /**
- * Holding a row and lifting calls [onHold], holding and moving drags it. It sits on the list instead of the rows,
+ * Holding a row and lifting calls [onHold], and so does a right click. Holding and moving drags it. It sits on the list instead of the rows,
  * because a row that scrolls out of sight would end its own gesture.
  */
 internal fun Modifier.treeGestures(drag: TreeDrag, onLongPress: () -> Unit, onHold: (HostPath) -> Unit) =
     pointerInput(drag) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
             val item = drag.rowAt(down.position) as? TreeRow.Item ?: return@awaitEachGesture
             if (!isHeld(down)) return@awaitEachGesture
             onLongPress()
@@ -126,6 +129,16 @@ internal fun Modifier.treeGestures(drag: TreeDrag, onLongPress: () -> Unit, onHo
                 }
             } finally {
                 drag.stop()
+            }
+        }
+    }.pointerInput(drag) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type != PointerEventType.Press || !event.buttons.isSecondaryPressed) continue
+                val item = drag.rowAt(event.changes.first().position) as? TreeRow.Item ?: continue
+                event.changes.forEach { it.consume() }
+                onHold(item.path)
             }
         }
     }

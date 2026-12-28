@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -58,6 +60,7 @@ internal fun Dialogs(workbench: Workbench) {
     workbench.transfers.question?.let { ExportDialog(workbench.transfers, it) }
     if (workbench.isPaletteOpen) Palette(workbench)
     if (workbench.isStatusOpen) StatusSheet(workbench)
+    if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAboutOpen) About { workbench.isAboutOpen = false }
 }
 
@@ -120,6 +123,58 @@ private fun ExportDialog(transfers: Transfers, question: ExportQuestion) {
             }
         },
         dismissButton = { TextAction(R.string.cancel) { transfers.question = null } },
+    )
+}
+
+/** The keys are written as text, which adds, removes, and reorders them without a screen of its own. */
+@Composable
+private fun KeyRowDialog(workbench: Workbench) {
+    val colors = LaceTheme.colors
+    var isShown by remember { mutableStateOf(workbench.state.showsKeyRow) }
+    var keys by remember { mutableStateOf(workbench.state.keyRow ?: DEFAULT_ROW_KEYS) }
+    val close = { workbench.isKeyRowOpen = false }
+    val label = stringResource(R.string.keys)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.key_row)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CheckRow(R.string.show_key_row, isShown) { isShown = it }
+                BasicTextField(
+                    value = keys,
+                    onValueChange = { keys = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colors["input.background"], MaterialTheme.shapes.small)
+                        .padding(12.dp)
+                        .semantics { contentDescription = label },
+                    textStyle = TextStyle(
+                        color = colors["input.foreground"],
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                    ),
+                    cursorBrush = SolidColor(colors["editorCursor.foreground"]),
+                    maxLines = 5,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        autoCorrectEnabled = false,
+                    ),
+                )
+                Text(stringResource(R.string.key_row_help), color = colors["descriptionForeground"], fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextAction(R.string.save) {
+                close()
+                workbench.setKeyRow(isShown, keys.takeIf { it.isNotBlank() && it != DEFAULT_ROW_KEYS })
+            }
+        },
+        dismissButton = {
+            Row {
+                TextAction(R.string.reset) { keys = DEFAULT_ROW_KEYS }
+                TextAction(R.string.cancel, onClick = close)
+            }
+        },
     )
 }
 

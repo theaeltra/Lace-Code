@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.editor
 import android.os.Build
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.ViewConfiguration
@@ -15,7 +16,7 @@ import kotlin.math.min
 internal class EditorTouch(private val view: EditorView) :
     GestureDetector.SimpleOnGestureListener(), ScaleGestureDetector.OnScaleGestureListener {
 
-    private enum class Drag { None, Words, Lines, Handle, Scrollbar }
+    private enum class Drag { None, Letters, Words, Lines, Handle, Scrollbar }
 
     private val density = view.resources.displayMetrics.density
     private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
@@ -48,6 +49,11 @@ internal class EditorTouch(private val view: EditorView) :
     private var zoomed = false
     private var sideways = true
     private var stoppedFling = false
+
+    /** A mouse does not scroll by dragging, so it bypasses the detectors. */
+    private var isMouse = false
+    private var clicks = 0
+    private var clickedAt = 0L
     private var doubleTapAt = 0L
 
     private val autoscroll = object : Runnable {
@@ -78,11 +84,13 @@ internal class EditorTouch(private val view: EditorView) :
             lastY = event.y
             stoppedFling = view.stopScrolling()
             view.parent?.requestDisallowInterceptTouchEvent(true)
+            isMouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
             grab(event.x, event.y)
+            if (isMouse && drag == Drag.None) click(event)
         }
         // A drag that began with this touch keeps it from the detectors.
         val grabbed = drag == Drag.Handle || drag == Drag.Scrollbar
-        if (!grabbed) {
+        if (!grabbed && !isMouse) {
             if (drag == Drag.None) scaling.onTouchEvent(event)
             gestures.onTouchEvent(event)
         }
@@ -92,6 +100,45 @@ internal class EditorTouch(private val view: EditorView) :
             MotionEvent.ACTION_CANCEL -> cancel()
         }
         return true
+    }
+
+    private fun click(event: MotionEvent) {
+        val document = view.document ?: return
+        val position = view.positionAt(event.x, event.y)
+        if (event.isButtonPressed(MotionEvent.BUTTON_SECONDARY)) {
+            view.requestFocus()
+            if (position !in document.selectionStart..document.selectionEnd || !document.hasSelection) {
+                view.edit(follow = false) { document.select(position, position) }
+            }
+            view.showMenu()
+            return
+        }
+        if (!event.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) return
+        view.hideMenu()
+        view.setHandles(false)
+        if (view.foldAt(event.x, event.y)) return
+        val isNear = abs(event.x - tapX) < slop && abs(event.y - tapY) < slop
+        val isAgain = isNear && event.eventTime - clickedAt < ViewConfiguration.getDoubleTapTimeout()
+        clicks = if (isAgain) clicks + 1 else 1
+        clickedAt = event.eventTime
+        tapX = event.x
+        tapY = event.y
+        val alt = event.metaState and KeyEvent.META_ALT_ON != 0
+        val shift = event.metaState and KeyEvent.META_SHIFT_ON != 0
+        when {
+            view.isInGutter(event.x) || clicks >= 3 -> startSelection(Drag.Lines, event.x, event.y)
+            clicks == 2 -> startSelection(Drag.Words, event.x, event.y)
+            alt || view.addsCursor?.invoke() == true -> {
+                view.requestFocus()
+                view.edit(follow = false) { document.addCursor(position) }
+            }
+            else -> {
+                originStart = if (shift) document.anchor else position
+                view.edit(follow = false) { document.select(originStart, position) }
+                view.showKeyboard()
+                drag = Drag.Letters
+            }
+        }
     }
 
     fun cancel() {
@@ -134,7 +181,7 @@ internal class EditorTouch(private val view: EditorView) :
         }
         originStart = document.selectionStart
         originEnd = document.selectionEnd
-        view.setHandles(true)
+        view.setHandles(!isMouse)
         view.hideMenu()
         drag = kind
     }
@@ -171,6 +218,10 @@ internal class EditorTouch(private val view: EditorView) :
                 }
                 magnify(x + grabX, document)
             }
+            Drag.Letters -> {
+                val position = view.positionAt(x, y)
+                if (position != document.head) view.edit(follow = false) { document.select(originStart, position) }
+            }
             Drag.Words, Drag.Lines -> {
                 val position = view.positionAt(x, y)
                 view.edit(follow = false) {
@@ -202,7 +253,7 @@ internal class EditorTouch(private val view: EditorView) :
             magnified = false
             magnifier?.dismiss()
         }
-        if (!finished || ended == Drag.Scrollbar) return
+        if (!finished || isMouse || ended == Drag.Scrollbar) return
         when {
             ended == Drag.Handle && !moved -> view.toggleMenu()
             ended == Drag.Handle && handle == HandleSide.Caret -> Unit
@@ -219,6 +270,7 @@ internal class EditorTouch(private val view: EditorView) :
         // A tap that stops the scrolling is only that.
         if (zoomed || drag != Drag.None || stoppedFling) return false
         val position = view.positionAt(event.x, event.y)
+        if (view.foldAt(event.x, event.y)) return true
         val near = abs(event.x - tapX) < 48 * density && abs(event.y - tapY) < 48 * density
         val isTriple = near && event.eventTime - doubleTapAt < TRIPLE_TAP_MS
         doubleTapAt = 0
@@ -229,9 +281,12 @@ internal class EditorTouch(private val view: EditorView) :
             view.showMenu()
             return true
         }
-        view.edit(follow = false) { document.select(position, position) }
+        val isMore = view.addsCursor?.invoke() == true
+        view.edit(follow = false) {
+            if (isMore) document.addCursor(position) else document.select(position, position)
+        }
         view.hideMenu()
-        view.setHandles(true)
+        view.setHandles(!isMore)
         view.showKeyboard()
         return true
     }

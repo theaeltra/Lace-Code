@@ -13,6 +13,7 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
@@ -78,6 +79,12 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
 
     /** Gets text from the keyboard first. True when it was used for something else. */
     var interceptText: ((String) -> Boolean)? = null
+
+    /** Gets the Escape key when there are no more cursors to give up. */
+    var interceptEscape: (() -> Boolean)? = null
+
+    /** Whether a tap adds a cursor. */
+    var addsCursor: (() -> Boolean)? = null
 
     var document: EditorDocument? = null
         set(value) {
@@ -299,6 +306,16 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         return document.positionAt(max(0, row), max(0f, (x - textLeft) / painter.cell))
     }
 
+    /** Folds or unfolds when there is an arrow. */
+    fun foldAt(x: Float, y: Float): Boolean {
+        val document = document ?: return false
+        val row = (y.toInt() + offsetY) / rowHeight - offsetY / rowHeight
+        val line = painter.foldAt(document.rows, row, x, gutter)
+        if (line < 0) return false
+        edit(follow = false) { document.toggleFold(line) }
+        return true
+    }
+
     fun xOf(column: Int) = textLeft + column * painter.cell
 
     fun topOf(row: Int) = (row * rowHeight - offsetY).toFloat()
@@ -367,6 +384,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             android.R.id.selectAll -> run(KeyAction.Run(Command.SelectAll))
             android.R.id.undo -> run(KeyAction.Run(Command.Undo))
             android.R.id.redo -> run(KeyAction.Run(Command.Redo))
+            R.id.next_occurrence -> run(KeyAction.Run(Command.AddNextOccurrence))
             else -> return false
         }
         return true
@@ -375,11 +393,13 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     private fun copy(): Boolean {
         val document = document ?: return false
         if (!document.hasSelection) return false
-        if (document.selectionEnd - document.selectionStart > MAX_COPY) {
+        val isShort = document.selectionEnd - document.selectionStart <= MAX_COPY
+        val text = if (isShort) document.selectedText() else null
+        if (text == null || text.length > MAX_COPY) {
             Toast.makeText(context, R.string.selection_too_long, Toast.LENGTH_LONG).show()
             return false
         }
-        clipboard.setPrimaryClip(ClipData.newPlainText(null, document.selectedText()))
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
         return true
     }
 
@@ -406,15 +426,24 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
                 edit(follow = true) { document.move(action.motion, rows, action.extend) }
             }
             is KeyAction.Delete -> edit(follow = true) { document.delete(action.motion) }
-            is KeyAction.Run -> edit(follow = action.command != Command.SelectAll) { document.run(action.command) }
+            is KeyAction.Run -> {
+                val follow = when (action.command) {
+                    Command.SelectAll, Command.SelectOccurrences, Command.ClearMatches -> false
+                    else -> true
+                }
+                edit(follow) { document.run(action.command) }
+            }
             KeyAction.Cut -> cut()
             KeyAction.Copy -> copy()
             KeyAction.Paste -> paste()
             KeyAction.ClearSelection -> {
                 setHandles(false)
-                if (document.hasSelection) edit(follow = false) { document.select(document.head, document.head) }
+                when {
+                    document.cursorCount > 1 -> edit(follow = true) { document.run(Command.SingleCursor) }
+                    interceptEscape?.invoke() == true -> Unit
+                    document.hasSelection -> edit(follow = false) { document.select(document.head, document.head) }
+                }
             }
-            KeyAction.Ignore -> Unit
         }
     }
 
@@ -508,6 +537,11 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent) = document != null && touch.onTouch(event)
 
+    override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon {
+        val isText = event.getX(pointerIndex) >= gutter
+        return PointerIcon.getSystemIcon(context, if (isText) PointerIcon.TYPE_TEXT else PointerIcon.TYPE_ARROW)
+    }
+
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) || event.actionMasked != MotionEvent.ACTION_SCROLL) {
             return super.onGenericMotionEvent(event)
@@ -539,6 +573,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             gutter,
             width.toFloat(),
             height.toFloat(),
+            cursors = isFocused && caretOn,
         )
         if (isFocused && caretOn && xOf(document.caretColumn) >= gutter - 1) {
             painter.drawCaret(canvas, xOf(document.caretColumn), topOf(document.caretRow))

@@ -16,6 +16,26 @@ class KeysTest {
     }
 
     @Test
+    fun keysAreReadFromText() {
+        assertEquals(
+            listOf(
+                RowKey.Press("Tab", KeyEvent.KEYCODE_TAB),
+                RowKey.Ctrl,
+                RowKey.Type("=>"),
+                RowKey.Type("{"),
+            ),
+            parseRowKeys(" tab  Ctrl\n=> { "),
+        )
+        assertEquals(32, parseRowKeys(DEFAULT_ROW_KEYS).size)
+        assertEquals(emptyList<RowKey>(), parseRowKeys(""))
+    }
+
+    @Test
+    fun aSelectionBecomesALiteralExpression() {
+        assertEquals("a\\.b\\(\\\\\\)", escapeRegex("a.b(\\)"))
+    }
+
+    @Test
     fun shortcutsMatchExactly() {
         val palette = Shortcut("P", KeyEvent.KEYCODE_P, ctrl = true, shift = true)
         assertEquals("Ctrl+Shift+P", palette.label)

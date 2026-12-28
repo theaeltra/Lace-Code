@@ -1,6 +1,5 @@
 package io.github.theaeltra.lacecode.workbench
 
-import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
@@ -37,14 +37,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Symbols = listOf(
-    "{", "}", "(", ")", "[", "]", "<", ">", "/", "\\", "|", "=", "+", "-", "_",
-    ";", ":", "\"", "'", "`", "!", "&", "$", "#",
-)
-
 /** The keys a phone keyboard lacks. */
 @Composable
-internal fun KeyRow(keys: Keys) {
+internal fun KeyRow(keys: Keys, row: List<RowKey>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -52,15 +47,15 @@ internal fun KeyRow(keys: Keys) {
             .background(LaceTheme.colors["statusBar.background"])
             .horizontalScroll(rememberScrollState()),
     ) {
-        TextKey("Esc") { keys.press(KeyEvent.KEYCODE_ESCAPE) }
-        TextKey("Tab") { keys.press(KeyEvent.KEYCODE_TAB) }
-        HoldKey("Ctrl", keys.ctrl, keys::tapCtrl)
-        HoldKey("Alt", keys.alt, keys::tapAlt)
-        ArrowKey(Codicon.ArrowLeft, R.string.key_left) { keys.press(KeyEvent.KEYCODE_DPAD_LEFT) }
-        ArrowKey(Codicon.ArrowDown, R.string.key_down) { keys.press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        ArrowKey(Codicon.ArrowUp, R.string.key_up) { keys.press(KeyEvent.KEYCODE_DPAD_UP) }
-        ArrowKey(Codicon.ArrowRight, R.string.key_right) { keys.press(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        for (symbol in Symbols) TextKey(symbol) { keys.type(symbol) }
+        for (key in row) {
+            when (key) {
+                is RowKey.Press -> TextKey(key.label) { keys.press(key.keyCode) }
+                is RowKey.Arrow -> ArrowKey(key.icon, key.label) { keys.press(key.keyCode) }
+                is RowKey.Type -> TextKey(key.text) { keys.type(key.text) }
+                RowKey.Ctrl -> HoldKey("Ctrl", keys.ctrl, keys::tapCtrl)
+                RowKey.Alt -> HoldKey("Alt", keys.alt, keys::tapAlt)
+            }
+        }
     }
 }
 
@@ -80,7 +75,7 @@ private fun TextKey(
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = label, color = color, fontSize = 15.sp)
+        Text(text = label, modifier = Modifier.padding(horizontal = 6.dp), color = color, fontSize = 15.sp, maxLines = 1)
     }
 }
 

@@ -43,6 +43,7 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
 
     Column(modifier.background(colors["editor.background"])) {
         if (file != null) ConflictBanner(editors, file)
+        if (file?.text != null && workbench.find.isOpen) FindBar(workbench.find)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (editors.open.isEmpty()) {
                 NoOpenFiles(workbench)

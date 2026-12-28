@@ -20,6 +20,9 @@ internal data class AppState(
     /** Where the folder browser was. */
     val browsed: HostPath? = null,
     val wrap: Boolean = true,
+    val showsKeyRow: Boolean = true,
+    /** The keys above the keyboard as the user wrote them. Null for the usual ones. */
+    val keyRow: String? = null,
 ) {
     fun opened(root: HostPath) =
         copy(recents = (listOf(root) + (recents - root)).take(MAX_RECENTS), last = root)
@@ -62,6 +65,8 @@ internal class AppStorage(private val folder: File) {
             home = json.path("home"),
             browsed = json.path("browsed"),
             wrap = json.optBoolean("wrap", true),
+            showsKeyRow = json.optBoolean("showsKeyRow", true),
+            keyRow = if (json.has("keyRow")) json.getString("keyRow") else null,
         )
     }
 
@@ -72,6 +77,8 @@ internal class AppStorage(private val folder: File) {
             .putOpt("home", state.home?.json())
             .putOpt("browsed", state.browsed?.json())
             .put("wrap", state.wrap)
+            .put("showsKeyRow", state.showsKeyRow)
+            .putOpt("keyRow", state.keyRow)
         replace(stateFile, json.toString().toByteArray())
     }
 

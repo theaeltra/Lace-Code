@@ -120,8 +120,8 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
         }
         if (!WindowInsets.isImeVisible) {
             StatusBar(workbench, project)
-        } else if (workbench.isEditorFocused) {
-            KeyRow(workbench.keys)
+        } else if (workbench.isEditorFocused && workbench.state.showsKeyRow) {
+            KeyRow(workbench.keys, workbench.rowKeys)
         }
     }
 
@@ -202,6 +202,8 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                     "workbench.action.files.saveAll",
                     "undo",
                     "redo",
+                    "actions.find",
+                    "editor.action.startFindReplaceAction",
                     "editor.action.toggleWordWrap",
                     "copyFilePath",
                     "lace.shareFile",

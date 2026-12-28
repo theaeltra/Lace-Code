@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import android.view.KeyEvent
 import androidx.annotation.StringRes
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.host.HostPath
 
 /**
@@ -54,6 +55,8 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         workbench.showSideBar()
         workbench.project?.explorer?.action()
     }
+    fun editor(id: String, @StringRes title: Int, command: Command, shortcut: Shortcut? = null) =
+        WorkbenchCommand(id, title, shortcut?.copy(inEditor = true), hasText) { workbench.runInEditor(command) }
     val hasSelection = { workbench.project?.explorer?.selectedItem() != null }
     fun selected(id: String, @StringRes title: Int, action: Explorer.(TreeRow.Item) -> Unit) =
         WorkbenchCommand(
@@ -162,6 +165,134 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             R.string.toggle_word_wrap,
             Shortcut("Z", KeyEvent.KEYCODE_Z, alt = true),
         ) { workbench.toggleWrap() },
+        WorkbenchCommand(
+            "actions.find",
+            R.string.find,
+            Shortcut("F", KeyEvent.KEYCODE_F, ctrl = true),
+            hasText,
+        ) { workbench.find.open(isReplacing = false) },
+        WorkbenchCommand(
+            "editor.action.startFindReplaceAction",
+            R.string.replace_in_file,
+            Shortcut("H", KeyEvent.KEYCODE_H, ctrl = true),
+            hasText,
+        ) { workbench.find.open(isReplacing = true) },
+        WorkbenchCommand(
+            "editor.action.nextMatchFindAction",
+            R.string.find_next,
+            Shortcut("F3", KeyEvent.KEYCODE_F3),
+            hasText,
+        ) { workbench.find.next() },
+        WorkbenchCommand(
+            "editor.action.previousMatchFindAction",
+            R.string.find_previous,
+            Shortcut("F3", KeyEvent.KEYCODE_F3, shift = true),
+            hasText,
+        ) { workbench.find.previous() },
+        editor(
+            "editor.action.commentLine",
+            R.string.toggle_comment,
+            Command.ToggleComment,
+            Shortcut("/", KeyEvent.KEYCODE_SLASH, ctrl = true),
+        ),
+        editor(
+            "editor.action.moveLinesUpAction",
+            R.string.move_line_up,
+            Command.MoveLinesUp,
+            Shortcut("↑", KeyEvent.KEYCODE_DPAD_UP, alt = true),
+        ),
+        editor(
+            "editor.action.moveLinesDownAction",
+            R.string.move_line_down,
+            Command.MoveLinesDown,
+            Shortcut("↓", KeyEvent.KEYCODE_DPAD_DOWN, alt = true),
+        ),
+        editor(
+            "editor.action.copyLinesUpAction",
+            R.string.copy_line_up,
+            Command.CopyLinesUp,
+            Shortcut("↑", KeyEvent.KEYCODE_DPAD_UP, shift = true, alt = true),
+        ),
+        editor(
+            "editor.action.copyLinesDownAction",
+            R.string.copy_line_down,
+            Command.CopyLinesDown,
+            Shortcut("↓", KeyEvent.KEYCODE_DPAD_DOWN, shift = true, alt = true),
+        ),
+        editor(
+            "editor.action.deleteLines",
+            R.string.delete_line,
+            Command.DeleteLines,
+            Shortcut("K", KeyEvent.KEYCODE_K, ctrl = true, shift = true),
+        ),
+        editor(
+            "editor.action.insertLineAfter",
+            R.string.insert_line_below,
+            Command.InsertLineBelow,
+            Shortcut("Enter", KeyEvent.KEYCODE_ENTER, ctrl = true),
+        ),
+        editor(
+            "editor.action.insertLineBefore",
+            R.string.insert_line_above,
+            Command.InsertLineAbove,
+            Shortcut("Enter", KeyEvent.KEYCODE_ENTER, ctrl = true, shift = true),
+        ),
+        editor(
+            "editor.action.indentLines",
+            R.string.indent_line,
+            Command.Indent,
+            Shortcut("]", KeyEvent.KEYCODE_RIGHT_BRACKET, ctrl = true),
+        ),
+        editor(
+            "editor.action.outdentLines",
+            R.string.outdent_line,
+            Command.Outdent,
+            Shortcut("[", KeyEvent.KEYCODE_LEFT_BRACKET, ctrl = true),
+        ),
+        editor(
+            "editor.action.addSelectionToNextFindMatch",
+            R.string.add_next_occurrence,
+            Command.AddNextOccurrence,
+            Shortcut("D", KeyEvent.KEYCODE_D, ctrl = true),
+        ),
+        editor(
+            "editor.action.selectHighlights",
+            R.string.select_occurrences,
+            Command.SelectOccurrences,
+            Shortcut("L", KeyEvent.KEYCODE_L, ctrl = true, shift = true),
+        ),
+        editor(
+            "editor.action.insertCursorAbove",
+            R.string.add_cursor_above,
+            Command.AddCursorAbove,
+            Shortcut("↑", KeyEvent.KEYCODE_DPAD_UP, ctrl = true, alt = true),
+        ),
+        editor(
+            "editor.action.insertCursorBelow",
+            R.string.add_cursor_below,
+            Command.AddCursorBelow,
+            Shortcut("↓", KeyEvent.KEYCODE_DPAD_DOWN, ctrl = true, alt = true),
+        ),
+        editor(
+            "editor.action.jumpToBracket",
+            R.string.go_to_bracket,
+            Command.GoToBracket,
+            Shortcut("\\", KeyEvent.KEYCODE_BACKSLASH, ctrl = true, shift = true),
+        ),
+        editor(
+            "editor.fold",
+            R.string.fold,
+            Command.Fold,
+            Shortcut("[", KeyEvent.KEYCODE_LEFT_BRACKET, ctrl = true, shift = true),
+        ),
+        editor(
+            "editor.unfold",
+            R.string.unfold,
+            Command.Unfold,
+            Shortcut("]", KeyEvent.KEYCODE_RIGHT_BRACKET, ctrl = true, shift = true),
+        ),
+        editor("editor.foldAll", R.string.fold_all, Command.FoldAll),
+        editor("editor.unfoldAll", R.string.unfold_all, Command.UnfoldAll),
         WorkbenchCommand("explorer.newFile", R.string.new_file, isEnabled = hasProject, run = explorer {
             startNew(NameKind.NewFile, targetFolder())
         }),
@@ -219,6 +350,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         selected("lace.duplicateFile", R.string.duplicate) { duplicate(it.path) },
         selected("lace.copySelectedPath", R.string.copy_path) { workbench.copyPath(it.path) },
         selected("lace.copySelectedRelativePath", R.string.copy_relative_path) { workbench.copyRelativePath(it.path) },
+        WorkbenchCommand("lace.keyRow", R.string.key_row) { workbench.isKeyRowOpen = true },
         WorkbenchCommand("lace.showConnection", R.string.connection_and_log) { workbench.page = Page.Connection },
         WorkbenchCommand("lace.testEditor", R.string.test_editor) { workbench.page = Page.EditorTest },
         WorkbenchCommand("lace.about", R.string.about) { workbench.isAboutOpen = true },
