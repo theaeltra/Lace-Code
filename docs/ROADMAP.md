@@ -45,9 +45,9 @@ The whole product depends on this, so it comes before any interface work.
 
 - [x] `lace-editor`: buffer, edits, undo, selection, UTF-16 positions, property tests
 - [x] Highlighting on a worker for Rust, Kotlin, JavaScript, TypeScript, Python, JSON, TOML, Markdown, HTML, CSS, Bash
-- [ ] Canvas view: drawing, scrolling, wrap, cursor, handles, magnifier, zoom
-- [ ] IME connection with composition, plus hardware keys
-- [ ] A test screen with a 20,000-line file and a frame-time display
+- [x] Canvas view: drawing, scrolling, wrap, cursor, handles, magnifier, zoom
+- [x] IME connection with composition, plus hardware keys
+- [x] A test screen with a 20,000-line file and a frame-time display
 
 **Phone test**
 
