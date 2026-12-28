@@ -7,7 +7,7 @@ use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use lace_client::{Connection, HostBinary, Launch, LaunchError, Stage};
+use lace_client::{Connection, Event, HostBinary, Launch, LaunchError, Session, Stage};
 use lace_proto::control::{Command as Control, Status};
 use lace_proto::{
     Empty, ErrorCode, FsList, FsListParams, HostInfo, HostInfoResult, HostPing, HostReplace,
@@ -409,4 +409,40 @@ async fn a_wrong_secret_is_refused_and_does_not_reach_a_running_host() {
         Err(LaunchError::Timeout(Stage::Waiting))
     ));
     connection.link.call::<HostPing>(&Empty {}).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_session_reports_the_whole_connection_as_events() {
+    let phone = Phone::new();
+    let session = Session::start(phone.host.clone(), TIMEOUT).await.unwrap();
+    let child = phone.run_script(session.script()).await;
+    assert!(matches!(
+        session.next().await,
+        Some(Event::Connected {
+            installed_ms: Some(_),
+            ..
+        })
+    ));
+
+    session.request(1, "fs.list".into(), serde_json::json!({ "path": "~" }));
+    let Some(Event::Result { id: 1, value }) = session.next().await else {
+        panic!("no answer");
+    };
+    assert_eq!(value["entries"][0]["name"], ".local");
+
+    session.request(2, "fs.list".into(), serde_json::json!({ "path": "~/no" }));
+    let Some(Event::Error { id: 2, error }) = session.next().await else {
+        panic!("no error");
+    };
+    assert_eq!(error.code, ErrorCode::NotFound);
+
+    session.request(3, "host.shutdown".into(), serde_json::json!({}));
+    loop {
+        match session.next().await.unwrap() {
+            Event::Closed => break,
+            Event::Result { id: 3, .. } | Event::Error { id: 3, .. } => {}
+            event => panic!("unexpected {event:?}"),
+        }
+    }
+    assert!(ended(child).await.success());
 }

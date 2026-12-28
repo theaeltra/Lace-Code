@@ -4,7 +4,9 @@
 
 mod binary;
 mod launch;
+mod session;
 
 pub use binary::{HostBinary, InvalidVersion};
 pub use lace_link::Link;
 pub use launch::{Connection, Launch, LaunchError, Stage, Timings};
+pub use session::{Event, Reason, Session};
