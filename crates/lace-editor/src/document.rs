@@ -84,7 +84,7 @@ impl At {
 
 /// The text at one moment. Turning it into bytes does not hold up typing.
 pub struct Snapshot {
-    buffer: Buffer,
+    pub(crate) buffer: Buffer,
     state: u64,
 }
 

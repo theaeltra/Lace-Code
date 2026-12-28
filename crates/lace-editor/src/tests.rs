@@ -6,6 +6,7 @@ use crate::highlight::Language;
 use crate::movement::Motion;
 use crate::position::{CharPos, Utf16Pos};
 use crate::rows::Rows;
+use crate::search::{Query, Step};
 
 fn open(marked: &str, language: Option<Language>) -> Document {
     let mut text = String::new();
@@ -481,4 +482,118 @@ fn count(rows: &Rows) -> usize {
         count += 1;
     }
     count
+}
+
+fn query(text: &str, options: &str) -> Query {
+    let has = |option| options.contains(option);
+    Query::new(text, has('c'), has('w'), has('r')).unwrap()
+}
+
+fn search(document: &mut Document, query: &Query) -> usize {
+    let found = document.snapshot().find(query);
+    assert!(document.show_matches(Some(found)));
+    document.match_count()
+}
+
+#[test]
+fn finding_goes_around() {
+    let mut document = open("one | ONE\nonce one", None);
+    let one = query("one", "");
+    assert_eq!(search(&mut document, &one), 3);
+    assert_eq!(document.match_index(), None);
+    assert!(document.find(Step::Here));
+    assert_eq!(show(&document), "one  ‹ONE›\nonce one");
+    assert!(document.find(Step::Here));
+    assert_eq!(document.match_index(), Some(1));
+    document.find(Step::Next);
+    assert_eq!(show(&document), "one  ONE\nonce ‹one›");
+    document.find(Step::Next);
+    assert_eq!(document.match_index(), Some(0));
+    document.find(Step::Previous);
+    assert_eq!(document.match_index(), Some(2));
+
+    assert_eq!(search(&mut document, &query("one", "c")), 2);
+    assert_eq!(search(&mut document, &query("on", "w")), 0);
+    assert!(!document.find(Step::Next));
+    assert_eq!(search(&mut document, &query("^on", "r")), 2);
+    assert_eq!(search(&mut document, &query("e\non", "r")), 1);
+    assert_eq!(search(&mut document, &query("o.e", "")), 0);
+    let error = Query::new("a(", true, false, true).err().unwrap();
+    assert_eq!(error, "unclosed group");
+}
+
+#[test]
+fn matches_follow_edits() {
+    let mut document = open("|cat 猫 cat cat", None);
+    let cat = query("cat", "");
+    assert_eq!(search(&mut document, &cat), 3);
+    let old = document.snapshot().find(&cat);
+    document.insert("é");
+    assert!(!document.show_matches(Some(old)));
+    document.find(Step::Next);
+    assert_eq!(show(&document), "é‹cat› 猫 cat cat");
+    document.insert("dog");
+    assert_eq!(document.match_count(), 2);
+    document.find(Step::Previous);
+    assert_eq!(show(&document), "édog 猫 cat ‹cat›");
+    document.show_matches(None);
+    assert_eq!(document.match_count(), 0);
+}
+
+#[test]
+fn replacing_goes_to_the_next_match() {
+    let mut document = open("|a1 a2 a1", None);
+    let a = query("a1", "");
+    search(&mut document, &a);
+    document.replace(&a, "a1a1");
+    assert_eq!(show(&document), "‹a1› a2 a1");
+    document.replace(&a, "a1a1");
+    assert_eq!(show(&document), "a1a1 a2 ‹a1›");
+    // Another search text must not replace what the first one found.
+    document.replace(&query("2", ""), "x");
+    assert_eq!(text(&document), "a1a1 a2 a1");
+    document.undo();
+    assert_eq!(text(&document), "a1 a2 a1");
+}
+
+#[test]
+fn replacing_all_is_one_step() {
+    let swap = |document: &mut Document| {
+        assert_eq!(
+            document.replace_matches(&query(r"(\w+)=(\w+)", "r"), r"$2=$1$$\t$&$x"),
+            2
+        );
+        assert!(document.undo());
+        assert_eq!(text(document), "a=1\nbé=2");
+        document.redo();
+    };
+    let mut document = open("a=1\nb|é=2", None);
+    swap(&mut document);
+    assert_eq!(text(&document), "1=a$\ta=1$x\n2=bé$\tbé=2$x");
+
+    let literal = |document: &mut Document| {
+        document.replace_matches(&query("a.", "w"), "$1\\n");
+    };
+    check("xa. a.| ba", literal, "xa. $1\\n| ba");
+    let quoted = |document: &mut Document| {
+        document.replace_matches(&query("^", "r"), "> ");
+    };
+    check("a\n\nb|", quoted, "> a\n> \n> b|");
+
+    let many = "ab ".repeat(30_000);
+    let mut document = open(&many, None);
+    assert_eq!(document.replace_matches(&query("a", ""), ""), 30_000);
+    assert_eq!(text(&document), "b ".repeat(30_000));
+    document.undo();
+    assert_eq!(text(&document), many);
+}
+
+#[test]
+fn a_match_in_folded_text_is_shown() {
+    let mut document = open("|a\n    b\nc", None);
+    document.toggle_fold(0);
+    assert_eq!(document.row_count(), 2);
+    search(&mut document, &query("b", ""));
+    document.find(Step::Next);
+    assert_eq!(document.row_count(), 3);
 }

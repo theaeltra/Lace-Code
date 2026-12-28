@@ -451,6 +451,7 @@ name = "lace-editor"
 version = "0.1.0"
 dependencies = [
  "fastrand",
+ "regex",
  "ropey",
  "tree-sitter",
  "tree-sitter-bash",

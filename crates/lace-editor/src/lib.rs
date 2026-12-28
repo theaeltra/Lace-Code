@@ -16,6 +16,7 @@ mod lines;
 mod movement;
 mod position;
 mod rows;
+mod search;
 mod spans;
 mod syntax;
 #[cfg(test)]
@@ -28,3 +29,4 @@ pub use highlight::{Highlighter, Language, Style};
 pub use movement::Motion;
 pub use position::{CharPos, Utf16Pos};
 pub use rows::{Place, Rows};
+pub use search::{Found, Query, Step};

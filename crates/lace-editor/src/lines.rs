@@ -416,7 +416,11 @@ fn around(changes: &[Change], cursor: Selection) -> Selection {
 
 /// Where a position is after the changes. `behind` decides about text that is
 /// inserted exactly there.
-fn mapped(changes: &[Change], pos: CharPos, behind: impl Fn(&Change) -> bool) -> CharPos {
+pub(crate) fn mapped(
+    changes: &[Change],
+    pos: CharPos,
+    behind: impl Fn(&Change) -> bool,
+) -> CharPos {
     let mut delta = 0;
     for change in changes {
         let (start, end) = (change.range.start.0, change.range.end.0);
