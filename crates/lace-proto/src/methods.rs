@@ -69,6 +69,23 @@ methods! {
     FindReplace = "find.replace" (FindReplaceParams) -> FindReplaceResult;
     /// Puts back what `find.replace` has changed.
     FindUndo = "find.undo" (FindUndoParams) -> FindUndoResult;
+    /// The state of the repository that contains a folder.
+    GitStatus = "git.status" (GitFolder) -> GitStatusResult;
+    /// The output is the file as it is in the last commit or in the index.
+    GitContent = "git.content" (GitContentParams) -> GitContentResult;
+    GitStage = "git.stage" (GitPathsParams) -> Empty;
+    GitUnstage = "git.unstage" (GitPathsParams) -> Empty;
+    /// Puts the input into the index as the content of a file.
+    GitStageContent = "git.stage_content" (GitStageContentParams) -> Empty;
+    /// Brings files back to their staged version, by way of the trash.
+    GitDiscard = "git.discard" (GitPathsParams) -> GitDiscardResult;
+    GitCommit = "git.commit" (GitCommitParams) -> Empty;
+    GitBranches = "git.branches" (GitFolder) -> GitBranchesResult;
+    GitSwitch = "git.switch" (GitSwitchParams) -> Empty;
+    /// The output is what Git prints about its progress.
+    GitRun = "git.run" (GitRunParams) -> Empty;
+    /// Clones into a new folder. The output is Git's progress.
+    GitClone = "git.clone" (GitCloneParams) -> PathResult;
     /// Starts the user's shell in a new terminal.
     PtyOpen = "pty.open" (PtyOpenParams) -> PtyOpenResult;
     /// Takes keystrokes as input. The output starts with a [`PtyHeader`], then
@@ -548,4 +565,186 @@ pub struct FindUndoResult {
     pub files: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed: Vec<FailedFile>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitFolder {
+    pub folder: WirePath,
+}
+
+/// Without `root` the folder is in no repository, and all else is empty.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Default, Debug)]
+pub struct GitStatusResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<WirePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_dir: Option<WirePath>,
+    /// Missing when no branch is checked out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Missing before the first commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    /// What Git has begun and not finished, mostly because of conflicts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<GitOperation>,
+    /// The commit message Git suggests for the operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub entries: Vec<GitEntry>,
+    pub truncated: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum GitOperation {
+    Merge,
+    Rebase,
+    CherryPick,
+    Revert,
+}
+
+/// A changed file, with the letters of `git status`. A `.` means unchanged.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitEntry {
+    /// Relative to the root of the repository, like all paths below.
+    pub path: WirePath,
+    /// The old name of a renamed file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<WirePath>,
+    pub index: char,
+    /// `?` is a file that Git does not know yet.
+    pub worktree: char,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conflict: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub submodule: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitContentParams {
+    /// The root of the repository, here and in the params below.
+    pub folder: WirePath,
+    pub path: WirePath,
+    pub from: GitSide,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum GitSide {
+    Head,
+    Index,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitContentResult {
+    /// Git's name for this content.
+    pub id: String,
+}
+
+/// An empty list means nothing, not everything.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitPathsParams {
+    pub folder: WirePath,
+    pub paths: Vec<WirePath>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitStageContentParams {
+    pub folder: WirePath,
+    pub path: WirePath,
+    /// The id of the staged content that the input is based on. None when the
+    /// file is not in the index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitDiscardResult {
+    pub discarded: Vec<Discarded>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Discarded {
+    pub path: WirePath,
+    /// For `fs.restore`. Missing when the file had been deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitCommitParams {
+    pub folder: WirePath,
+    /// May be empty with `amend`, which then keeps the old message.
+    pub message: String,
+    #[serde(default)]
+    pub amend: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitBranchesResult {
+    /// The most recently used ones first.
+    pub branches: Vec<GitBranch>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitBranch {
+    pub name: String,
+    pub remote: bool,
+    pub current: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream: Option<String>,
+    /// Of its last commit, in seconds since 1970.
+    pub time: i64,
+    pub subject: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitSwitchParams {
+    pub folder: WirePath,
+    pub branch: String,
+    pub action: GitSwitchAction,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum GitSwitchAction {
+    Switch,
+    Create,
+    /// Creates a local branch that follows a remote one.
+    Track,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitRunParams {
+    pub folder: WirePath,
+    pub action: GitAction,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum GitAction {
+    Init,
+    Fetch,
+    /// As the user's settings say.
+    Pull,
+    PullMerge,
+    PullRebase,
+    Push,
+    /// The first push of a branch.
+    Publish,
+    /// Gives up the operation in progress.
+    Abort,
+    Continue,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct GitCloneParams {
+    pub url: String,
+    /// The new folder itself.
+    pub path: WirePath,
 }

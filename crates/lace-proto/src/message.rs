@@ -51,6 +51,10 @@ pub enum ErrorCode {
     InsideItself,
     /// A regular expression has a mistake. The message says which.
     BadPattern,
+    /// Git refused. The message is what Git printed, for the user to read.
+    GitFailed,
+    /// Git wanted to ask for a password, a passphrase, or trust in a server.
+    CredentialsNeeded,
     /// An older host is still running. See `host.replace`.
     HostOutdated,
     /// The connection ended before the answer arrived. Never sent.

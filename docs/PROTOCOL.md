@@ -133,7 +133,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, terminals, and finding. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, finding, and Git. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -141,7 +141,7 @@ Implemented so far: the host, files, watching, terminals, and finding. The rest 
 | Files | `fs.list` (`~` or absolute paths, at most 50,000 entries), `fs.stat`, `fs.read`, `fs.write`, `fs.create`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.restore`, `fs.archive`, `fs.stage`, `fs.unstage` |
 | Watching | `watch.set` (the full set of watched paths), event `watch.changed` |
 | Finding | `find.files`, `find.text`, `find.replace`, `find.undo` |
-| Git | `git.status`, `git.diff`, `git.stage`, `git.unstage`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (fetch, pull, push, clone, with progress) |
+| Git | `git.status`, `git.content`, `git.stage`, `git.unstage`, `git.stage_content`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (init, fetch, pull, push, publish, abort, continue, with progress), `git.clone` |
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.start`, `lsp.stop`, plus one stream of LSP messages per server |
 | Agents | `agent.list`, `agent.start`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop` |
@@ -161,6 +161,11 @@ Implemented so far: the host, files, watching, terminals, and finding. The rest 
 - **`find.files`** ranks the files of a folder like Quick Open does. It follows `.gitignore` also outside a repository, and leaves out `.git` and `node_modules`. The host keeps the list of names per connection until `refresh` asks for a new one.
 - **`find.text`** sends one JSON object per file as output, as soon as the file was read and in no order. It covers the same files as `find.files` without links, binary files, and files above 20 MB, and stops after 20,000 matches. `include` and `exclude` are patterns as in `.gitignore`, separated by commas. `skip` names files with unsaved text, which the app searches by itself, and `skipped` tells which of them the search covers. A search pattern with a mistake returns `bad_pattern` with an explanation.
 - **`find.replace`** takes the file versions that the search has seen. A changed file is reported and left alone, and the others are still replaced. The host keeps the old content in the trash. `find.undo` puts it back, except for files that have changed again. Cancelling puts everything back.
+- **`git.*`** runs Termux's own `git`, with its credentials and hooks. Git can start programs named in a repository's configuration, so the app calls these only for a trusted folder. Git never asks for anything here: a missing login returns `credentials_needed`, and the app offers a terminal. `folder` is the `root` from `git.status`, and paths are relative to it. An empty list of paths means nothing, not everything.
+- **`git.status`** without a `root` in its answer means that the folder is in no repository. It lists at most 10,000 entries.
+- **`git.content`** sends a file as it is in `head` or `index`. The app compares texts itself. To stage a part of a file, it builds the new content and sends it with `git.stage_content`, which returns `conflict` when the staged version is no longer the one the app has seen.
+- **`git.discard`** puts the current files in the trash first and returns their ids for `fs.restore`.
+- **`git.clone`** works in a temporary folder beside the target, so a failed or cancelled clone leaves nothing behind.
 - **`pty.open`** starts the user's login shell, through Termux's own `login` script. A terminal belongs to the host and not to the connection. It stays in `pty.list` after its shell ended, until `pty.close`, and the host keeps at most 16 of those.
 - **`pty.attach`** takes the last byte offset the app saw, or none for everything. Its input is what the user types. Its output starts with 16 bytes: the offset at which the following output starts and the highest offset any app has seen, both as little-endian `u64`. The host keeps the newest 1 MB per terminal, so a later start than asked for tells how much was lost. The app then resets the grid and triggers a resize so full-screen programs redraw. Queries of programs are answered only when they are after the seen offset, because the others have been answered.
 - **A terminal has one attachment.** A new one ends the old one. The answer tells why it ended: `exited` with a code or signal, `replaced`, or `behind` when the app took nothing for 5 seconds, for example because Android froze it. The app then attaches again.
@@ -171,9 +176,9 @@ Implemented so far: the host, files, watching, terminals, and finding. The rest 
 
 ### Errors
 
-An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees.
+An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees. The exceptions are `git_failed` and `bad_pattern`, whose message explains the cause and is shown.
 
-`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
+`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `git_failed`, `credentials_needed`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
 
 ## Changing the protocol
 

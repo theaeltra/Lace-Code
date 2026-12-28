@@ -12,7 +12,9 @@ use lace_proto::control::{Command, Status};
 use lace_proto::{
     Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate,
     FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
-    FsUnstage, FsWrite, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
+    FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
+    GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
+    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
     PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError,
     WatchSet, WatchSetResult,
 };
@@ -27,7 +29,7 @@ use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
-use crate::{VERSION, control, files, find};
+use crate::{VERSION, control, files, find, git};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
@@ -443,6 +445,104 @@ impl Handler for Methods {
             FindUndo::NAME => {
                 files::<FindUndo>(params, move |params| {
                     find::undo(host.home(), &host.0.trash, &params)
+                })
+                .await
+            }
+            GitStatus::NAME => {
+                answer::<GitStatus, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::status(&folder, &cancel).await
+                })
+                .await
+            }
+            GitContent::NAME => {
+                answer::<GitContent, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    let (content, id) =
+                        git::content(&folder, &params.path, params.from, &cancel).await?;
+                    output.send(&content).await?;
+                    Ok(GitContentResult { id })
+                })
+                .await
+            }
+            GitStage::NAME => {
+                answer::<GitStage, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::stage(&folder, &params.paths, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitUnstage::NAME => {
+                answer::<GitUnstage, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::unstage(&folder, &params.paths, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitStageContent::NAME => {
+                answer::<GitStageContent, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    let mut content = Vec::new();
+                    while let Some(part) = input.next().await? {
+                        content.extend_from_slice(&part);
+                        if content.len() > git::MAX_OUTPUT {
+                            return Err(RpcError::new(ErrorCode::TooLarge, "too large to stage"));
+                        }
+                    }
+                    git::stage_content(&folder, &params, content, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitDiscard::NAME => {
+                answer::<GitDiscard, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    let trash = &host.0.trash;
+                    let discarded = git::discard(&folder, trash, &params.paths, &cancel).await?;
+                    host.purge_after(discarded.iter().any(|item| item.id.is_some()));
+                    Ok(GitDiscardResult { discarded })
+                })
+                .await
+            }
+            GitCommit::NAME => {
+                answer::<GitCommit, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::commit(&folder, &params, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitBranches::NAME => {
+                answer::<GitBranches, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    let branches = git::branches(&folder, &cancel).await?;
+                    Ok(GitBranchesResult { branches })
+                })
+                .await
+            }
+            GitSwitch::NAME => {
+                answer::<GitSwitch, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::switch(&folder, &params.branch, params.action, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitRun::NAME => {
+                answer::<GitRun, _>(params, |params| async move {
+                    let folder = files::expand(host.home(), params.folder.as_path())?;
+                    git::run(&folder, params.action, &output, &cancel).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            GitClone::NAME => {
+                answer::<GitClone, _>(params, |params| async move {
+                    let path = files::expand(host.home(), params.path.as_path())?;
+                    git::clone(&params.url, &path, &output, &cancel).await?;
+                    Ok(PathResult { path: path.into() })
                 })
                 .await
             }

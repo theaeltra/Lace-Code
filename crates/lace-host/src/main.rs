@@ -4,6 +4,7 @@
 mod control;
 mod files;
 mod find;
+mod git;
 mod host;
 mod paths;
 mod start;
