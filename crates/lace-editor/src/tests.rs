@@ -597,3 +597,17 @@ fn a_match_in_folded_text_is_shown() {
     document.find(Step::Next);
     assert_eq!(document.row_count(), 3);
 }
+
+#[test]
+fn printed_places_are_found() {
+    let document = open("one\n👍 two\nend", None);
+    let at = |line, column| document.position_of(line, column).0;
+    assert_eq!(at(1, 1), 0);
+    assert_eq!(at(1, 3), 2);
+    // The emoji is one character for a compiler and two units for Android.
+    assert_eq!(at(2, 3), 7);
+    // Missing and wrong numbers stay inside the text.
+    assert_eq!(at(0, 0), 0);
+    assert_eq!(at(1, 99), 3);
+    assert_eq!(at(99, usize::MAX), 14);
+}

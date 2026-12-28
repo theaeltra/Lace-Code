@@ -87,6 +87,9 @@ internal object NativeEditor {
 
     external fun toggleFold(handle: Long, line: Int)
 
+    /** The position of a line and a column in characters, both counted from 1. */
+    external fun positionOf(handle: Long, line: Int, column: Int): Int
+
     /**
      * Marks what is found, unless the text changes meanwhile. For a worker thread.
      * [options] are the bits of `SearchQuery`. Returns what is wrong with a

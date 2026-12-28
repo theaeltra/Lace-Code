@@ -182,6 +182,9 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     fun toggleFold(line: Int) = change { NativeEditor.toggleFold(handle, line) }
 
+    /** The position of a line and a column in characters, both counted from 1. */
+    fun positionOf(line: Int, column: Int): Int = NativeEditor.positionOf(handle, line, column)
+
     /** Marks what is found. Returns what is wrong with a regular expression, or null. */
     suspend fun search(query: SearchQuery): String? {
         val problem = withContext(Dispatchers.Default) { NativeEditor.search(handle, query.text, query.options) }

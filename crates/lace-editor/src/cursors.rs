@@ -9,6 +9,16 @@ const MAX: usize = 10_000;
 
 /// More than one cursor.
 impl Document {
+    /// The position of a line and a column in characters, as programs print
+    /// them: both start at 1. Numbers beyond the text give its nearest place.
+    pub fn position_of(&self, line: usize, column: usize) -> Utf16Pos {
+        let line = line.max(1).min(self.buffer.line_count()) - 1;
+        let start = self.buffer.line_start(line).0;
+        let end = self.buffer.line_end(line).0;
+        let pos = start.saturating_add(column.max(1) - 1).min(end);
+        self.buffer.to_utf16(CharPos(pos))
+    }
+
     pub fn cursor_count(&self) -> usize {
         self.others.len() + 1
     }

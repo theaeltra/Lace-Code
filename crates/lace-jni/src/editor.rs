@@ -671,6 +671,23 @@ fn toggle_fold<'local>(
     Ok(())
 }
 
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn position_of(handle: jlong, line: jint, column: jint) -> jint,
+};
+
+fn position_of<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    line: jint,
+    column: jint,
+) -> Result<jint> {
+    Ok(with(handle, |document| {
+        int(document.position_of(count(line), count(column)).0)
+    }))
+}
+
 /// The bits are listed in `NativeEditor.kt`.
 fn query(text: &str, options: jint) -> std::result::Result<Query, String> {
     Query::new(text, options & 1 != 0, options & 2 != 0, options & 4 != 0)
