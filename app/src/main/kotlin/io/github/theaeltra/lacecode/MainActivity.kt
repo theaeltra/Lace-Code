@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -8,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,20 +18,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.theaeltra.lacecode.editor.EditorTestScreen
 import io.github.theaeltra.lacecode.editor.EditorTestViewModel
 import io.github.theaeltra.lacecode.host.Termux
 import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.workbench.Page
+import io.github.theaeltra.lacecode.workbench.WorkbenchScreen
 
 class MainActivity : ComponentActivity(), SetupActions {
     private val host by lazy { (application as LaceApp).host }
+    private val workbench by lazy { (application as LaceApp).workbench }
     private val editorTest: EditorTestViewModel by viewModels()
 
     private val permissionRequest =
@@ -42,22 +42,37 @@ class MainActivity : ComponentActivity(), SetupActions {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
         setContent {
-            val state by host.state.collectAsStateWithLifecycle()
-            var testing by rememberSaveable { mutableStateOf(false) }
             LaceTheme {
-                if (testing) {
-                    val leave = {
-                        testing = false
-                        editorTest.close()
+                when {
+                    workbench.page == Page.EditorTest -> {
+                        val leave = {
+                            workbench.page = Page.Main
+                            editorTest.close()
+                        }
+                        BackHandler(onBack = leave)
+                        EditorTestScreen(editorTest, window, ::copyResult, leave)
                     }
-                    BackHandler(onBack = leave)
-                    EditorTestScreen(editorTest, window, ::copyResult, leave)
-                } else {
-                    SetupScreen(state, this, onTestEditor = { testing = true })
+                    !workbench.isLoaded -> Unit
+                    workbench.needsSetup -> SetupScreen(workbench.hostState, this, onTestEditor = ::testEditor)
+                    workbench.page == Page.Connection -> {
+                        val leave = { workbench.page = Page.Main }
+                        BackHandler(onBack = leave)
+                        SetupScreen(workbench.hostState, this, onTestEditor = ::testEditor, onBack = leave)
+                    }
+                    else -> WorkbenchScreen(workbench)
                 }
             }
         }
     }
+
+    private fun testEditor() {
+        workbench.page = Page.EditorTest
+    }
+
+    /** Sees each key before the views, so that shortcuts work wherever the focus is. */
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        workbench.keys.dispatch(event) { super.dispatchKeyEvent(it) }
 
     override fun onStart() {
         super.onStart()
@@ -65,6 +80,7 @@ class MainActivity : ComponentActivity(), SetupActions {
     }
 
     override fun onStop() {
+        workbench.flush()
         host.visible = false
         super.onStop()
     }

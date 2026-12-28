@@ -1,0 +1,178 @@
+package io.github.theaeltra.lacecode.workbench
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.theme.LaceTheme
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun PanelButton(
+    @StringRes label: Int,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(stringResource(label))
+    }
+}
+
+/** The name of a new or renamed item, typed in place. */
+@Composable
+internal fun NameField(
+    input: NameInput,
+    onSubmit: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LaceTheme.colors
+    val focus = remember(input) { FocusRequester() }
+    LaunchedEffect(input) { focus.requestFocus() }
+    val label = stringResource(
+        when (input.kind) {
+            NameKind.NewFile -> R.string.new_file
+            NameKind.NewFolder -> R.string.new_folder
+            NameKind.Rename -> R.string.rename
+        },
+    )
+
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(
+                value = input.text,
+                onValueChange = {
+                    if (it.text != input.text.text) input.error = null
+                    input.text = it
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .border(
+                        width = 1.dp,
+                        color = colors[if (input.error == null) "focusBorder" else "errorForeground"],
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    .background(colors["input.background"], MaterialTheme.shapes.small)
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = label },
+                readOnly = input.isBusy,
+                textStyle = TextStyle(color = colors["input.foreground"], fontSize = 14.sp),
+                cursorBrush = SolidColor(colors["editorCursor.foreground"]),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            )
+            IconAction(Codicon.Close, R.string.cancel, width = 40.dp, onClick = onCancel)
+        }
+        input.error?.let {
+            Text(
+                text = it.text(),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                color = colors["errorForeground"],
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+/** Says that the connection is gone. Short gaps are not worth a message. */
+@Composable
+internal fun ConnectionBanner(workbench: Workbench) {
+    if (workbench.isConnected) return
+    var isShown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(1_000)
+        isShown = true
+    }
+    if (!isShown) return
+
+    val isConnecting = workbench.isConnecting
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .heightIn(min = 48.dp)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(if (isConnecting) R.string.connecting else R.string.not_connected),
+            modifier = Modifier.weight(1f),
+            color = LaceTheme.colors["foreground"],
+        )
+        if (!isConnecting) TextAction(R.string.try_again) { workbench.host.connect() }
+        TextAction(R.string.details) { workbench.page = Page.Connection }
+    }
+}
+
+@Composable
+internal fun NoticeBar(notices: Notices, modifier: Modifier = Modifier) {
+    val notice = notices.current ?: return
+    LaunchedEffect(notice) {
+        delay(8_000)
+        notices.dismiss(notice)
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.small)
+            .background(LaceTheme.colors["notifications.background"], MaterialTheme.shapes.small)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = notice.message.text(),
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            color = LaceTheme.colors["foreground"],
+        )
+        notice.action?.let { action ->
+            TextAction(action.label) {
+                notices.dismiss(notice)
+                action.run()
+            }
+        }
+        IconAction(Codicon.Close, R.string.close) { notices.dismiss(notice) }
+    }
+}

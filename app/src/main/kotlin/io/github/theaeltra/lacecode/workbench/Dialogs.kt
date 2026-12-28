@@ -1,0 +1,229 @@
+package io.github.theaeltra.lacecode.workbench
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.github.theaeltra.lacecode.BuildConfig
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.host.OnConflict
+import io.github.theaeltra.lacecode.theme.LaceTheme
+
+@Composable
+internal fun Dialogs(workbench: Workbench) {
+    val project = workbench.project
+    val closing = project?.editors?.closing
+    val question = project?.explorer?.question
+    if (project != null && closing != null) CloseDialog(project.editors, closing)
+    if (question != null) ConflictDialog(question)
+    if (workbench.isPaletteOpen) Palette(workbench)
+    if (workbench.isStatusOpen) StatusSheet(workbench)
+    if (workbench.isAboutOpen) About { workbench.isAboutOpen = false }
+}
+
+@Composable
+private fun CloseDialog(editors: Editors, file: OpenFile) {
+    AlertDialog(
+        onDismissRequest = { editors.closing = null },
+        title = { Text(stringResource(R.string.save_changes_to, HostText.display(file.path.name))) },
+        text = { Text(stringResource(R.string.changes_will_be_lost)) },
+        confirmButton = { TextAction(R.string.save) { editors.saveAndClose(file) } },
+        dismissButton = {
+            Row {
+                TextAction(R.string.dont_save) { editors.closeNow(file) }
+                TextAction(R.string.cancel) { editors.closing = null }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ConflictDialog(question: ConflictQuestion) {
+    val answer = { choice: OnConflict? -> question.answer.complete(choice) }
+    AlertDialog(
+        onDismissRequest = { answer(null) },
+        title = { Text(stringResource(R.string.item_exists, HostText.display(question.name))) },
+        text = { Text(stringResource(R.string.replaced_goes_to_trash)) },
+        confirmButton = { TextAction(R.string.replace) { answer(OnConflict.Replace) } },
+        dismissButton = {
+            Row {
+                TextAction(R.string.keep_both) { answer(OnConflict.KeepBoth) }
+                TextAction(R.string.cancel) { answer(null) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun Palette(workbench: Workbench) {
+    val colors = LaceTheme.colors
+    var filter by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val commands = workbench.commands
+        .filter { it.isInPalette && it.isEnabled() }
+        .map { it to stringResource(it.title) }
+    val words = filter.trim().split(' ')
+    val found = commands.filter { (_, title) -> words.all { title.contains(it, ignoreCase = true) } }
+    val close = { workbench.isPaletteOpen = false }
+    val run = { command: WorkbenchCommand ->
+        close()
+        command.run()
+    }
+    val label = stringResource(R.string.command_palette)
+
+    Dialog(onDismissRequest = close) {
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors["editorWidget.background"], MaterialTheme.shapes.medium)
+                .padding(8.dp),
+        ) {
+            BasicTextField(
+                value = filter,
+                onValueChange = { filter = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors["input.background"], MaterialTheme.shapes.small)
+                    .padding(12.dp)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = label },
+                textStyle = TextStyle(color = colors["input.foreground"], fontSize = 14.sp),
+                cursorBrush = SolidColor(colors["editorCursor.foreground"]),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { found.firstOrNull()?.let { run(it.first) } }),
+            )
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).padding(top = 8.dp)) {
+                items(found, key = { it.first.id }) { (command, title) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { run(command) }
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(title, modifier = Modifier.weight(1f), color = colors["foreground"])
+                        command.shortcut?.let {
+                            Text(it.label, color = colors["descriptionForeground"], fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            if (found.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.no_commands),
+                    modifier = Modifier.padding(8.dp),
+                    color = colors["descriptionForeground"],
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatusSheet(workbench: Workbench) {
+    val file = workbench.activeFile
+    val project = workbench.project
+    if (file == null || project == null) {
+        LaunchedEffect(Unit) { workbench.isStatusOpen = false }
+        return
+    }
+    ModalBottomSheet(onDismissRequest = { workbench.isStatusOpen = false }) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Fact(R.string.file, HostText.display(file.path.relativeTo(project.root)))
+            Fact(R.string.language, languageOf(file))
+            workbench.document?.let {
+                Fact(R.string.line_endings, if (it.hasWindowsLineEndings) "CRLF" else "LF")
+                Fact(R.string.encoding, "UTF-8")
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(workbench.state.wrap, role = Role.Switch) { workbench.toggleWrap() }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.word_wrap),
+                    modifier = Modifier.weight(1f),
+                    color = LaceTheme.colors["foreground"],
+                )
+                Switch(checked = workbench.state.wrap, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: Int, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(label), color = LaceTheme.colors["descriptionForeground"])
+        Text(value, color = LaceTheme.colors["foreground"])
+    }
+}
+
+@Composable
+private fun About(onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.app_name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
+                Text(stringResource(R.string.about_license))
+                Text(stringResource(R.string.about_credits))
+            }
+        },
+        confirmButton = { TextAction(R.string.close, onClick = onClose) },
+    )
+}

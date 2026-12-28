@@ -1,0 +1,200 @@
+package io.github.theaeltra.lacecode.workbench
+
+import io.github.theaeltra.lacecode.editor.EditedText
+import io.github.theaeltra.lacecode.editor.Snapshot
+import io.github.theaeltra.lacecode.host.Expected
+import io.github.theaeltra.lacecode.host.FileContent
+import io.github.theaeltra.lacecode.host.FileVersion
+import io.github.theaeltra.lacecode.host.FolderEntry
+import io.github.theaeltra.lacecode.host.FolderListing
+import io.github.theaeltra.lacecode.host.HostException
+import io.github.theaeltra.lacecode.host.HostFiles
+import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.host.Moved
+import io.github.theaeltra.lacecode.host.OnConflict
+import java.security.MessageDigest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+
+/** Waits for work that other coroutines do. */
+internal suspend fun until(condition: () -> Boolean) = withTimeout(5_000) {
+    while (!condition()) delay(5)
+}
+
+internal fun versionOf(bytes: ByteArray): FileVersion {
+    val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+    return FileVersion(bytes.size.toLong(), hash.joinToString("") { "%02x".format(it.toInt() and 0xFF) })
+}
+
+internal class FakeText(content: ByteArray) : EditedText {
+    var text = String(content)
+        private set
+    var isClosed = false
+        private set
+    private var saved = 0L
+    override var version = 0L
+        private set
+    override var anchor = 0
+        private set
+    override var head = 0
+        private set
+    override val isSaved get() = version == saved
+
+    fun type(added: String) {
+        text += added
+        version++
+    }
+
+    override fun select(anchor: Int, head: Int) {
+        this.anchor = anchor
+        this.head = head
+    }
+
+    override suspend fun snapshot() = if (isClosed) null else Snapshot(text.toByteArray(), version)
+
+    override fun markSaved(state: Long) {
+        saved = state
+    }
+
+    override fun reload(content: ByteArray, saved: Boolean): Boolean {
+        text = String(content)
+        version++
+        if (saved) this.saved = version
+        return true
+    }
+
+    override fun close() {
+        isClosed = true
+    }
+}
+
+/** Files in memory, with the rules of the host for versions and conflicts. */
+internal class FakeFiles : HostFiles {
+    val content = sortedMapOf<String, ByteArray>()
+    val folders = sortedSetOf("/p")
+    private val trash = mutableMapOf<String, Pair<HostPath, Map<String, ByteArray>>>()
+
+    /** The error for everything, such as `disconnected`. */
+    var failure: String? = null
+
+    /** The error for saving only. */
+    var saveFailure: String? = null
+
+    /** Lets a save reach the disk and then loses its answer. */
+    var losesAnswer = false
+
+    var writes = 0
+        private set
+
+    operator fun set(path: String, text: String) {
+        content[path] = text.toByteArray()
+    }
+
+    operator fun get(path: String) = content[path]?.let { String(it) }
+
+    private fun fail(code: String): Nothing = throw HostException(code, code)
+
+    private fun check() {
+        failure?.let { fail(it) }
+    }
+
+    override suspend fun list(path: HostPath): FolderListing {
+        check()
+        if (path.text !in folders) fail("not_found")
+        fun names(paths: Collection<String>) = paths.map { HostPath(it) }.filter { it.parent == path }.map { it.name }
+        val entries = names(folders).map { FolderEntry(it, isFolder = true) } +
+            names(content.keys).map { FolderEntry(it, isFolder = false) }
+        return FolderListing(path, entries, truncated = false)
+    }
+
+    override suspend fun version(path: HostPath): FileVersion {
+        check()
+        return versionOf(content[path.text] ?: fail("not_found"))
+    }
+
+    override suspend fun read(path: HostPath, limit: Long): FileContent {
+        check()
+        val bytes = content[path.text] ?: fail("not_found")
+        return FileContent(bytes, versionOf(bytes), writable = true)
+    }
+
+    override suspend fun write(path: HostPath, content: ByteArray, expected: Expected, direct: Boolean): FileVersion {
+        check()
+        saveFailure?.let { if (it != "folder_read_only" || !direct) fail(it) }
+        val current = this.content[path.text]
+        when (expected) {
+            is Expected.Version -> {
+                if (current == null) fail("not_found")
+                if (versionOf(current) != expected.version) fail("conflict")
+            }
+            Expected.Absent -> if (current != null) fail("exists")
+        }
+        this.content[path.text] = content
+        writes++
+        if (losesAnswer) {
+            losesAnswer = false
+            fail("disconnected")
+        }
+        return versionOf(content)
+    }
+
+    override suspend fun create(path: HostPath) {
+        check()
+        if (path.text in content) fail("exists")
+        content[path.text] = ByteArray(0)
+    }
+
+    override suspend fun createFolder(path: HostPath) {
+        check()
+        if (!folders.add(path.text)) fail("exists")
+    }
+
+    override suspend fun rename(from: HostPath, to: HostPath, onConflict: OnConflict): Moved {
+        check()
+        val replaced = clear(to, onConflict)
+        for ((path, bytes) in take(from)) content[HostPath(path).moved(from, to).text] = bytes
+        if (folders.remove(from.text)) folders += to.text
+        return Moved(to, replaced)
+    }
+
+    override suspend fun copy(from: HostPath, to: HostPath, onConflict: OnConflict): Moved {
+        check()
+        val target = if (onConflict == OnConflict.KeepBoth && to.text in content) HostPath("${to.text} copy") else to
+        val replaced = clear(target, onConflict)
+        content[target.text] = content[from.text] ?: fail("not_found")
+        return Moved(target, replaced)
+    }
+
+    private fun clear(path: HostPath, onConflict: OnConflict): String? {
+        if (path.text !in content) return null
+        if (onConflict == OnConflict.Fail) fail("exists")
+        return throwAway(path)
+    }
+
+    private fun take(path: HostPath): Map<String, ByteArray> {
+        val taken = content.filterKeys { HostPath(it).isIn(path) }
+        if (taken.isEmpty() && path.text !in folders) fail("not_found")
+        taken.keys.forEach { content.remove(it) }
+        return taken
+    }
+
+    private fun throwAway(path: HostPath): String {
+        val id = "trash-${trash.size}"
+        trash[id] = path to take(path)
+        return id
+    }
+
+    override suspend fun trash(path: HostPath): String {
+        check()
+        return throwAway(path)
+    }
+
+    override suspend fun restore(id: String): HostPath {
+        check()
+        val (path, files) = trash.remove(id) ?: fail("not_found")
+        content.putAll(files)
+        return path
+    }
+
+    override suspend fun watch(folders: List<HostPath>) = check()
+}

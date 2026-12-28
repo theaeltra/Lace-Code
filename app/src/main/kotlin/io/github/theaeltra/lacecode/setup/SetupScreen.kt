@@ -64,7 +64,12 @@ private const val TERMUX_GITHUB = "https://github.com/termux/termux-app/releases
 private const val TERMUX_FDROID = "https://f-droid.org/packages/com.termux/"
 
 @Composable
-fun SetupScreen(state: HostState, actions: SetupActions, onTestEditor: () -> Unit) {
+fun SetupScreen(
+    state: HostState,
+    actions: SetupActions,
+    onTestEditor: () -> Unit,
+    onBack: (() -> Unit)? = null,
+) {
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     LazyColumn(
         modifier = Modifier
@@ -74,6 +79,7 @@ fun SetupScreen(state: HostState, actions: SetupActions, onTestEditor: () -> Uni
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (onBack != null) item { SecondaryButton(R.string.back, onBack) }
         item {
             Text(
                 text = stringResource(R.string.setup_title),

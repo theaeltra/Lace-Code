@@ -1,0 +1,371 @@
+package io.github.theaeltra.lacecode.workbench
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.editor.EditorDocument
+import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.theme.LaceTheme
+
+private const val SLIDE_MS = 200
+
+@Composable
+internal fun WorkbenchScreen(workbench: Workbench) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LaceTheme.colors["titleBar.activeBackground"])
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        val isWide = maxWidth >= 600.dp
+        val drawerWidth = min(maxWidth - 56.dp, 400.dp)
+        SideEffect { workbench.isWide = isWide }
+
+        val browser = workbench.browser
+        val project = workbench.project
+        when {
+            browser != null -> FolderBrowserScreen(workbench, browser)
+            project == null -> StartScreen(workbench)
+            else -> Shell(workbench, project, isWide, drawerWidth)
+        }
+        NoticeBar(workbench.notices, Modifier.align(Alignment.BottomCenter))
+        Dialogs(workbench)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawerWidth: Dp) {
+    val explorerList = remember(project) { LazyListState() }
+    val active = project.editors.active
+    LaunchedEffect(project, active?.path) {
+        active?.let { project.explorer.reveal(it.path) }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TitleBar(workbench, project)
+        ConnectionBanner(workbench)
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            if (isWide) {
+                ActivityBar(workbench)
+                if (workbench.isSideBarVisible) {
+                    ExplorerPane(workbench, project, explorerList, Modifier.width(280.dp))
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (project.editors.open.isNotEmpty()) Tabs(workbench, project)
+                EditorPane(workbench, project, Modifier.weight(1f))
+            }
+        }
+        if (!WindowInsets.isImeVisible) {
+            StatusBar(workbench, project)
+        } else if (workbench.isEditorFocused) {
+            KeyRow(workbench.keys)
+        }
+    }
+
+    if (!isWide) Drawer(workbench, project, explorerList, drawerWidth)
+}
+
+@Composable
+private fun Drawer(workbench: Workbench, project: Project, list: LazyListState, width: Dp) {
+    BackHandler(enabled = workbench.isDrawerOpen) { workbench.closeDrawer() }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = workbench.isDrawerOpen,
+            enter = fadeIn(tween(SLIDE_MS)),
+            exit = fadeOut(tween(SLIDE_MS)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+                    .pointerInput(workbench) { detectTapGestures { workbench.closeDrawer() } },
+            )
+        }
+        AnimatedVisibility(
+            visible = workbench.isDrawerOpen,
+            enter = slideInHorizontally(tween(SLIDE_MS)) { -it },
+            exit = slideOutHorizontally(tween(SLIDE_MS)) { -it },
+        ) {
+            // Touches between the controls must not reach what is below.
+            Row(Modifier.width(width).fillMaxHeight().pointerInput(Unit) {}) {
+                ActivityBar(workbench)
+                ExplorerPane(workbench, project, list, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TitleBar(workbench: Workbench, project: Project) {
+    val file = project.editors.active
+    var isMenuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(LaceTheme.colors["titleBar.activeBackground"]),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconAction(Codicon.Menu, R.string.toggle_side_bar) { workbench.toggleSideBar() }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .combinedClickable(
+                    onLongClickLabel = stringResource(R.string.copy_path),
+                    onLongClick = { workbench.copyPath(file?.path ?: project.root) },
+                    onClickLabel = stringResource(R.string.show_explorer),
+                    onClick = { workbench.showSideBar() },
+                )
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = HostText.display(file?.path?.name ?: project.name),
+                color = LaceTheme.colors["titleBar.activeForeground"],
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box {
+            IconAction(Codicon.More, R.string.more) { isMenuOpen = true }
+            CommandMenu(
+                workbench = workbench,
+                isOpen = isMenuOpen,
+                onClose = { isMenuOpen = false },
+                ids = listOf(
+                    "workbench.action.files.save",
+                    "workbench.action.files.saveAll",
+                    "undo",
+                    "redo",
+                    "editor.action.toggleWordWrap",
+                    "copyFilePath",
+                    "workbench.action.closeActiveEditor",
+                    "workbench.action.closeFolder",
+                    "workbench.action.showCommands",
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Tabs(workbench: Workbench, project: Project) {
+    val editors = project.editors
+    val open = editors.open
+    val list = rememberLazyListState()
+    val doubleTap = remember { DoubleTap() }
+    val activeIndex = open.indexOf(editors.active)
+    LaunchedEffect(activeIndex, open.size) {
+        val isVisible = list.layoutInfo.visibleItemsInfo.any {
+            it.index == activeIndex && it.offset >= 0 &&
+                it.offset + it.size <= list.layoutInfo.viewportEndOffset
+        }
+        if (activeIndex >= 0 && !isVisible) list.animateScrollToItem(activeIndex)
+    }
+    LazyRow(
+        state = list,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(LaceTheme.colors["tab.inactiveBackground"]),
+    ) {
+        items(open, key = { it.id }) { file ->
+            val isShared = open.any { it !== file && it.path.name == file.path.name }
+            Tab(
+                workbench = workbench,
+                file = file,
+                folder = if (isShared) file.path.parent?.name else null,
+                isActive = file === editors.active,
+                onClick = {
+                    if (doubleTap.tap(file.id)) editors.open(file.path, keep = true) else editors.activate(file)
+                },
+                onHold = { editors.activate(file) },
+                onClose = { editors.close(file) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Tab(
+    workbench: Workbench,
+    file: OpenFile,
+    folder: String?,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = LaceTheme.colors
+    var isMenuOpen by remember { mutableStateOf(false) }
+    val name = HostText.display(file.path.name)
+    val line = colors[if (isActive) "tab.activeBorderTop" else "tab.border"]
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .background(colors[if (isActive) "tab.activeBackground" else "tab.inactiveBackground"])
+                .drawBehind {
+                    val thin = 1.dp.toPx()
+                    if (isActive) drawRect(line, size = Size(size.width, 2 * thin))
+                    else drawRect(line, Offset(size.width - thin, 0f), Size(thin, size.height))
+                }
+                .combinedClickable(
+                    role = Role.Tab,
+                    onLongClick = {
+                        onHold()
+                        isMenuOpen = true
+                    },
+                    onClick = onClick,
+                )
+                .semantics { selected = isActive }
+                .padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Glyph(fileIcon(file.path.name))
+            Text(
+                text = name,
+                modifier = Modifier.widthIn(max = 180.dp),
+                color = colors[if (isActive) "tab.activeForeground" else "tab.inactiveForeground"],
+                fontStyle = if (file.isPreview) FontStyle.Italic else FontStyle.Normal,
+                textDecoration = if (file.conflict == Conflict.Deleted) TextDecoration.LineThrough else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (folder != null) {
+                Text(
+                    text = HostText.display(folder),
+                    modifier = Modifier.widthIn(max = 100.dp),
+                    color = colors["descriptionForeground"],
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(role = Role.Button, onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(
+                    icon = if (file.isDirty) Codicon.Unsaved else Codicon.Close,
+                    description = stringResource(
+                        if (file.isDirty) R.string.close_unsaved_file else R.string.close_file,
+                        name,
+                    ),
+                )
+            }
+        }
+        CommandMenu(
+            workbench = workbench,
+            isOpen = isMenuOpen,
+            onClose = { isMenuOpen = false },
+            ids = listOf(
+                "workbench.action.closeActiveEditor",
+                "workbench.action.closeUnmodifiedEditors",
+                "copyFilePath",
+                "copyRelativeFilePath",
+            ),
+        )
+    }
+}
+
+@Composable
+private fun StatusBar(workbench: Workbench, project: Project) {
+    val file = project.editors.active ?: return
+    val color = LaceTheme.colors["statusBar.foreground"]
+    val border = LaceTheme.colors["statusBar.border"]
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .background(LaceTheme.colors["statusBar.background"])
+            .drawBehind { drawRect(border, size = Size(size.width, 1.dp.toPx())) }
+            .clickable(role = Role.Button) { workbench.isStatusOpen = true }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = HostText.display(file.path.relativeTo(project.root)),
+            modifier = Modifier.weight(1f),
+            color = color,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.StartEllipsis,
+        )
+        if (file.isSaving) Text(stringResource(R.string.saving), color = color, fontSize = 12.sp, maxLines = 1)
+        Text(languageOf(file), color = color, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun languageOf(file: OpenFile): String {
+    val name = file.path.name
+    return remember(name) { EditorDocument.languageName(name) } ?: stringResource(R.string.plain_text)
+}

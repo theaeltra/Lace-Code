@@ -71,4 +71,123 @@
     <string name="result_copied">Result copied</string>
     <string name="close">Close</string>
     <string name="selection_too_long">This selection is too long to copy.</string>
+
+    <string name="about">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_license">Open source under the MIT License.</string>
+    <string name="about_credits">Icons: Codicons by Microsoft, CC BY 4.0. Code font: JetBrains Mono, SIL Open Font License 1.1.</string>
+
+    <!-- Shell -->
+    <string name="more">More actions</string>
+    <string name="manage">Manage</string>
+    <string name="details">Details</string>
+    <string name="cancel">Cancel</string>
+    <string name="explorer">Explorer</string>
+    <string name="recent">Recent</string>
+    <string name="remove_recent">Remove from Recent</string>
+    <string name="no_open_files">No file is open. Pick one in the Explorer.</string>
+    <string name="not_connected">Not connected to Termux</string>
+    <string name="saving">Saving…</string>
+    <string name="copied">Copied: %1$s</string>
+    <string name="close_file">Close %1$s</string>
+    <string name="close_unsaved_file">Close %1$s, not saved</string>
+    <string name="file">File</string>
+    <string name="language">Language</string>
+    <string name="line_endings">Line endings</string>
+    <string name="encoding">Encoding</string>
+    <string name="word_wrap">Word Wrap</string>
+    <string name="plain_text">Plain Text</string>
+    <string name="no_commands">No matching commands</string>
+
+    <!-- Commands -->
+    <string name="command_palette">Command Palette</string>
+    <string name="open_folder">Open Folder</string>
+    <string name="close_folder">Close Folder</string>
+    <string name="save">Save</string>
+    <string name="save_all">Save All</string>
+    <string name="close_editor">Close Editor</string>
+    <string name="close_saved">Close Saved Editors</string>
+    <string name="next_editor">Open Next Editor</string>
+    <string name="previous_editor">Open Previous Editor</string>
+    <string name="toggle_side_bar">Toggle Side Bar</string>
+    <string name="show_explorer">Show Explorer</string>
+    <string name="select_all">Select All</string>
+    <string name="toggle_word_wrap">Toggle Word Wrap</string>
+    <string name="new_file">New File</string>
+    <string name="new_folder">New Folder</string>
+    <string name="refresh_explorer">Refresh Explorer</string>
+    <string name="collapse_folders">Collapse Folders</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="duplicate">Duplicate</string>
+    <string name="cut">Cut</string>
+    <string name="copy">Copy</string>
+    <string name="paste">Paste</string>
+    <string name="copy_path">Copy Path</string>
+    <string name="copy_relative_path">Copy Relative Path</string>
+    <string name="connection_and_log">Connection and Log</string>
+
+    <!-- Key row -->
+    <string name="key_left">Left arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_right">Right arrow</string>
+    <string name="key_held">On for the next key</string>
+    <string name="key_locked">Locked</string>
+
+    <!-- Files and folders -->
+    <string name="open_here">Open here</string>
+    <string name="home">Home</string>
+    <string name="shared_storage">Shared</string>
+    <string name="no_shared_storage">Termux has no access to shared storage yet. Run termux-setup-storage in Termux, then try again.</string>
+    <string name="folder_expanded">Open folder</string>
+    <string name="folder_collapsed">Closed folder</string>
+    <string name="link">Link</string>
+    <string name="name_is_empty">Type a name.</string>
+    <string name="name_is_invalid">This name can\'t be used.</string>
+    <string name="name_has_slash">A name can\'t contain /.</string>
+    <string name="name_is_too_long">This name is too long.</string>
+    <string name="name_exists">Something here already has this name.</string>
+    <string name="item_exists">%1$s already exists here</string>
+    <string name="replaced_goes_to_trash">If you replace it, the old one goes to the trash and can be restored with Undo.</string>
+    <string name="replace">Replace</string>
+    <string name="keep_both">Keep both</string>
+    <string name="copied_one">Copied %1$s</string>
+    <string name="copied_many">Copied %1$d items</string>
+    <string name="moved_one">Moved %1$s</string>
+    <string name="moved_many">Moved %1$d items</string>
+    <string name="deleted_one">Deleted %1$s</string>
+    <string name="deleted_many">Deleted %1$d items</string>
+    <string name="could_not_copy">Couldn\'t copy %1$s. %2$s</string>
+    <string name="could_not_move">Couldn\'t move %1$s. %2$s</string>
+    <string name="could_not_delete">Couldn\'t delete %1$s. %2$s</string>
+    <string name="could_not_undo">Couldn\'t undo this. %1$s</string>
+
+    <!-- Opening and saving -->
+    <string name="could_not_open">Couldn\'t open %1$s. %2$s</string>
+    <string name="could_not_save">Couldn\'t save %1$s. %2$s Your changes are kept.</string>
+    <string name="save_directly">Save directly</string>
+    <string name="file_is_binary">This file is not text, so it can\'t be edited here.</string>
+    <string name="file_is_not_utf8">This file is not UTF-8 text. Other encodings are not supported yet.</string>
+    <string name="disk_is_not_text">The version on disk is no longer text. Your version is kept.</string>
+    <string name="backup_failed">Couldn\'t back up unsaved changes. Free some space on the phone and save your files.</string>
+    <string name="save_changes_to">Save changes to %1$s?</string>
+    <string name="changes_will_be_lost">Your changes will be lost if you don\'t save them.</string>
+    <string name="dont_save">Don\'t Save</string>
+    <string name="conflict_changed">This file was changed outside Lace Code, and you have unsaved changes.</string>
+    <string name="conflict_deleted">This file was deleted. Your text is still here. Save it to bring the file back.</string>
+    <string name="keep_mine">Keep mine</string>
+    <string name="use_disk">Use disk version</string>
+    <string name="reason_not_found">It no longer exists.</string>
+    <string name="reason_exists">Something with this name already exists.</string>
+    <string name="reason_conflict">It was changed by something else.</string>
+    <string name="reason_permission">Termux is not allowed to do this here.</string>
+    <string name="reason_no_space">The storage is full.</string>
+    <string name="reason_not_a_folder">Part of the path is not a folder.</string>
+    <string name="reason_not_a_file">It is not a normal file.</string>
+    <string name="reason_too_large">The file is too large.</string>
+    <string name="reason_folder_read_only">New files are not allowed in its folder, so a safe save is not possible. Saving directly can damage the file if it is interrupted.</string>
+    <string name="reason_inside_itself">A folder can\'t go inside itself.</string>
+    <string name="reason_disconnected">There is no connection to Termux.</string>
+    <string name="reason_unknown">Something went wrong in Termux.</string>
 </resources>

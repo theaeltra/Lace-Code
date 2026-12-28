@@ -71,4 +71,123 @@
     <string name="result_copied">Hasil disalin</string>
     <string name="close">Tutup</string>
     <string name="selection_too_long">Teks yang dipilih terlalu panjang untuk disalin.</string>
+
+    <string name="about">Tentang</string>
+    <string name="about_version">Versi %1$s</string>
+    <string name="about_license">Kode terbuka dengan lisensi MIT.</string>
+    <string name="about_credits">Ikon: Codicons dari Microsoft, CC BY 4.0. Font kode: JetBrains Mono, SIL Open Font License 1.1.</string>
+
+    <!-- Shell -->
+    <string name="more">Tindakan lain</string>
+    <string name="manage">Kelola</string>
+    <string name="details">Detail</string>
+    <string name="cancel">Batal</string>
+    <string name="explorer">Explorer</string>
+    <string name="recent">Terakhir dibuka</string>
+    <string name="remove_recent">Hapus dari daftar</string>
+    <string name="no_open_files">Belum ada file yang dibuka. Pilih dari Explorer.</string>
+    <string name="not_connected">Tidak tersambung ke Termux</string>
+    <string name="saving">Menyimpan…</string>
+    <string name="copied">Disalin: %1$s</string>
+    <string name="close_file">Tutup %1$s</string>
+    <string name="close_unsaved_file">Tutup %1$s, belum disimpan</string>
+    <string name="file">File</string>
+    <string name="language">Bahasa</string>
+    <string name="line_endings">Akhir baris</string>
+    <string name="encoding">Encoding</string>
+    <string name="word_wrap">Word Wrap</string>
+    <string name="plain_text">Plain Text</string>
+    <string name="no_commands">Tidak ada perintah yang cocok</string>
+
+    <!-- Commands -->
+    <string name="command_palette">Command Palette</string>
+    <string name="open_folder">Buka Folder</string>
+    <string name="close_folder">Tutup Folder</string>
+    <string name="save">Simpan</string>
+    <string name="save_all">Simpan Semua</string>
+    <string name="close_editor">Tutup Editor</string>
+    <string name="close_saved">Tutup Editor yang Sudah Disimpan</string>
+    <string name="next_editor">Editor Berikutnya</string>
+    <string name="previous_editor">Editor Sebelumnya</string>
+    <string name="toggle_side_bar">Buka/Tutup Side Bar</string>
+    <string name="show_explorer">Tampilkan Explorer</string>
+    <string name="select_all">Pilih Semua</string>
+    <string name="toggle_word_wrap">Aktifkan/Matikan Word Wrap</string>
+    <string name="new_file">File Baru</string>
+    <string name="new_folder">Folder Baru</string>
+    <string name="refresh_explorer">Muat Ulang Explorer</string>
+    <string name="collapse_folders">Tutup Semua Folder</string>
+    <string name="rename">Ganti Nama</string>
+    <string name="delete">Hapus</string>
+    <string name="duplicate">Duplikat</string>
+    <string name="cut">Potong</string>
+    <string name="copy">Salin</string>
+    <string name="paste">Tempel</string>
+    <string name="copy_path">Salin Path</string>
+    <string name="copy_relative_path">Salin Path Relatif</string>
+    <string name="connection_and_log">Koneksi dan Log</string>
+
+    <!-- Key row -->
+    <string name="key_left">Panah kiri</string>
+    <string name="key_down">Panah bawah</string>
+    <string name="key_up">Panah atas</string>
+    <string name="key_right">Panah kanan</string>
+    <string name="key_held">Aktif untuk tombol berikutnya</string>
+    <string name="key_locked">Terkunci</string>
+
+    <!-- Files and folders -->
+    <string name="open_here">Buka di sini</string>
+    <string name="home">Home</string>
+    <string name="shared_storage">Penyimpanan HP</string>
+    <string name="no_shared_storage">Termux belum punya akses ke penyimpanan HP. Jalankan termux-setup-storage di Termux, lalu coba lagi.</string>
+    <string name="folder_expanded">Folder terbuka</string>
+    <string name="folder_collapsed">Folder tertutup</string>
+    <string name="link">Tautan</string>
+    <string name="name_is_empty">Ketik sebuah nama.</string>
+    <string name="name_is_invalid">Nama ini tidak bisa dipakai.</string>
+    <string name="name_has_slash">Nama tidak boleh berisi /.</string>
+    <string name="name_is_too_long">Nama ini terlalu panjang.</string>
+    <string name="name_exists">Nama ini sudah dipakai di sini.</string>
+    <string name="item_exists">%1$s sudah ada di sini</string>
+    <string name="replaced_goes_to_trash">Jika diganti, yang lama masuk ke tempat sampah dan bisa dikembalikan dengan Undo.</string>
+    <string name="replace">Ganti</string>
+    <string name="keep_both">Simpan keduanya</string>
+    <string name="copied_one">%1$s disalin</string>
+    <string name="copied_many">%1$d item disalin</string>
+    <string name="moved_one">%1$s dipindahkan</string>
+    <string name="moved_many">%1$d item dipindahkan</string>
+    <string name="deleted_one">%1$s dihapus</string>
+    <string name="deleted_many">%1$d item dihapus</string>
+    <string name="could_not_copy">%1$s tidak bisa disalin. %2$s</string>
+    <string name="could_not_move">%1$s tidak bisa dipindahkan. %2$s</string>
+    <string name="could_not_delete">%1$s tidak bisa dihapus. %2$s</string>
+    <string name="could_not_undo">Tidak bisa di-undo. %1$s</string>
+
+    <!-- Opening and saving -->
+    <string name="could_not_open">%1$s tidak bisa dibuka. %2$s</string>
+    <string name="could_not_save">%1$s tidak bisa disimpan. %2$s Perubahan Anda tetap ada.</string>
+    <string name="save_directly">Simpan langsung</string>
+    <string name="file_is_binary">File ini bukan teks, jadi tidak bisa diedit di sini.</string>
+    <string name="file_is_not_utf8">File ini bukan teks UTF-8. Encoding lain belum didukung.</string>
+    <string name="disk_is_not_text">Versi di disk bukan teks lagi. Versi Anda tetap ada.</string>
+    <string name="backup_failed">Perubahan yang belum disimpan tidak bisa dicadangkan. Kosongkan sebagian ruang di HP dan simpan file Anda.</string>
+    <string name="save_changes_to">Simpan perubahan di %1$s?</string>
+    <string name="changes_will_be_lost">Perubahan akan hilang jika tidak disimpan.</string>
+    <string name="dont_save">Jangan Simpan</string>
+    <string name="conflict_changed">File ini diubah di luar Lace Code, dan ada perubahan Anda yang belum disimpan.</string>
+    <string name="conflict_deleted">File ini sudah dihapus. Teks Anda masih ada di sini. Simpan untuk membuatnya kembali.</string>
+    <string name="keep_mine">Pakai versi saya</string>
+    <string name="use_disk">Pakai versi di disk</string>
+    <string name="reason_not_found">Sudah tidak ada.</string>
+    <string name="reason_exists">Nama ini sudah dipakai.</string>
+    <string name="reason_conflict">Sudah diubah oleh program lain.</string>
+    <string name="reason_permission">Termux tidak diizinkan melakukannya di sini.</string>
+    <string name="reason_no_space">Penyimpanan penuh.</string>
+    <string name="reason_not_a_folder">Salah satu bagian path bukan folder.</string>
+    <string name="reason_not_a_file">Ini bukan file biasa.</string>
+    <string name="reason_too_large">File terlalu besar.</string>
+    <string name="reason_folder_read_only">Foldernya tidak mengizinkan file baru, jadi tidak bisa disimpan dengan cara aman. Menyimpan langsung bisa merusak file jika terputus.</string>
+    <string name="reason_inside_itself">Folder tidak bisa dimasukkan ke dalam dirinya sendiri.</string>
+    <string name="reason_disconnected">Tidak ada koneksi ke Termux.</string>
+    <string name="reason_unknown">Terjadi kesalahan di Termux.</string>
 </resources>

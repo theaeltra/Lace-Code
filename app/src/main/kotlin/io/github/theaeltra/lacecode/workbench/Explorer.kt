@@ -1,0 +1,385 @@
+package io.github.theaeltra.lacecode.workbench
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.Changes
+import io.github.theaeltra.lacecode.host.HostException
+import io.github.theaeltra.lacecode.host.HostFiles
+import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.host.OnConflict
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Paths that wait for Paste. */
+internal class Clip(val paths: List<HostPath>, val isCut: Boolean)
+
+/** Asks what to do with something that has the same name. Null means stop. */
+internal class ConflictQuestion(val name: String) {
+    val answer = CompletableDeferred<OnConflict?>()
+}
+
+/** The tree of a project and everything that changes files in it. Only for the main thread. */
+internal class Explorer(
+    private val scope: CoroutineScope,
+    private val files: HostFiles,
+    val root: HostPath,
+    private val editors: Editors,
+    private val notices: Notices,
+) {
+    var contents by mutableStateOf<Map<HostPath, Contents>>(emptyMap())
+        private set
+    var expanded by mutableStateOf<Set<HostPath>>(emptySet())
+        private set
+    var selected by mutableStateOf<HostPath?>(null)
+    var input by mutableStateOf<NameInput?>(null)
+        private set
+    var clip by mutableStateOf<Clip?>(null)
+        private set
+    var question by mutableStateOf<ConflictQuestion?>(null)
+        private set
+
+    val rows by derivedStateOf { flatten(root, contents, expanded, input) }
+
+    /** Counts requests per folder, so that a late answer does not replace a newer one. */
+    private val turns = mutableMapOf<HostPath, Int>()
+    private var watched = emptySet<HostPath>()
+    private var watching: Job? = null
+
+    // Reading
+
+    fun restore(folders: Set<HostPath>) {
+        expanded = folders.filter { it.isIn(root) && it != root }.toSet()
+        refresh()
+    }
+
+    fun load(folder: HostPath) {
+        val turn = turns.getOrDefault(folder, 0) + 1
+        turns[folder] = turn
+        if (folder !in contents) contents = contents + (folder to Contents.Loading)
+        scope.launch {
+            val result = try {
+                files.list(folder).let { Contents.Loaded(it.entries, it.truncated) }
+            } catch (error: HostException) {
+                // The reload after the next connection brings news.
+                if (error.code == "disconnected" && contents[folder] is Contents.Loaded) return@launch
+                if (error.code == "not_found" && folder != root) null else Contents.Failed(Message.reason(error))
+            }
+            if (turns[folder] != turn) return@launch
+            if (result == null) forget(folder) else contents = contents + (folder to result)
+        }
+    }
+
+    private fun forget(folder: HostPath) {
+        contents = contents.filterKeys { !it.isIn(folder) }
+        expanded = expanded.filter { !it.isIn(folder) }.toSet()
+        follow()
+    }
+
+    fun refresh() {
+        load(root)
+        expanded.forEach(::load)
+    }
+
+    fun toggle(folder: HostPath) {
+        if (folder in expanded) {
+            expanded = expanded - folder
+            follow()
+        } else {
+            expand(folder)
+        }
+        editors.saveSession()
+    }
+
+    private fun expand(folder: HostPath) {
+        if (folder == root || folder in expanded) return
+        expanded = expanded + folder
+        load(folder)
+        follow()
+    }
+
+    fun collapseAll() {
+        expanded = emptySet()
+        follow()
+        editors.saveSession()
+    }
+
+    /** Opens the folders above [path] and selects it. */
+    fun reveal(path: HostPath) {
+        if (!path.isIn(root) || path == root) return
+        generateSequence(path.parent) { it.parent }.takeWhile { it != root }.forEach(::expand)
+        selected = path
+    }
+
+    // Changes from outside
+
+    /** Watches what is visible: the open folders and those of the open files. */
+    fun follow() {
+        watching?.cancel()
+        watching = scope.launch {
+            delay(WATCH_DELAY_MS)
+            val wanted = expanded + root + editors.open.mapNotNull { it.path.parent }
+            if (wanted == watched) return@launch
+            try {
+                files.watch(wanted.toList())
+            } catch (_: HostException) {
+                return@launch
+            }
+            val added = wanted - watched
+            watched = wanted
+            // Something may have changed before the watch began.
+            added.filter { it in contents }.forEach(::load)
+            editors.check(editors.open.map { it.path }.filter { it.parent in added })
+        }
+    }
+
+    fun changed(changes: Changes) {
+        if (changes.rescan) {
+            refresh()
+            editors.check(null)
+            return
+        }
+        val folders = changes.paths.flatMap { listOfNotNull(it, it.parent) }.toSet()
+        folders.filter { it in contents }.forEach(::load)
+        editors.check(changes.paths)
+    }
+
+    fun onConnected() {
+        watched = emptySet()
+        follow()
+        refresh()
+    }
+
+    // Names
+
+    fun startNew(kind: NameKind, folder: HostPath) {
+        expand(folder)
+        input = NameInput(kind, folder, isFolder = kind == NameKind.NewFolder)
+    }
+
+    fun startRename(path: HostPath, isFolder: Boolean) {
+        input = NameInput(NameKind.Rename, path.parent ?: return, path.name, isFolder)
+    }
+
+    fun cancelInput() {
+        input = null
+    }
+
+    fun submitInput() {
+        val input = input ?: return
+        if (input.isBusy) return
+        val name = input.text.text
+        val isRename = input.kind == NameKind.Rename
+        if (isRename && name == HostText.display(input.original)) return cancelInput()
+        val siblings = (contents[input.parent] as? Contents.Loaded)?.entries.orEmpty().map { it.name }
+        val problem = checkName(name, siblings, isRename)
+        if (problem != null) {
+            input.error = Message(problem)
+            return
+        }
+        input.isBusy = true
+        scope.launch {
+            try {
+                val path = input.parent.child(name)
+                if (isRename) rename(input.parent.child(input.original), path) else create(path, input.kind)
+                if (this@Explorer.input === input) cancelInput()
+            } catch (error: HostException) {
+                input.error = Message.reason(error)
+            } finally {
+                input.isBusy = false
+            }
+        }
+    }
+
+    private suspend fun create(path: HostPath, kind: NameKind) {
+        if (kind == NameKind.NewFolder) files.createFolder(path) else files.create(path)
+        load(path.parent ?: root)
+        path.parent?.let(::reload)
+        reveal(path)
+        if (kind == NameKind.NewFile) editors.open(path, keep = true)
+    }
+
+    private suspend fun rename(from: HostPath, to: HostPath) {
+        editors.whileIdle(listOf(from)) {
+            val moved = files.rename(from, to)
+            onMoved(from, moved.path)
+        }
+        load(to.parent ?: root)
+    }
+
+    /** New folders on the way change every folder above. */
+    private fun reload(folder: HostPath) {
+        generateSequence(folder) { it.parent }.takeWhile { it.isIn(root) }.filter { it in contents }.forEach(::load)
+    }
+
+    // Moving, copying, deleting
+
+    fun cut(paths: List<HostPath>) {
+        clip = Clip(paths, isCut = true)
+    }
+
+    fun copy(paths: List<HostPath>) {
+        clip = Clip(paths, isCut = false)
+    }
+
+    fun paste(folder: HostPath) {
+        val clip = clip ?: return
+        if (clip.isCut) this.clip = null
+        transfer(clip.paths, folder, isCopy = !clip.isCut)
+    }
+
+    fun duplicate(path: HostPath) {
+        val folder = path.parent ?: return
+        transfer(listOf(path), folder, isCopy = true)
+    }
+
+    fun selectedItem(): TreeRow.Item? =
+        rows.firstOrNull { it is TreeRow.Item && it.path == selected } as? TreeRow.Item
+
+    /** Where a new item goes: the selected folder, or the folder of the selected file. */
+    fun targetFolder(): HostPath {
+        val item = selectedItem()
+        return when {
+            item == null -> root
+            item.isFolder -> item.path
+            else -> item.path.parent ?: root
+        }
+    }
+
+    private class Done(val from: HostPath, val to: HostPath, val replaced: String?)
+
+    fun transfer(paths: List<HostPath>, folder: HostPath, isCopy: Boolean) {
+        scope.launch {
+            val done = mutableListOf<Done>()
+            for (path in paths) {
+                val target = folder.child(path.name)
+                if (target == path && !isCopy) continue
+                try {
+                    done += transfer(path, target, isCopy) ?: break
+                } catch (error: HostException) {
+                    val text = if (isCopy) R.string.could_not_copy else R.string.could_not_move
+                    notices.show(Message(text, HostText.display(path.name), Message.reason(error)))
+                    break
+                }
+            }
+            if (done.isEmpty()) return@launch
+            expand(folder)
+            (paths.mapNotNull { it.parent } + folder).toSet().filter { it in contents }.forEach(::load)
+            reveal(done.last().to)
+            val action = NoticeAction(R.string.undo) { undo(done, isCopy) }
+            val name = HostText.display(done.first().from.name)
+            val message = when {
+                done.size > 1 -> Message(if (isCopy) R.string.copied_many else R.string.moved_many, done.size)
+                else -> Message(if (isCopy) R.string.copied_one else R.string.moved_one, name)
+            }
+            // A failure is more important than the undo offer for what came before it.
+            if (done.size == paths.size) notices.show(message, action)
+        }
+    }
+
+    /** Null when the user stopped it. */
+    private suspend fun transfer(from: HostPath, to: HostPath, isCopy: Boolean): Done? {
+        val onConflict = if (from == to) OnConflict.KeepBoth else OnConflict.Fail
+        return try {
+            send(from, to, isCopy, onConflict)
+        } catch (error: HostException) {
+            if (error.code != "exists") throw error
+            send(from, to, isCopy, ask(to.name) ?: return null)
+        }
+    }
+
+    private suspend fun send(from: HostPath, to: HostPath, isCopy: Boolean, onConflict: OnConflict): Done {
+        if (isCopy) {
+            val moved = editors.whileIdle(listOf(to)) { files.copy(from, to, onConflict) }
+            if (moved.replaced != null) editors.check(listOf(moved.path))
+            return Done(from, moved.path, moved.replaced)
+        }
+        return editors.whileIdle(listOf(from, to)) {
+            val moved = files.rename(from, to, onConflict)
+            onMoved(from, moved.path)
+            Done(from, moved.path, moved.replaced)
+        }
+    }
+
+    private suspend fun ask(name: String): OnConflict? {
+        val question = ConflictQuestion(HostText.display(name))
+        this.question = question
+        try {
+            return question.answer.await()
+        } finally {
+            if (this.question === question) this.question = null
+        }
+    }
+
+    private fun undo(done: List<Done>, isCopy: Boolean) = attempt {
+        for (item in done.asReversed()) {
+            if (isCopy) {
+                editors.whileIdle(listOf(item.to)) {
+                    files.trash(item.to)
+                    editors.onDeleted(item.to)
+                }
+            } else {
+                editors.whileIdle(listOf(item.to)) {
+                    files.rename(item.to, item.from)
+                    onMoved(item.to, item.from)
+                }
+            }
+            item.replaced?.let { files.restore(it) }
+        }
+    }
+
+    fun delete(paths: List<HostPath>) {
+        scope.launch {
+            val ids = mutableListOf<String>()
+            for (path in paths) {
+                try {
+                    editors.whileIdle(listOf(path)) {
+                        ids += files.trash(path)
+                        editors.onDeleted(path)
+                    }
+                    forget(path)
+                } catch (error: HostException) {
+                    notices.show(Message(R.string.could_not_delete, HostText.display(path.name), Message.reason(error)))
+                    break
+                }
+            }
+            paths.mapNotNull { it.parent }.toSet().filter { it in contents }.forEach(::load)
+            if (ids.size < paths.size) return@launch
+            val message = when (paths.size) {
+                1 -> Message(R.string.deleted_one, HostText.display(paths.first().name))
+                else -> Message(R.string.deleted_many, paths.size)
+            }
+            notices.show(message, NoticeAction(R.string.undo) { attempt { ids.forEach { files.restore(it) } } })
+        }
+    }
+
+    private fun attempt(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (error: HostException) {
+                notices.show(Message(R.string.could_not_undo, Message.reason(error)))
+            }
+            refresh()
+            editors.check(null)
+        }
+    }
+
+    /** Keeps the tree as it was, under the new name. */
+    private fun onMoved(from: HostPath, to: HostPath) {
+        expanded = expanded.map { it.moved(from, to) }.toSet()
+        contents = contents.mapKeys { it.key.moved(from, to) }
+        selected = selected?.moved(from, to)
+        editors.onMoved(from, to)
+    }
+
+    private companion object {
+        const val WATCH_DELAY_MS = 50L
+    }
+}
