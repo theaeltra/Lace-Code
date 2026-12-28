@@ -14,6 +14,7 @@ mod indent;
 mod layout;
 mod lines;
 mod movement;
+mod outline;
 mod position;
 mod rows;
 mod search;
@@ -25,7 +26,7 @@ mod typing;
 
 pub use buffer::{LineEnding, NotUtf8};
 pub use document::{Document, Selection, Snapshot};
-pub use highlight::{Highlighter, Language, Style};
+pub use highlight::{Highlighter, Language, Style, Symbol, SymbolKind};
 pub use movement::Motion;
 pub use position::{CharPos, Utf16Pos};
 pub use rows::{Place, Rows};

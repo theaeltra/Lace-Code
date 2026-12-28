@@ -1,6 +1,7 @@
 mod languages;
 mod painter;
 mod style;
+mod symbols;
 
 use std::ops::{ControlFlow, Range};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -13,6 +14,7 @@ use tree_sitter::{ParseOptions, ParseState, Parser, Tree};
 pub use languages::Language;
 use painter::Painter;
 pub use style::Style;
+pub use symbols::{Symbol, SymbolKind};
 
 use crate::buffer::Splice;
 use crate::spans::Spans;
@@ -21,6 +23,8 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LINE: usize = 10_000;
 const CHUNK_LINES: usize = 256;
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(100);
+/// How long typing has to pause before the symbols are listed again.
+const REST: Duration = Duration::from_millis(300);
 
 /// The document's side of the highlighter. Dropping it stops the worker.
 pub(crate) struct Link(Arc<Shared>);
@@ -37,12 +41,19 @@ struct Shared {
 struct State {
     job: Option<Job>,
     done: Option<Painted>,
+    outline: Option<(u64, Vec<Symbol>)>,
 }
 
 struct Job {
     text: Rope,
     version: u64,
     splices: Vec<Splice>,
+}
+
+enum Work {
+    Parse(Job),
+    Paint,
+    Outline,
 }
 
 struct Painted {
@@ -80,6 +91,12 @@ impl Link {
         (painted.version == version).then_some(painted.spans)
     }
 
+    /// New symbols, if they belong to this version of the text.
+    pub fn take_outline(&self, version: u64) -> Option<Vec<Symbol>> {
+        let (listed, symbols) = self.0.lock().outline.take()?;
+        (listed == version).then_some(symbols)
+    }
+
     pub fn show(&self, line: usize) {
         self.0.visible.store(line, Ordering::Relaxed);
     }
@@ -99,12 +116,15 @@ pub struct Highlighter {
     shared: Arc<Shared>,
     parser: Parser,
     painter: Painter,
+    language: Language,
     tree: Option<Tree>,
     text: Rope,
     version: u64,
     spans: Spans,
     /// Lines to paint, sorted and separate.
     dirty: Vec<Range<usize>>,
+    /// The version whose symbols were listed last.
+    outlined: Option<u64>,
 }
 
 pub(crate) fn start(text: &Rope, version: u64, language: Language) -> Option<(Link, Highlighter)> {
@@ -120,6 +140,7 @@ pub(crate) fn start(text: &Rope, version: u64, language: Language) -> Option<(Li
                 splices: Vec::new(),
             }),
             done: None,
+            outline: None,
         }),
         wake: Condvar::new(),
         closed: AtomicBool::new(false),
@@ -129,49 +150,59 @@ pub(crate) fn start(text: &Rope, version: u64, language: Language) -> Option<(Li
         shared: shared.clone(),
         parser: Parser::new(),
         painter: Painter::new(language),
+        language,
         tree: None,
         text: Rope::new(),
         version,
         spans: Spans::default(),
         dirty: Vec::new(),
+        outlined: None,
     };
     Some((Link(shared), highlighter))
 }
 
 impl Highlighter {
     /// Waits for work and does some of it. Returns true when there may be new
-    /// styles to show, and false once the document is closed.
+    /// styles or symbols to show, and false once the document is closed.
     pub fn step(&mut self) -> bool {
-        let Some(job) = self.next_job() else {
-            return false;
-        };
-        if let Some(job) = job
-            && !self.parse(job)
-        {
-            return false;
+        match self.next_work() {
+            None => return false,
+            Some(Work::Parse(job)) => {
+                if !self.parse(job) {
+                    return false;
+                }
+                self.paint();
+            }
+            Some(Work::Paint) => self.paint(),
+            Some(Work::Outline) => self.outline(),
         }
-        self.paint();
         !self.shared.closed()
     }
 
-    /// An empty inner value means there is no new text, only lines to paint.
-    fn next_job(&self) -> Option<Option<Job>> {
+    fn next_work(&self) -> Option<Work> {
+        let rested = Instant::now() + REST;
         let mut state = self.shared.lock();
         loop {
             if self.shared.closed() {
                 return None;
             }
             if let Some(job) = state.job.take() {
-                return Some(Some(job));
+                return Some(Work::Parse(job));
             }
             if !self.dirty.is_empty() {
-                return Some(None);
+                return Some(Work::Paint);
             }
-            state = self
-                .shared
-                .wake
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            let wake = &self.shared.wake;
+            if self.tree.is_some() && self.outlined != Some(self.version) {
+                let left = rested.saturating_duration_since(Instant::now());
+                if self.outlined.is_none() || left.is_zero() {
+                    return Some(Work::Outline);
+                }
+                let waited = wake.wait_timeout(state, left);
+                state = waited.unwrap_or_else(PoisonError::into_inner).0;
+            } else {
+                state = wake.wait(state).unwrap_or_else(PoisonError::into_inner);
+            }
         }
     }
 
@@ -253,6 +284,14 @@ impl Highlighter {
         };
         let old = self.shared.lock().done.replace(painted);
         drop(old);
+    }
+
+    fn outline(&mut self) {
+        if let Some(tree) = &self.tree {
+            let symbols = symbols::symbols(self.language, tree, &self.text);
+            self.shared.lock().outline = Some((self.version, symbols));
+        }
+        self.outlined = Some(self.version);
     }
 
     /// The lines on screen come first.
@@ -595,5 +634,118 @@ mod tests {
         let open = |text: String| Document::open(text.as_bytes(), Some(Language::Json), 4);
         assert!(open("1\n".repeat(2 << 20)).unwrap().1.is_none());
         assert!(open("1".repeat(20_000)).unwrap().1.is_none());
+    }
+
+    /// The symbols as `depth kind name`, separated by commas.
+    fn outline(text: &str, language: Language) -> String {
+        let (mut document, mut highlighter) = open(text, language);
+        assert!(highlighter.step());
+        document.refresh();
+        let symbols = document.symbols().iter();
+        symbols
+            .map(|symbol| format!("{} {:?} {}", symbol.depth, symbol.kind, symbol.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    #[test]
+    fn symbols_of_programs() {
+        assert_eq!(
+            outline(
+                "mod a { struct B<T> { c: T } }\nimpl<T>\n  Drop for a::B<T> { fn drop(&mut self) {} }\nenum E { One }\ntrait T { fn f(); }\nconst N: u8 = 1;\nfn main() { fn inner() {} }",
+                Language::Rust
+            ),
+            "0 Module a, 1 Struct B, 2 Field c, 0 Class impl<T> Drop for a::B<T>, 1 Method drop, 0 Enum E, 1 EnumMember One, 0 Interface T, 1 Method f, 0 Constant N, 0 Function main, 1 Function inner"
+        );
+        assert_eq!(
+            outline(
+                "val top = 1\ninterface I\nclass A(val x: Int) {\n    val b = 2\n    fun c() { val local = 1 }\n    companion object { const val D = 1 }\n}\nenum class E { One }\nobject O\ntypealias T = Int\nfun f() {}",
+                Language::Kotlin
+            ),
+            "0 Property top, 0 Interface I, 0 Class A, 1 Property b, 1 Method c, 1 Class companion object, 2 Property D, 0 Class E, 1 EnumMember One, 0 Class O, 0 Class T, 0 Function f"
+        );
+        assert_eq!(
+            outline(
+                "const a = 1;\nexport const f = () => { const local = 1; };\nclass C { x = 1; m() {} }\nfunction g() {}",
+                Language::JavaScript
+            ),
+            "0 Variable a, 0 Function f, 0 Class C, 1 Field x, 1 Method m, 0 Function g"
+        );
+        for language in [Language::TypeScript, Language::Tsx] {
+            assert_eq!(
+                outline(
+                    "interface I { a: string; b(): void }\nenum E { One, Two = 2 }\ntype T = string;\nabstract class C { x = 1; abstract m(): void }\nnamespace N { }",
+                    language
+                ),
+                "0 Interface I, 1 Property a, 1 Method b, 0 Enum E, 1 EnumMember One, 1 EnumMember Two, 0 Interface T, 0 Class C, 1 Field x, 1 Method m, 0 Module N"
+            );
+        }
+        assert_eq!(
+            outline(
+                "A = 1\nclass C:\n    def m(self):\n        x = 1\n    @property\n    def p(self): pass\ndef f(): pass\n",
+                Language::Python
+            ),
+            "0 Variable A, 0 Class C, 1 Method m, 1 Method p, 0 Function f"
+        );
+        assert_eq!(
+            outline("A=1\nexport B=2\nf() { C=3; }\n", Language::Bash),
+            "0 Variable A, 0 Variable B, 0 Function f"
+        );
+    }
+
+    #[test]
+    fn symbols_of_data_and_documents() {
+        assert_eq!(
+            outline("{\"a\": {\"b\": [{\"c\": 1}]}, \"d\": 2}", Language::Json),
+            "0 Property a, 1 Property b, 2 Property c, 0 Property d"
+        );
+        assert_eq!(
+            outline("n = 1\n[a.b]\nc = 2\n[[d]]\ne.f = 3\n", Language::Toml),
+            "0 Property n, 0 Module a.b, 1 Property c, 0 Module d, 1 Property e.f"
+        );
+        assert_eq!(
+            outline(
+                "# One\n\ntext\n\n## Two *b*\n\n# Three\n\nFour\n====\n",
+                Language::Markdown
+            ),
+            "0 Heading One, 1 Heading Two *b*, 0 Heading Three, 0 Heading Four"
+        );
+        assert_eq!(
+            outline(
+                "<body><div id=\"a\" class='b c'><br/></div><script></script></body>",
+                Language::Html
+            ),
+            "0 Tag body, 1 Tag div#a.b.c, 2 Tag br, 1 Tag script"
+        );
+        assert_eq!(
+            outline(
+                "a,\n.b { color: red }\n@media (width > 1px) { p {} }\n@keyframes k { from {} }",
+                Language::Css
+            ),
+            "0 Rule a, .b, 0 Rule @media (width > 1px), 1 Rule p, 0 Rule @keyframes k"
+        );
+    }
+
+    #[test]
+    fn symbols_move_with_the_text_until_they_are_listed_again() {
+        let mut opened = open("fn a() {}\nfn b() {}", Language::Rust);
+        assert!(opened.1.step());
+        assert!(opened.0.symbols().is_empty());
+        opened.0.refresh();
+        let revision = opened.0.outline_revision();
+        opened.0.select(Utf16Pos(0), Utf16Pos(0));
+        opened.0.insert("// x\n");
+        assert_eq!(opened.0.line_and_column(opened.0.symbols()[1].at), (3, 4));
+        assert_eq!(opened.0.symbol_at_cursor(), Some(0));
+        opened.0.select(Utf16Pos(18), Utf16Pos(18));
+        assert_eq!(opened.0.symbol_at_cursor(), Some(1));
+        opened.0.select(Utf16Pos(15), Utf16Pos(15));
+        opened.0.paste("fn c() {}\n");
+        settle(&mut opened);
+        assert_eq!(opened.0.outline_revision(), revision);
+        assert!(opened.1.step());
+        opened.0.refresh();
+        assert_eq!(opened.0.symbols().len(), 3);
+        assert_ne!(opened.0.outline_revision(), revision);
     }
 }

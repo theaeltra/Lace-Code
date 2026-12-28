@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::buffer::{Buffer, LineEnding, NotUtf8};
 use crate::folds::Folds;
-use crate::highlight::{self, Highlighter, Language, Link};
+use crate::highlight::{self, Highlighter, Language, Link, Symbol};
 use crate::history::{Edit, EditKind, History};
 use crate::indent::Indentation;
 use crate::layout::Layout;
@@ -129,6 +129,8 @@ pub struct Document {
     /// The pair at the cursor, for one version and cursor position.
     pub(crate) brackets: Cell<Option<(u64, CharPos, Option<Pair>)>>,
     pub(crate) matches: Vec<Range<CharPos>>,
+    pub(crate) symbols: Vec<Symbol>,
+    pub(crate) outline_revision: u64,
 }
 
 impl Document {
@@ -161,6 +163,8 @@ impl Document {
             by_word: false,
             brackets: Cell::new(None),
             matches: Vec::new(),
+            symbols: Vec::new(),
+            outline_revision: 0,
         };
         Ok((document, highlighter))
     }
@@ -211,10 +215,18 @@ impl Document {
         self.indentation.width(self.layout.tab())
     }
 
-    /// Takes new styles from the highlighter. Returns whether there were any.
+    /// Takes new styles and symbols from the highlighter. Returns whether there
+    /// were new styles.
     pub fn refresh(&mut self) -> bool {
         let version = self.buffer.version();
         let spans = self.link.as_ref().and_then(|link| link.take(version));
+        let symbols = self
+            .link
+            .as_ref()
+            .and_then(|link| link.take_outline(version));
+        if let Some(symbols) = symbols {
+            self.list_symbols(symbols);
+        }
         match spans {
             Some(spans) => {
                 debug_assert_eq!(spans.len(), self.buffer.line_count());
@@ -445,6 +457,7 @@ impl Document {
             }
             found.end <= start
         });
+        self.shift_symbols(start, end, added);
         if let Some(link) = &self.link {
             link.edited(self.buffer.text(), self.buffer.version(), splice);
         }

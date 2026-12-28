@@ -130,11 +130,12 @@ fn state<'local>(
     handle: jlong,
     out: JLongArray<'local>,
 ) -> Result<()> {
-    let values: Option<[jlong; 19]> = with(handle, |document| {
+    let values: Option<[jlong; 23]> = with(handle, |document| {
         document.refresh();
         let (anchor, head) = document.selection();
         let caret = document.locate(head);
         let composition = document.composition();
+        let (line, column) = document.cursor_place();
         let long = |value: usize| i64::try_from(value).unwrap_or(i64::MAX);
         Some([
             document.version().cast_signed(),
@@ -156,6 +157,10 @@ fn state<'local>(
             long(document.cursor_count()),
             long(document.match_count()),
             document.match_index().map_or(-1, long),
+            long(line),
+            long(column),
+            document.symbol_at_cursor().map_or(-1, long),
+            document.outline_revision().cast_signed(),
         ])
     });
     match values {
@@ -785,6 +790,36 @@ fn list_matches<'local>(
         .unwrap_or_default();
     let listed = serde_json::json!({ "version": version, "matches": matches });
     env.new_string(listed.to_string())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn symbols(handle: jlong) -> JString,
+};
+
+/// Returns a JSON array in the order of the text. Places are those of the
+/// names, from 1. The kinds are the numbers of `SymbolKind`.
+fn symbols<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> Result<JString<'local>> {
+    let listed: Vec<serde_json::Value> = with(handle, |document| {
+        let symbols = document.symbols().iter();
+        symbols
+            .map(|symbol| {
+                let (line, column) = document.line_and_column(symbol.at);
+                serde_json::json!({
+                    "name": symbol.name,
+                    "kind": symbol.kind as usize,
+                    "depth": symbol.depth,
+                    "line": line,
+                    "column": column,
+                })
+            })
+            .collect()
+    });
+    env.new_string(serde_json::Value::from(listed).to_string())
 }
 
 const _: NativeMethod = native_method! {
