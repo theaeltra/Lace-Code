@@ -1,0 +1,171 @@
+# Specification
+
+## Goal
+
+Open Lace Code, tap a project that lives in Termux, and work: edit, run, search, commit, and use an AI agent, in an interface a VS Code user already knows.
+
+The problem today is that other Android editors need `sshd` started by hand before they can reach a Termux project, or they have an uncomfortable interface.
+
+**The owner's test for success:** from a closed app to an open project without opening Termux or typing a command, every day, after a one-time setup.
+
+## Priorities
+
+When two goals conflict, the higher one wins.
+
+1. Never lose text or files
+2. Open Termux projects with zero typing
+3. Smooth, correct typing
+4. Familiar to VS Code users and comfortable for thumbs
+5. Excellent use of AI agents
+6. Low battery and memory use
+7. More features
+
+## Users and target
+
+| Item | Value |
+|---|---|
+| First user | The owner, on an Infinix X6833B, Android 16, 7.5 GB RAM |
+| Android | minSdk 26, targetSdk 36 |
+| ABI | arm64-v8a only |
+| Termux | 0.109 or later, GitHub or F-Droid build |
+| Application id | `io.github.theaeltra.lacecode` |
+| Interface languages | English (default) and Indonesian |
+| Distribution | Signed APK from GitHub Actions |
+
+## Out of scope
+
+- VS Code extensions that contain JavaScript, for now. They need the VS Code extension host, a Node process with a large private API. Prettier and ESLint can still run as terminal commands or through language servers.
+- Microsoft's Marketplace. Its terms limit use to Microsoft products, so Lace uses Open VSX.
+- A bundled Linux environment. Termux is the environment.
+- Remote machines over SSH, for now. The host design leaves room for it.
+- A debugger (DAP), Jupyter notebooks, and live collaboration, for now.
+- iOS and desktop.
+
+## Requirements
+
+**P** is the roadmap phase that delivers the requirement.
+
+### Connection
+
+| ID | Requirement | P |
+|---|---|---|
+| CON-1 | The app starts the host in Termux by itself. `sshd` is never needed. | 0 |
+| CON-2 | First-run setup takes one permission and one pasted command, with a check that says which step is missing. | 0 |
+| CON-3 | The app installs and updates the host without internet. App and host versions always match. | 0 |
+| CON-4 | Another app on the phone cannot read files or run commands through Lace. | 0 |
+| CON-5 | If the host dies, open editors stay usable, unsaved text stays safe, and the app reconnects by itself. | 2 |
+| CON-6 | Terminals and agents survive when Android closes the app. | 3, 5 |
+
+### Projects and files
+
+| ID | Requirement | P |
+|---|---|---|
+| FIL-1 | The start screen lists recent projects and opens one with a tap. | 2 |
+| FIL-2 | A folder browser reaches Termux home, `$PREFIX`, and shared storage, with a tappable path and pinned folders. | 2 |
+| FIL-3 | The explorer can create, rename, move, copy, duplicate, and delete, for one or many items. | 2 |
+| FIL-4 | Move works by drag, and by "Move to…" with a folder browser. | 2 |
+| FIL-5 | Delete goes to a Lace trash with Undo. | 2 |
+| FIL-6 | Import files or whole folders from the Android picker and the share sheet. | 2 |
+| FIL-7 | Export or share files and folders (as a ZIP) to other apps. | 2 |
+| FIL-8 | The explorer follows changes made by other programs, such as `git` or an agent. | 2 |
+| FIL-9 | Create a project: empty folder, or `git clone` from a URL. | 2, 4 |
+| FIL-10 | Projects on shared storage show a notice that executables and symlinks do not work there, with "Copy to Termux home". | 2 |
+
+### Editing
+
+| ID | Requirement | P |
+|---|---|---|
+| EDT-1 | Tabs, preview tabs, dirty marker, and undo that survives switching tabs. | 2 |
+| EDT-2 | Unsaved text survives an app kill, a reboot, and a host crash. | 2 |
+| EDT-3 | Save never leaves a half-written file. It keeps permissions, symlinks, encoding, and line endings. | 2 |
+| EDT-4 | If a file changed on disk while it had unsaved edits, the user picks: compare, keep mine, or take disk. | 2 |
+| EDT-5 | Highlighting for common languages, line numbers, indent guides, bracket matching, word wrap, folding. | 1, 2 |
+| EDT-6 | Works with ordinary Android keyboards, with composition and suggestions, and with Lace Keyboard. | 1 |
+| EDT-7 | Physical keyboard and mouse, with VS Code shortcuts. | 2 |
+| EDT-8 | Multiple cursors, "select next occurrence", move and duplicate line, toggle comment, auto-close brackets. | 2 |
+| EDT-9 | Find and replace in the file with case, word, and regex options. | 2 |
+| EDT-10 | A key row above the keyboard: Tab, Esc, Ctrl, Alt, arrows, and symbols. It can be hidden and reordered. | 2 |
+| EDT-11 | Large files open without freezing. Above the limits in the architecture, highlighting turns off. | 1 |
+
+### Terminal
+
+| ID | Requirement | P |
+|---|---|---|
+| TRM-1 | Several terminals, opened in the project folder, with the user's own shell and environment. | 3 |
+| TRM-2 | Full-screen programs work: `opencode`, `vim`, `htop`, `lazygit`. | 3 |
+| TRM-3 | Selection, copy, paste, scrollback, and pinch to zoom. | 3 |
+| TRM-4 | Tapping `path:line:col` opens the file there. Tapping a `localhost` URL offers to open the browser. | 3 |
+| TRM-5 | Tasks: run saved commands from a Run menu, and read `.vscode/tasks.json` shell tasks after the folder is trusted. | 4 |
+
+### Navigation, search, Git
+
+| ID | Requirement | P |
+|---|---|---|
+| NAV-1 | Command palette with every command. Quick Open for files, with `>`, `:`, and `@` prefixes as in VS Code. | 4 |
+| NAV-2 | Search and replace across the project, respecting `.gitignore`, with results as they arrive. | 4 |
+| NAV-3 | Breadcrumbs, back and forward, go to line, go to symbol. | 4 |
+| GIT-1 | Source Control view: changes, diff, stage, unstage, discard, commit, branch, push, pull. | 4 |
+| GIT-2 | Change marks in the gutter and colors in the explorer. | 4 |
+| GIT-3 | Uses the Git, credentials, and hooks already set up in Termux. Lace stores no Git credentials. | 4 |
+
+### AI agents
+
+| ID | Requirement | P |
+|---|---|---|
+| AGT-1 | Agent TUIs work in the terminal, with one tap to open one in the project. | 3 |
+| AGT-2 | A native Agent panel talks to any ACP agent. OpenCode is first. | 5 |
+| AGT-3 | Send context by touch: current file, selection, problem, terminal output, image, `@file`. | 5 |
+| AGT-4 | Show the plan, tool calls, and commands while they run. Stop is always visible. | 5 |
+| AGT-5 | Permission requests show the exact command or diff, and never disappear by accident. | 5 |
+| AGT-6 | After each turn: list changed files, view diffs, keep or revert by file or by hunk. | 5 |
+| AGT-7 | A running turn continues with the app closed, and a notification reports "done" or "needs you". | 5 |
+| AGT-8 | Sessions can be listed, resumed, and run side by side. | 5 |
+| AGT-9 | Model, mode, and slash commands come from the agent itself. | 5 |
+| AGT-10 | Lace stores no provider API keys. Login happens in the agent's own flow. | 5 |
+
+### Appearance, extensions, language features
+
+| ID | Requirement | P |
+|---|---|---|
+| EXT-1 | Built-in dark, light, and high-contrast themes. | 1, 6 |
+| EXT-2 | Install VS Code color themes, icon themes, and snippets from Open VSX or a `.vsix` file. | 6 |
+| EXT-3 | A theme colors the whole app, not only the code. | 6 |
+| EXT-4 | Settings screen with search, plus `settings.json` using VS Code names where the meaning is the same. | 6 |
+| EXT-5 | Lace plugins that add commands and panels, with permissions the user can see. | 8 |
+| LSP-1 | Completion, diagnostics, hover, definition, references, rename, format, code actions. | 7 |
+| LSP-2 | Detect language servers installed in Termux, and offer the exact install command for missing ones. | 7 |
+
+### Safety and privacy
+
+| ID | Requirement | P |
+|---|---|---|
+| SEC-1 | A new folder opens as untrusted. Tasks, language servers, and agents start only after "Trust this folder". | 4 |
+| SEC-2 | No telemetry and no account. | 0 |
+| SEC-3 | The app needs `INTERNET` for loopback and Open VSX, and Termux's `RUN_COMMAND`. It does not ask for all-files access. | 0 |
+
+## Performance targets
+
+These are goals, not measurements. Measure on the owner's phone and record results in `docs/PROGRESS.md`.
+
+| Situation | Target |
+|---|---|
+| Key press to drawn character, 20,000-line Rust file | Within 2 frames at 60 Hz, 95th percentile |
+| Scrolling the same file | No visible stutter, under 1% slow frames |
+| Tap a recent project to an editable file, host running | 1 second |
+| Same, host not running | 3 seconds |
+| Quick Open over 20,000 files, per keystroke | 50 ms |
+| App memory with 10 tabs open | 250 MB |
+| Host memory when idle | 30 MB |
+| Host CPU when idle | No timers that wake it more than once a minute |
+
+## First usable version (0.1)
+
+Phases 0 to 3: open a Termux project with a tap, manage and import files, edit safely, and run a terminal, including OpenCode's TUI. At that point the owner can stop using `sshd`.
+
+## Decided by the owner
+
+| Question | Answer, December 2026 |
+|---|---|
+| License | MIT |
+| Order after 0.1 | Git and search (Phase 4), then the agent panel (Phase 5) |
+| VS Code extensions with JavaScript | Not in the first versions. Look at it again as the features grow. See "Later" in `docs/ROADMAP.md`. |

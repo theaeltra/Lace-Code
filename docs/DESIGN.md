@@ -1,0 +1,244 @@
+# Interface design
+
+A VS Code user should find everything on the first try. Keep the names, icons, places, and shortcuts of VS Code. Change only what a thumb and a small screen require.
+
+## Principles
+
+1. **Code gets the screen.** On a phone, only the editor is permanent. The rest slides in and leaves.
+2. **Two taps for daily actions.** Open file, save, run, terminal, search, ask agent.
+3. **Everything is a command.** Each action has one command id, used by the palette, menus, shortcuts, and plugins.
+4. **No hover, no right-click.** Long press opens the context menu. Hover content opens with a tap on "Info".
+5. **Gestures are shortcuts.** Every gesture has a visible button that does the same.
+6. **Undo over confirm.** Ask only when something cannot be undone.
+
+## Phone, portrait
+
+```text
+┌──────────────────────────────┐
+│ ☰  lib.rs ▾        ▷   ✦   ⋮ │  title bar 48dp
+├──────────────────────────────┤
+│ lib.rs ●│ main.rs │ Cargo.to │  tabs 40dp, scrollable
+├──────────────────────────────┤
+│ 12  pub fn open(path: &Path) │
+│ 13      let file = read(path)│
+│ 14      parse(&file)|        │
+│                              │
+│                              │
+├──────────────────────────────┤
+│ ⎇ main*   ⊗ 0 ⚠ 2    Rust    │  status bar 28dp
+├──────────────────────────────┤
+│ Esc Tab Ctrl Alt ← ↓ ↑ → { } │  key row 44dp, with keyboard only
+└──────────────────────────────┘
+```
+
+| Element | Behavior |
+|---|---|
+| ☰ | Opens the drawer |
+| File name ▾ | Quick Open. Long press copies the path. |
+| ▷ | Runs the last task. Long press lists tasks. |
+| ✦ | Opens the Agent panel. A dot means it needs an answer. |
+| ⋮ | Save, find, split, share, all commands |
+| Status bar | The whole bar is one target. It opens a sheet with branch, problems, language, indentation, encoding, and line endings as large rows. |
+
+With the keyboard open, hide the status bar. In landscape on a phone, also merge the tabs into the file name.
+
+### Drawer
+
+```text
+┌────┬─────────────────────┬───┐
+│ 📄 │ EXPLORER            │   │
+│ 🔍 │ LACE-CODE    + ▣ ⟳ ⋮│   │
+│ ⎇ 3│ ▾ crates            │   │
+│ ▣  │   ▾ lace-host       │   │
+│ ✦  │     ▾ src           │   │
+│    │       main.rs     M │   │
+│    │ ▸ docs              │   │
+│    │   Cargo.toml        │   │
+│ ⚙  │                     │   │
+└────┴─────────────────────┴───┘
+```
+
+The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, Agent, and Settings at the bottom. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
+
+Do not open the drawer with a swipe from the screen edge alone, because Android uses that for Back.
+
+### Panel
+
+Terminal, Problems, and Output share a bottom panel with three heights: closed, half, and full. The terminal opens at full height on a phone when the keyboard is open. Back closes the keyboard first, then the panel, then the drawer.
+
+### Agent panel
+
+VS Code's secondary side bar. Full screen on a phone, a right column on wide screens.
+
+```text
+┌──────────────────────────────┐
+│ ←  Fix path parsing      ⋮   │
+│ OpenCode · model ▾ · mode ▾  │
+├──────────────────────────────┤
+│ You: the test fails on …     │
+│                              │
+│ ✓ Read  src/path.rs          │
+│ ● Run   cargo test           │
+│ ┌──────────────────────────┐ │
+│ │ Allow this command?      │ │
+│ │ cargo test -p lace-host  │ │
+│ │ [Reject] [Always] [Once] │ │
+│ └──────────────────────────┘ │
+├──────────────────────────────┤
+│ 3 files changed  +42 −7  ▸   │
+├──────────────────────────────┤
+│ lib.rs ×   14–20 ×        +  │  context chips
+│ Ask anything, @ for files  ■ │  ■ stop, ➤ send
+└──────────────────────────────┘
+```
+
+- Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
+- Show the full command. Long ones scroll, and are never cut without a sign.
+- Text streams in without moving what the user is reading. Follow the end only if the user is at the end.
+- "Files changed" opens a review: file list, then a unified diff with Keep and Revert per hunk. Side by side only from 840dp.
+- Selected code in the editor has "Ask agent" in its menu, which adds a chip and does not send.
+
+## Wide screens
+
+| Width | Layout |
+|---|---|
+| Under 600dp | Phone layout |
+| 600 to 839dp | Activity bar always visible. The side bar pushes the editor. |
+| 840dp and up | VS Code's desktop layout: activity bar, side bar, editor groups, agent column, bottom panel, all resizable |
+
+Resize and fold without losing state. Physical keyboards hide the key row.
+
+## Main tasks
+
+### First run
+
+One screen with a checklist. Each row checks itself and shows only the next action.
+
+```text
+Set up once
+
+✓ Termux is installed
+● Allow Lace Code to run in Termux        [Allow]
+○ Let Termux accept it                    [Copy command and open Termux]
+○ Connect
+```
+
+If Termux is missing, link to its GitHub releases and F-Droid pages. Explain in one sentence why each step is needed.
+
+### Start screen
+
+Recent projects first, with name, folder, and branch. Below: Open Folder, New Project, Clone Repository, Import. With "reopen last project" on, which is the default, the app skips this screen.
+
+### Folder browser
+
+Used for Open Folder, Move to, Copy to, and Import into.
+
+```text
+┌──────────────────────────────┐
+│ ×  Open Folder            🔍 │
+│ Home › projects › Lace-Code  │  each part is tappable
+│ [Home] [Shared] [projects] + │  pinned folders
+├──────────────────────────────┤
+│ 📁 app                       │
+│ 📁 crates                    │
+│ 📄 Cargo.toml                │
+├──────────────────────────────┤
+│ New folder      [Open here]  │
+└──────────────────────────────┘
+```
+
+Tap enters a folder. The button confirms. Remember the last place for each purpose. Holding a path part lists its sibling folders, for fast jumps.
+
+### Explorer
+
+| Action | How |
+|---|---|
+| Preview, keep open | Tap, double tap |
+| Menu | Long press, then lift |
+| Drag to move | Long press, then move. Folders open after a short hover. The list scrolls at its edges. |
+| Select many | "Select" in the menu, then tap items. An action bar offers Move, Copy, Delete, Share. |
+| Rename | In place, with the name selected but not the extension |
+| Import | "Import here…", or share from another app and pick a folder |
+
+After a move or delete, show Undo for 8 seconds.
+
+## Editor touch behavior
+
+| Gesture | Result |
+|---|---|
+| Tap | Place the cursor and show the keyboard |
+| Double tap, triple tap | Select word, line |
+| Long press | Select the word and show the menu: Cut, Copy, Paste, Ask agent, More |
+| Drag handles | Change the selection, with a magnifier |
+| Drag on line numbers | Select whole lines |
+| Tap on the fold arrow | Fold |
+| Pinch | Text size |
+| Two-finger tap | Add a cursor |
+
+- The cursor line stays above the keyboard and the key row.
+- Scrolling never moves the cursor.
+- Word wrap is on by default on phones and off on wide screens.
+- The key row's Ctrl and Alt apply to the next key. Double tap locks them. Holding an arrow repeats.
+
+## Visual system
+
+Every color comes from a VS Code color id, such as `editor.background`. Installed themes then apply to the whole app. Compose code never contains a literal color.
+
+Default theme, "Lace Dark", close to VS Code's Dark Modern:
+
+| Color id | Value |
+|---|---|
+| `editor.background` | `#1F1F1F` |
+| `sideBar.background`, `activityBar.background`, `statusBar.background` | `#181818` |
+| Borders | `#2B2B2B` |
+| `editor.foreground`, `foreground` | `#CCCCCC` |
+| `descriptionForeground` | `#9D9D9D` |
+| `focusBorder`, `button.background` | `#0078D4` |
+| `errorForeground` | `#F85149` |
+
+If a theme leaves out a color, derive it as VS Code does. If text contrast falls under 4.5:1 in the app's own controls, use the default instead. Code colors stay as the theme author chose.
+
+| Item | Choice |
+|---|---|
+| Interface font | System font, 14sp body, 11sp section headers |
+| Code font | JetBrains Mono (OFL), 13sp, ligatures off, adjustable from 8 to 32 |
+| Icons | Codicons (CC BY 4.0, credit in About) |
+| Spacing | Multiples of 4dp |
+| Corners | 4dp for controls, 8dp for sheets |
+| Motion | 150 to 200 ms. None when the system turns animations off. |
+| Touch targets | At least 48dp, even if the drawn part is smaller. Tree rows are 40dp by default, with a compact option. |
+
+No gradients, glass effects, large cards, or Material's default purple. Depth comes from borders and background steps, as in VS Code.
+
+## Wording
+
+- Use VS Code's terms: Explorer, Source Control, Command Palette, Quick Open, Problems.
+- Indonesian strings keep these names and translate the sentences around them.
+- An error says what happened and what to do: "Couldn't save lib.rs. The storage is full. Your changes are kept." Never show only a code.
+- Buttons name the action: "Delete", not "OK".
+
+## Accessibility
+
+- Every icon button has a label for TalkBack.
+- The editor reports the current line and the selection to accessibility services.
+- Color is never the only sign. Git states also have a letter, problems also have an icon.
+- The interface follows the system font size up to 200%. Code size is separate.
+- High-contrast themes are built in.
+
+## Shortcuts
+
+VS Code's defaults for Linux.
+
+| Keys | Command |
+|---|---|
+| Ctrl+P, Ctrl+Shift+P | Quick Open, Command Palette |
+| Ctrl+S, Ctrl+W | Save, close tab |
+| Ctrl+B, Ctrl+J, Ctrl+\` | Side bar, panel, terminal |
+| Ctrl+Shift+E / F / G | Explorer, Search, Source Control |
+| Ctrl+F, Ctrl+H | Find, replace |
+| Ctrl+D, Ctrl+/ | Next occurrence, toggle comment |
+| Alt+↑/↓, Shift+Alt+↑/↓ | Move line, copy line |
+| F12, F2, Ctrl+. | Definition, rename, code actions |
+| Ctrl+Alt+I | Agent panel |
+
+In the terminal, keys go to the program first, except for the panel and palette shortcuts.
