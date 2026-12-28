@@ -11,5 +11,6 @@ crate-type = ["cdylib"]
 [dependencies]
 jni = "0.22"
 lace-client.workspace = true
+lace-editor.workspace = true
 serde_json = "1.0.157"
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "net", "time"] }

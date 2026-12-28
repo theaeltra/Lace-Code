@@ -2,3 +2,6 @@
 -keep class io.github.theaeltra.lacecode.host.NativeHost {
     native <methods>;
 }
+-keep class io.github.theaeltra.lacecode.editor.NativeEditor {
+    native <methods>;
+}
