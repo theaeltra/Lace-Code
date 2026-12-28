@@ -20,10 +20,10 @@ Requirement ids refer to `docs/SPEC.md`.
 
 The whole product depends on this, so it comes before any interface work.
 
-- [ ] Workspace, `lace-proto`, `lace-client`, `lace-host` with `host.info` and `fs.list`
-- [ ] Handshake and frames, with tests for wrong secrets, replays, oversized frames, and slow connections
-- [ ] Bootstrap script, tested against a local listener in Termux
-- [ ] Control socket: hand over, status, shutdown
+- [x] Workspace, `lace-proto`, `lace-client`, `lace-host` with `host.info` and `fs.list`
+- [x] Handshake and frames, with tests for wrong secrets, replays, oversized frames, and slow connections
+- [x] Bootstrap script, tested against a local listener in Termux
+- [x] Control socket: hand over, status, shutdown
 - [ ] Minimal app: setup checklist, connect, list `~/projects`, show timings and a log that can be copied
 - [ ] CI that builds, signs, and checks the APK. Creating the signing key and secrets needs the owner's approval.
 

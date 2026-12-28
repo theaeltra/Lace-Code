@@ -30,11 +30,12 @@ Android isolates apps from each other, so Lace cannot open files in Termux's hom
 
 | Component | Owns | Must not contain |
 |---|---|---|
-| `app/` (Kotlin) | Screens, gestures, IME connection, drawing, Android pickers, notifications | Protocol parsing, text algorithms, direct project file access |
+| `app/` (Kotlin) | Screens, gestures, IME connection, drawing, Android pickers, notifications | Handshake and frames, text algorithms, direct project file access |
 | `crates/lace-jni` | Conversion between Kotlin and Rust types | Logic. If it needs a test, it belongs elsewhere. |
 | `crates/lace-editor` | Text buffer, undo, cursors, selections, find, folding, highlighting, theme scopes | Android types, pixels, I/O |
 | `crates/lace-term` | Terminal grid, scrollback, selection, key encoding | PTYs, drawing |
-| `crates/lace-client` | Handshake, requests, streams, reconnect | UI state |
+| `crates/lace-client` | Starting the host, handing over the binary, accepting the connection | UI state |
+| `crates/lace-link` | Handshake, requests, and streams, shared by client and host | Methods |
 | `crates/lace-proto` | Message types, frame format, authentication | I/O |
 | `crates/lace-host` | Everything that touches Termux: files, processes, Git, LSP, agents | UI wording, theme logic |
 
@@ -44,7 +45,7 @@ Everything except `lace-jni` and `app/` builds and tests inside Termux. An end-t
 Lace-Code/
   AGENTS.md  Cargo.toml  settings.gradle.kts
   app/                      Android app
-  crates/lace-{proto,host,client,editor,term,jni}/
+  crates/lace-{proto,link,client,host,editor,term,jni}/
   docs/
   .agents/skills/           Skills for AI agents
   .opencode/commands/       /lanjut

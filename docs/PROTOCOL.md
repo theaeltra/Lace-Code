@@ -1,6 +1,6 @@
 # Host protocol
 
-How the app starts `lace-host` in Termux and talks to it. `crates/lace-proto` is the source of truth for exact types once it exists. This file explains the rules behind them.
+How the app starts `lace-host` in Termux and talks to it. `crates/lace-proto` is the source of truth for exact types. This file explains the rules behind them.
 
 ## One-time setup
 
@@ -53,25 +53,38 @@ App                                         Termux
 
 ### The bootstrap script
 
-A short Bash script that uses only Bash, `coreutils`, and `/dev/tcp`. It must:
+`crates/lace-client/src/bootstrap.sh` uses only Bash, `coreutils`, and `/dev/tcp`. It:
 
-1. Set `umask 077`, and stop on errors.
-2. Use the installed binary if the version folder exists and its SHA-256 matches.
-3. Otherwise connect to the port, send `BOOT <token>`, and write the reply to a temporary file in the same folder. Check the SHA-256, then `chmod 700` and `mv` it into place.
-4. `exec lace-host connect` and pass the port and secret through a file descriptor.
+1. Uses the installed binary if its SHA-256 matches.
+2. Otherwise connects to the port, sends `BOOT <token>`, and writes the reply to a temporary file in the version folder. It checks the SHA-256, then runs `chmod 700` and `mv`. This part runs in a subshell with `umask 077`, so the user's terminals keep their own umask.
+3. Runs `exec lace-host connect` with the port and secret on stdin.
+
+| Exit code | Meaning |
+|---|---|
+| 20 | Cannot reach the app |
+| 21 | The download was damaged or interrupted |
+| 22 | Cannot write, for example because the storage is full |
 
 The checksum arrives by intent, not by TCP, so a wrong download cannot be installed. A Bash script given on stdin was able to receive 5 MB over `/dev/tcp` on this phone, with both ends inside Termux.
 
-Older binaries are removed after a new version connects, except one that is still running.
+A host removes the binaries of other versions after its first connection. It does not while an older host is still running.
 
 ### One host at a time
 
 `lace-host connect` first tries the control socket at `~/.local/state/lace-code/host.sock`.
 
-- **A host answers:** pass it the port and secret, then exit. The running host dials the app. Terminals and agents are still there.
-- **No host answers:** take the lock, open the socket, become the host, and dial. The process stays in the foreground of its Termux task, which keeps Termux's service alive.
+The lock file next to it decides who is the host. The system releases the lock even if the host is killed.
 
-The control socket has three commands that **must never change**: `attach`, `status`, and `shutdown`. They let a new version talk to an old host. If the running host has another protocol version, the app says so, lists the running terminals and agents, and asks before restarting it.
+| Found | What the new process does |
+|---|---|
+| No host | Takes the lock, opens the socket, becomes the host, and dials. It stays in the foreground of its Termux task, which keeps Termux's service alive. |
+| Same version, or same protocol and busy | Passes the port and secret with `attach`, then exits. The running host dials the app. Terminals and agents are still there. |
+| Another version, not busy | Ends it with `shutdown` and takes its place |
+| Another protocol, busy | Dials the app itself and reports the old host in `host.info` as `outdated`. Every other method fails with `host_outdated` until the user agrees and the app sends `host.replace`. If he declines, nothing is ended. |
+
+Busy means that terminals or agents are running.
+
+The control socket has three commands that **must never change**: `attach`, `status`, and `shutdown`. They let a new version talk to an old host. Each is one line of JSON, answered with one line of status. A refused command gets no answer.
 
 A host with no terminals, no agents, and no connected app exits after 10 minutes.
 
@@ -80,10 +93,12 @@ A host with no terminals, no agents, and no connected app exits after 10 minutes
 Any app with `INTERNET` permission can connect to a loopback port, and can see that it is open. Both sides must prove they know the secret before either sends anything else.
 
 ```text
-host → app   HOST, version, nonce_h (32 bytes)
-app  → host  nonce_a (32 bytes), HMAC(secret, "lace-app"  | version | nonce_h | nonce_a)
-host → app                       HMAC(secret, "lace-host" | version | nonce_h | nonce_a)
+host → app   HOST <version> <nonce_h>
+app  → host  APP <nonce_a> <HMAC(secret, "lace-app"  | version | nonce_h | nonce_a)>
+host → app   OK <HMAC(secret, "lace-host" | version | nonce_h | nonce_a)>
 ```
+
+Each step is one line of at most 256 bytes. Nonces and results are 32 bytes in lowercase hex. The version is little endian, 4 bytes, inside the HMAC. Frames start right after the last line.
 
 - HMAC-SHA256, compared in constant time.
 - The secret works for one connection and expires after 30 seconds. The boot token works once.
@@ -100,23 +115,29 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 | Kind | Payload |
 |---|---|
 | `request`, `response`, `event` | JSON |
+| `cancel` | Empty. The answer still arrives, because work that changes files is never dropped halfway. |
 | `data` | Raw bytes for the stream: file content, terminal output |
 | `credit` | Number of bytes the receiver can take |
-| `end`, `cancel` | Empty, or a JSON error |
+| `end` | Empty, or a JSON error |
 
-- A frame is at most 64 KB. Larger content becomes a stream.
+- `data`, `credit`, `end`, and events are not implemented yet. They arrive with file content in Phase 2.
+- A frame is at most 64 KB. A longer JSON message is split, and every part except the last has bit `0x80` set in its kind. Joined messages are at most 16 MB. Larger content becomes a stream.
+- The side that sends a request picks its stream id. Both sides number their own requests.
+- A malformed frame closes the connection.
 - Each stream has its own credit, starting at 256 KB. A terminal that prints without end must not delay a file save.
 - Control frames go before data frames in the send queue.
 - JSON is used because it is easy to log and both sides are rarely busy with it. Large or frequent data uses `data` frames.
 - Unknown fields are ignored. An unknown method returns `unsupported`.
-- Paths are bytes on Linux. Send them as UTF-8, and give names that are not UTF-8 an opaque id so they can still be shown, renamed, and deleted.
+- Paths are bytes on Linux. Send them as a JSON string. Names that are not UTF-8 are sent as `{"raw": "<hex>"}` so they can still be shown, renamed, and deleted.
 
 ## Methods
 
+Implemented so far: the host area and `fs.list`. The rest is the plan.
+
 | Area | Methods |
 |---|---|
-| Host | `host.info`, `host.ping`, `host.shutdown` |
-| Files | `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.create`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.restore`, `fs.archive` |
+| Host | `host.info`, `host.ping`, `host.shutdown`, `host.replace` |
+| Files | `fs.list` (`~` or absolute paths, at most 50,000 entries), `fs.stat`, `fs.read`, `fs.write`, `fs.create`, `fs.mkdir`, `fs.rename`, `fs.copy`, `fs.trash`, `fs.restore`, `fs.archive` |
 | Watching | `watch.set` (the full set of watched paths), event `watch.changed` |
 | Finding | `find.files`, `find.text`, `find.replace` |
 | Git | `git.status`, `git.diff`, `git.stage`, `git.unstage`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (fetch, pull, push, clone, with progress) |
@@ -138,7 +159,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees.
 
-`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_empty`, `too_large`, `untrusted`, `unsupported`, `cancelled`, `tool_missing`, `internal`
+`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_empty`, `too_large`, `untrusted`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
 
 ## Changing the protocol
 

@@ -4,8 +4,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 0, not started. Only planning documents exist.
-- **Next task:** create the Cargo workspace with `lace-proto`, `lace-client`, and `lace-host`.
+- **Phase:** 0. The Rust side is done and tested in Termux with the real script and a real host process. Both ends ran inside Termux, so the connection from a separate app is still unproven.
+- **Next task:** `lace-jni` and the minimal app, then the APK build in CI.
 - **Waiting for the owner:** before the first signed APK, he must approve a signing key and the GitHub secrets.
 
 ## Measurements
@@ -27,6 +27,7 @@ Nothing yet.
 |---|---|
 | Starting the host from a separate app is untested | Read in Termux's documentation and source only. Phase 0. |
 | `opencode acp` does not answer `session/new` | OpenCode 2.5.1, two tries of 60 seconds, one in an empty folder. `initialize` works. Phase 5 gate. |
+| A full disk during installation is untested | The script handles it, but Termux offers no simple way to simulate it |
 | Crates were compiled in Termux, not with the NDK | CI in Phase 0 and 1 will show |
 
 ## Changes to the plan
