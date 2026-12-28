@@ -575,6 +575,7 @@ dependencies = [
  "jni",
  "lace-client",
  "lace-editor",
+ "lace-term",
  "serde_json",
  "tokio",
 ]

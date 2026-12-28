@@ -6,6 +6,7 @@ use jni::errors::Error;
 
 mod editor;
 mod host;
+mod terminal;
 
 fn next_handle() -> i64 {
     static NEXT: AtomicI64 = AtomicI64::new(1);

@@ -5,3 +5,6 @@
 -keep class io.github.theaeltra.lacecode.editor.NativeEditor {
     native <methods>;
 }
+-keep class io.github.theaeltra.lacecode.terminal.NativeTerminal {
+    native <methods>;
+}
