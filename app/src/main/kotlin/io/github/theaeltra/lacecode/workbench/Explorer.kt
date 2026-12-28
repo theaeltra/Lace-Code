@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,9 +21,19 @@ import kotlinx.coroutines.launch
 /** Paths that wait for Paste. */
 internal class Clip(val paths: List<HostPath>, val isCut: Boolean)
 
-/** Asks what to do with something that has the same name. Null means stop. */
-internal class ConflictQuestion(val name: String) {
-    val answer = CompletableDeferred<OnConflict?>()
+/** What to do with something that has the same name. */
+internal enum class ConflictChoice(val onConflict: OnConflict?) {
+    Replace(OnConflict.Replace),
+    KeepBoth(OnConflict.KeepBoth),
+    Skip(null),
+    Stop(null),
+}
+
+internal class ConflictAnswer(val choice: ConflictChoice, val forAll: Boolean = false)
+
+/** [isSeveral] says that more items follow, which the answer can cover too. */
+internal class ConflictQuestion(val name: String, val isSeveral: Boolean = false) {
+    val answer = CompletableDeferred<ConflictAnswer>()
 }
 
 /** The tree of a project and everything that changes files in it. Only for the main thread. */
@@ -292,65 +303,77 @@ internal class Explorer(
 
     private class Done(val from: HostPath, val to: HostPath, val replaced: String?)
 
+    private enum class Kind(@StringRes val failed: Int, @StringRes val one: Int, @StringRes val many: Int) {
+        Copy(R.string.could_not_copy, R.string.copied_one, R.string.copied_many),
+        Move(R.string.could_not_move, R.string.moved_one, R.string.moved_many),
+        Import(R.string.could_not_import, R.string.imported_one, R.string.imported_many),
+    }
+
     fun transfer(paths: List<HostPath>, folder: HostPath, isCopy: Boolean) {
         stopMarking()
-        scope.launch {
-            val done = mutableListOf<Done>()
-            var problem: Message? = null
-            for (path in paths) {
-                if (path.parent == folder && !isCopy) continue
+        scope.launch { transfer(paths, folder, if (isCopy) Kind.Copy else Kind.Move, null) }
+    }
+
+    /** Moves [items] from outside the project into [folder]. [problem] is what went wrong before. */
+    suspend fun adopt(items: List<HostPath>, folder: HostPath, problem: Message?) =
+        transfer(items, folder, Kind.Import, problem)
+
+    private suspend fun transfer(paths: List<HostPath>, folder: HostPath, kind: Kind, before: Message?) {
+        val done = mutableListOf<Done>()
+        var problem = before
+        var always: ConflictChoice? = null
+        for ((index, path) in paths.withIndex()) {
+            if (path.parent == folder && kind == Kind.Move) continue
+            val to = folder.child(path.name)
+            try {
                 try {
-                    done += transfer(path, folder.child(path.name), isCopy) ?: break
+                    done += send(path, to, kind, if (path == to) OnConflict.KeepBoth else OnConflict.Fail)
                 } catch (error: HostException) {
-                    val text = if (isCopy) R.string.could_not_copy else R.string.could_not_move
-                    problem = Message(text, HostText.display(path.name), Message.reason(error))
-                    break
+                    if (error.code != "exists") throw error
+                    val choice = always ?: ask(to.name, isSeveral = index < paths.lastIndex).let {
+                        if (it.forAll) always = it.choice
+                        it.choice
+                    }
+                    if (choice == ConflictChoice.Stop) break
+                    done += send(path, to, kind, choice.onConflict ?: continue)
                 }
+            } catch (error: HostException) {
+                problem = Message(kind.failed, HostText.display(path.name), Message.reason(error))
+                break
             }
-            if (done.isEmpty()) {
-                problem?.let { notices.show(it) }
-                return@launch
-            }
-            expand(folder)
-            (paths.mapNotNull { it.parent } + folder).toSet().filter { it in contents }.forEach(::load)
-            reveal(done.last().to)
-            val action = NoticeAction(R.string.undo) { undo(done, isCopy) }
-            val name = HostText.display(done.first().from.name)
-            val message = when {
-                done.size > 1 -> Message(if (isCopy) R.string.copied_many else R.string.moved_many, done.size)
-                else -> Message(if (isCopy) R.string.copied_one else R.string.moved_one, name)
-            }
-            // After a failure halfway, Undo takes back what came before it.
-            notices.show(problem ?: message, action)
         }
+        if (done.isEmpty()) {
+            problem?.let { notices.show(it) }
+            return
+        }
+        expand(folder)
+        (paths.mapNotNull { it.parent } + folder).toSet().filter { it in contents }.forEach(::load)
+        reveal(done.last().to)
+        val message = when {
+            done.size > 1 -> Message(kind.many, done.size)
+            else -> Message(kind.one, HostText.display(done.first().from.name))
+        }
+        // After a failure halfway, Undo takes back what came before it.
+        notices.show(problem ?: message, NoticeAction(R.string.undo) { undo(done, isNew = kind != Kind.Move) })
     }
 
-    /** Null when the user stopped it. */
-    private suspend fun transfer(from: HostPath, to: HostPath, isCopy: Boolean): Done? {
-        val onConflict = if (from == to) OnConflict.KeepBoth else OnConflict.Fail
-        return try {
-            send(from, to, isCopy, onConflict)
-        } catch (error: HostException) {
-            if (error.code != "exists") throw error
-            send(from, to, isCopy, ask(to.name) ?: return null)
+    private suspend fun send(from: HostPath, to: HostPath, kind: Kind, onConflict: OnConflict): Done {
+        if (kind == Kind.Move) {
+            return editors.whileIdle(listOf(from, to)) {
+                val moved = files.rename(from, to, onConflict)
+                onMoved(from, moved.path)
+                Done(from, moved.path, moved.replaced)
+            }
         }
+        val moved = editors.whileIdle(listOf(to)) {
+            if (kind == Kind.Copy) files.copy(from, to, onConflict) else files.rename(from, to, onConflict)
+        }
+        if (moved.replaced != null) editors.check(listOf(moved.path))
+        return Done(from, moved.path, moved.replaced)
     }
 
-    private suspend fun send(from: HostPath, to: HostPath, isCopy: Boolean, onConflict: OnConflict): Done {
-        if (isCopy) {
-            val moved = editors.whileIdle(listOf(to)) { files.copy(from, to, onConflict) }
-            if (moved.replaced != null) editors.check(listOf(moved.path))
-            return Done(from, moved.path, moved.replaced)
-        }
-        return editors.whileIdle(listOf(from, to)) {
-            val moved = files.rename(from, to, onConflict)
-            onMoved(from, moved.path)
-            Done(from, moved.path, moved.replaced)
-        }
-    }
-
-    private suspend fun ask(name: String): OnConflict? {
-        val question = ConflictQuestion(HostText.display(name))
+    private suspend fun ask(name: String, isSeveral: Boolean): ConflictAnswer {
+        val question = ConflictQuestion(HostText.display(name), isSeveral)
         this.question = question
         try {
             return question.answer.await()
@@ -359,9 +382,10 @@ internal class Explorer(
         }
     }
 
-    private fun undo(done: List<Done>, isCopy: Boolean) = attempt {
+    /** [isNew] items had no other place before. */
+    private fun undo(done: List<Done>, isNew: Boolean) = attempt {
         for (item in done.asReversed()) {
-            if (isCopy) {
+            if (isNew) {
                 editors.whileIdle(listOf(item.to)) {
                     files.trash(item.to)
                     editors.onDeleted(item.to)
@@ -374,6 +398,11 @@ internal class Explorer(
             }
             item.replaced?.let { files.restore(it) }
         }
+    }
+
+    fun isFolder(path: HostPath): Boolean {
+        val siblings = path.parent?.let { contents[it] } as? Contents.Loaded
+        return path == root || siblings?.entries.orEmpty().any { it.name == path.name && it.isFolder }
     }
 
     fun delete(paths: List<HostPath>) {

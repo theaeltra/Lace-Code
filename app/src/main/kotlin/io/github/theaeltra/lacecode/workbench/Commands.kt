@@ -168,6 +168,18 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("explorer.newFolder", R.string.new_folder, isEnabled = hasProject, run = explorer {
             startNew(NameKind.NewFolder, targetFolder())
         }),
+        WorkbenchCommand("explorer.upload", R.string.import_files, isEnabled = hasProject, run = explorer {
+            workbench.transfers.importFiles(targetFolder())
+        }),
+        WorkbenchCommand("lace.importFolder", R.string.import_folder, isEnabled = hasProject, run = explorer {
+            workbench.transfers.importFolder(targetFolder())
+        }),
+        WorkbenchCommand("lace.exportProject", R.string.export_project, isEnabled = hasProject, run = explorer {
+            workbench.transfers.export(listOf(root))
+        }),
+        WorkbenchCommand("lace.shareFile", R.string.share_file, isEnabled = hasText) {
+            workbench.activeFile?.let { workbench.transfers.share(listOf(it.path)) }
+        },
         WorkbenchCommand(
             "workbench.files.action.refreshFilesExplorer",
             R.string.refresh_explorer,
@@ -192,6 +204,8 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         selected("renameFile", R.string.rename) { startRename(it.path, it.isFolder) },
         selected("lace.selectItems", R.string.select) { startMarking(it.path) },
         chosen("lace.moveTo", R.string.move_to) { workbench.moveTo(it) },
+        chosen("lace.share", R.string.share) { workbench.transfers.share(it) },
+        chosen("explorer.download", R.string.export) { workbench.transfers.export(it) },
         chosen("deleteFile", R.string.delete) { delete(it) },
         chosen("filesExplorer.cut", R.string.cut) { cut(it) },
         chosen("filesExplorer.copy", R.string.copy) { copy(it) },

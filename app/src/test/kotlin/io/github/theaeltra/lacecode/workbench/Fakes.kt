@@ -12,6 +12,7 @@ import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.Moved
 import io.github.theaeltra.lacecode.host.OnConflict
+import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -151,19 +152,25 @@ internal class FakeFiles : HostFiles {
 
     override suspend fun rename(from: HostPath, to: HostPath, onConflict: OnConflict): Moved {
         check()
-        val replaced = clear(to, onConflict)
-        for ((path, bytes) in take(from)) content[HostPath(path).moved(from, to).text] = bytes
-        if (folders.remove(from.text)) folders += to.text
-        return Moved(to, replaced)
+        val target = freeName(to, onConflict)
+        val replaced = clear(target, onConflict)
+        for ((path, bytes) in take(from)) content[HostPath(path).moved(from, target).text] = bytes
+        val moving = folders.filter { HostPath(it).isIn(from) }
+        folders.removeAll(moving.toSet())
+        moving.forEach { folders += HostPath(it).moved(from, target).text }
+        return Moved(target, replaced)
     }
 
     override suspend fun copy(from: HostPath, to: HostPath, onConflict: OnConflict): Moved {
         check()
-        val target = if (onConflict == OnConflict.KeepBoth && to.text in content) HostPath("${to.text} copy") else to
+        val target = freeName(to, onConflict)
         val replaced = clear(target, onConflict)
         content[target.text] = content[from.text] ?: fail("not_found")
         return Moved(target, replaced)
     }
+
+    private fun freeName(path: HostPath, onConflict: OnConflict) =
+        if (onConflict == OnConflict.KeepBoth && path.text in content) HostPath("${path.text} copy") else path
 
     private fun clear(path: HostPath, onConflict: OnConflict): String? {
         if (path.text !in content) return null
@@ -197,4 +204,37 @@ internal class FakeFiles : HostFiles {
     }
 
     override suspend fun watch(folders: List<HostPath>) = check()
+
+    override suspend fun stage(): HostPath {
+        check()
+        folders += "/stage"
+        return HostPath("/stage")
+    }
+
+    override suspend fun unstage(path: HostPath) {
+        check()
+        content.keys.removeAll { HostPath(it).isIn(path) }
+        folders.removeAll { HostPath(it).isIn(path) }
+    }
+
+    override suspend fun upload(path: HostPath, open: () -> InputStream, onSent: (Int) -> Unit) {
+        check()
+        saveFailure?.let { fail(it) }
+        val bytes = open().use { it.readBytes() }
+        if (path.text in content) fail("exists")
+        if (path.parent?.text !in folders) fail("not_found")
+        content[path.text] = bytes
+        onSent(bytes.size)
+    }
+
+    override suspend fun download(path: HostPath, sink: (ByteArray) -> Unit) {
+        check()
+        sink(content[path.text] ?: fail("not_found"))
+    }
+
+    override suspend fun archive(paths: List<HostPath>, skipIgnored: Boolean, sink: (ByteArray) -> Unit): Int {
+        check()
+        sink(ByteArray(1))
+        return 0
+    }
 }

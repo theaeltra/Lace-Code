@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -44,7 +46,6 @@ import androidx.compose.ui.window.Dialog
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostText
-import io.github.theaeltra.lacecode.host.OnConflict
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
 @Composable
@@ -54,6 +55,7 @@ internal fun Dialogs(workbench: Workbench) {
     val question = project?.explorer?.question
     if (project != null && closing != null) CloseDialog(project.editors, closing)
     if (question != null) ConflictDialog(question)
+    workbench.transfers.question?.let { ExportDialog(workbench.transfers, it) }
     if (workbench.isPaletteOpen) Palette(workbench)
     if (workbench.isStatusOpen) StatusSheet(workbench)
     if (workbench.isAboutOpen) About { workbench.isAboutOpen = false }
@@ -77,19 +79,63 @@ private fun CloseDialog(editors: Editors, file: OpenFile) {
 
 @Composable
 private fun ConflictDialog(question: ConflictQuestion) {
-    val answer = { choice: OnConflict? -> question.answer.complete(choice) }
+    var forAll by remember(question) { mutableStateOf(false) }
+    val answer = { choice: ConflictChoice ->
+        question.answer.complete(ConflictAnswer(choice, forAll))
+        Unit
+    }
     AlertDialog(
-        onDismissRequest = { answer(null) },
-        title = { Text(stringResource(R.string.item_exists, HostText.display(question.name))) },
-        text = { Text(stringResource(R.string.replaced_goes_to_trash)) },
-        confirmButton = { TextAction(R.string.replace) { answer(OnConflict.Replace) } },
+        onDismissRequest = { answer(ConflictChoice.Stop) },
+        title = { Text(stringResource(R.string.item_exists, question.name)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.replaced_goes_to_trash))
+                if (question.isSeveral) CheckRow(R.string.do_this_for_all, forAll) { forAll = it }
+            }
+        },
+        confirmButton = { TextAction(R.string.replace) { answer(ConflictChoice.Replace) } },
         dismissButton = {
             Row {
-                TextAction(R.string.keep_both) { answer(OnConflict.KeepBoth) }
-                TextAction(R.string.cancel) { answer(null) }
+                TextAction(R.string.keep_both) { answer(ConflictChoice.KeepBoth) }
+                if (question.isSeveral) {
+                    TextAction(R.string.skip) { answer(ConflictChoice.Skip) }
+                } else {
+                    TextAction(R.string.cancel) { answer(ConflictChoice.Stop) }
+                }
             }
         },
     )
+}
+
+@Composable
+private fun ExportDialog(transfers: Transfers, question: ExportQuestion) {
+    var skipIgnored by remember(question) { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = { transfers.question = null },
+        title = { Text(stringResource(if (question.isShare) R.string.share_as_zip else R.string.export_as_zip)) },
+        text = { CheckRow(R.string.leave_out_ignored, skipIgnored) { skipIgnored = it } },
+        confirmButton = {
+            TextAction(if (question.isShare) R.string.share else R.string.export) {
+                transfers.answer(question, skipIgnored)
+            }
+        },
+        dismissButton = { TextAction(R.string.cancel) { transfers.question = null } },
+    )
+}
+
+@Composable
+private fun CheckRow(@StringRes label: Int, isChecked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(isChecked, role = Role.Checkbox, onValueChange = onChange)
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = isChecked, onCheckedChange = null)
+        Text(stringResource(label), Modifier.weight(1f))
+    }
 }
 
 @Composable

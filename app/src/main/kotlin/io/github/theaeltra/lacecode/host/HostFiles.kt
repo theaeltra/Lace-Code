@@ -1,6 +1,7 @@
 package io.github.theaeltra.lacecode.host
 
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,6 +53,20 @@ interface HostFiles {
 
     /** Replaces the folders to watch. */
     suspend fun watch(folders: List<HostPath>)
+
+    /** A new private folder for files on their way in. It disappears with the connection. */
+    suspend fun stage(): HostPath
+
+    suspend fun unstage(path: HostPath)
+
+    /** Writes a new file. [open] and [onSent] run on a worker thread, and errors of [open] are thrown here. */
+    suspend fun upload(path: HostPath, open: () -> InputStream, onSent: (Int) -> Unit)
+
+    /** Reads a file of any size into [sink], on a worker thread. */
+    suspend fun download(path: HostPath, sink: (ByteArray) -> Unit)
+
+    /** Packs [paths] as a ZIP file into [sink]. Returns how many items could not be read. */
+    suspend fun archive(paths: List<HostPath>, skipIgnored: Boolean, sink: (ByteArray) -> Unit): Int
 }
 
 internal class RemoteFiles(private val connection: () -> HostConnection?) : HostFiles {
@@ -121,9 +136,30 @@ internal class RemoteFiles(private val connection: () -> HostConnection?) : Host
     override suspend fun restore(id: String) =
         HostPath(HostText.fromJson(host().request("fs.restore", JSONObject().put("id", id)).get("path")))
 
-    override suspend fun watch(folders: List<HostPath>) {
-        val paths = JSONArray()
-        folders.forEach { paths.put(it.json()) }
-        host().request("watch.set", JSONObject().put("paths", paths))
+    private fun paths(paths: List<HostPath>): JSONObject {
+        val array = JSONArray()
+        paths.forEach { array.put(it.json()) }
+        return JSONObject().put("paths", array)
     }
+
+    override suspend fun watch(folders: List<HostPath>) {
+        host().request("watch.set", paths(folders))
+    }
+
+    override suspend fun stage() = HostPath(HostText.fromJson(host().request("fs.stage").get("path")))
+
+    override suspend fun unstage(path: HostPath) {
+        host().request("fs.unstage", path(path))
+    }
+
+    override suspend fun upload(path: HostPath, open: () -> InputStream, onSent: (Int) -> Unit) {
+        host().write("fs.write", path(path).put("expected", "absent"), open, onSent)
+    }
+
+    override suspend fun download(path: HostPath, sink: (ByteArray) -> Unit) {
+        host().read("fs.read", path(path), sink)
+    }
+
+    override suspend fun archive(paths: List<HostPath>, skipIgnored: Boolean, sink: (ByteArray) -> Unit): Int =
+        host().read("fs.archive", paths(paths).put("skip_ignored", skipIgnored), sink).getInt("skipped")
 }

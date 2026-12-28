@@ -2,15 +2,17 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.host.HostPath
-import io.github.theaeltra.lacecode.host.OnConflict
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -119,7 +121,7 @@ class ExplorerTest {
         explorer.paste(src)
         until { explorer.question != null }
         assertEquals("old", files["/p/src/a.rs"])
-        explorer.question!!.answer.complete(OnConflict.Replace)
+        explorer.question!!.answer.complete(ConflictAnswer(ConflictChoice.Replace))
         until { files["/p/src/a.rs"] == "a" }
         undo()
         until { files["/p/a.rs"] == "a" && files["/p/src/a.rs"] == "old" }
@@ -131,7 +133,7 @@ class ExplorerTest {
         explorer.copy(listOf(a))
         explorer.paste(src)
         until { explorer.question != null }
-        explorer.question!!.answer.complete(null)
+        explorer.question!!.answer.complete(ConflictAnswer(ConflictChoice.Stop))
         until { explorer.question == null }
         assertEquals("old", files["/p/src/a.rs"])
         assertEquals("a", files["/p/a.rs"])
@@ -185,6 +187,52 @@ class ExplorerTest {
         files.content.remove("/p/a.rs")
         explorer.refresh()
         until { explorer.marked == null }
+    }
+
+    /** Puts two files where an import leaves them. The project already has both names. */
+    private suspend fun adoptTwo(explorer: Explorer, answer: ConflictAnswer) {
+        files["/p/c.rs"] = "c"
+        files["/stage/0/a.rs"] = "new a"
+        files["/stage/1/c.rs"] = "new c"
+        val adopted = CoroutineScope(currentCoroutineContext()).launch {
+            explorer.adopt(listOf(HostPath("/stage/0/a.rs"), HostPath("/stage/1/c.rs")), root, null)
+        }
+        until { explorer.question != null }
+        assertTrue(explorer.question!!.isSeveral)
+        explorer.question!!.answer.complete(answer)
+        adopted.join()
+    }
+
+    @Test
+    fun importingCanReplaceEverythingAndBeUndone() = run { explorer, _ ->
+        adoptTwo(explorer, ConflictAnswer(ConflictChoice.Replace, forAll = true))
+        assertEquals("new a", files["/p/a.rs"])
+        assertEquals("new c", files["/p/c.rs"])
+        undo()
+        until { files["/p/a.rs"] == "a" && files["/p/c.rs"] == "c" }
+    }
+
+    @Test
+    fun importingCanSkipWhatIsThere() = run { explorer, _ ->
+        adoptTwo(explorer, ConflictAnswer(ConflictChoice.Skip, forAll = true))
+        assertEquals("a", files["/p/a.rs"])
+        assertEquals("c", files["/p/c.rs"])
+        assertNull(notices.current)
+    }
+
+    @Test
+    fun importingCanKeepBoth() = run { explorer, _ ->
+        adoptTwo(explorer, ConflictAnswer(ConflictChoice.KeepBoth, forAll = true))
+        assertEquals("a", files["/p/a.rs"])
+        assertEquals("new a", files["/p/a.rs copy"])
+        assertEquals("new c", files["/p/c.rs copy"])
+    }
+
+    @Test
+    fun knowsWhatIsAFolder() = run { explorer, _ ->
+        assertTrue(explorer.isFolder(root))
+        assertTrue(explorer.isFolder(src))
+        assertFalse(explorer.isFolder(a))
     }
 
     @Test

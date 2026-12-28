@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +54,8 @@ import kotlin.math.roundToInt
 private val ItemMenu = listOf(
     "explorer.newFile",
     "explorer.newFolder",
+    "explorer.upload",
+    "lace.importFolder",
     "renameFile",
     "lace.duplicateFile",
     "lace.selectItems",
@@ -61,6 +64,8 @@ private val ItemMenu = listOf(
     "filesExplorer.copy",
     "filesExplorer.paste",
     "deleteFile",
+    "lace.share",
+    "explorer.download",
     "lace.copySelectedPath",
     "lace.copySelectedRelativePath",
 )
@@ -260,11 +265,14 @@ private fun DraggedItems(drag: TreeDrag) {
 
 @Composable
 private fun SelectionRow(workbench: Workbench, explorer: Explorer) {
+    var isMenuOpen by remember { mutableStateOf(false) }
+    val count = explorer.marked.orEmpty().size
+    val description = stringResource(R.string.selected_count, count)
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(Codicon.Close, R.string.stop_selecting, width = 40.dp) { explorer.stopMarking() }
         Text(
-            text = stringResource(R.string.selected_count, explorer.marked.orEmpty().size),
-            modifier = Modifier.weight(1f),
+            text = count.toString(),
+            modifier = Modifier.weight(1f).semantics { contentDescription = description },
             color = LaceTheme.colors["foreground"],
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -272,6 +280,15 @@ private fun SelectionRow(workbench: Workbench, explorer: Explorer) {
         IconAction(Codicon.Move, R.string.move_to, width = 40.dp) { workbench.moveTo(explorer.targets()) }
         IconAction(Codicon.Copy, R.string.copy, width = 40.dp) { explorer.copy(explorer.targets()) }
         IconAction(Codicon.Trash, R.string.delete, width = 40.dp) { explorer.delete(explorer.targets()) }
+        Box {
+            IconAction(Codicon.More, R.string.more, width = 40.dp) { isMenuOpen = true }
+            CommandMenu(
+                workbench,
+                isMenuOpen,
+                { isMenuOpen = false },
+                listOf("lace.share", "explorer.download", "filesExplorer.cut"),
+            )
+        }
     }
 }
 
@@ -309,6 +326,9 @@ private fun ProjectRow(workbench: Workbench, project: Project) {
                 ids = listOf(
                     "workbench.files.action.collapseExplorerFolders",
                     "filesExplorer.paste",
+                    "explorer.upload",
+                    "lace.importFolder",
+                    "lace.exportProject",
                     "workbench.action.files.openFolder",
                     "workbench.action.closeFolder",
                 ),

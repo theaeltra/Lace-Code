@@ -1,5 +1,7 @@
 package io.github.theaeltra.lacecode.host
 
+import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
@@ -69,15 +71,29 @@ class HostConnection private constructor(private val handle: Long) {
 
     /** A request that sends [content]. */
     suspend fun write(method: String, params: JSONObject, content: ByteArray): JSONObject =
-        stream(method, params) { id ->
-            var start = 0
-            while (start < content.size) {
-                val end = minOf(start + CHUNK, content.size)
-                if (!NativeHost.push(handle, id, content.copyOfRange(start, end))) return@stream
-                start = end
+        write(method, params, { ByteArrayInputStream(content) })
+
+    /**
+     * A request that sends everything from [open], which runs on a worker thread. When reading fails, the host gets
+     * a cut off request and drops what it has. [onSent] gets the size of each part.
+     */
+    suspend fun write(
+        method: String,
+        params: JSONObject,
+        open: () -> InputStream,
+        onSent: (Int) -> Unit = {},
+    ): JSONObject = stream(method, params) { id ->
+        open().use { source ->
+            val part = ByteArray(CHUNK)
+            while (true) {
+                val size = source.read(part)
+                if (size < 0) break
+                if (!NativeHost.push(handle, id, part.copyOf(size))) return@stream
+                onSent(size)
             }
-            NativeHost.finish(handle, id)
         }
+        NativeHost.finish(handle, id)
+    }
 
     private suspend fun stream(method: String, params: JSONObject, transfer: (Long) -> Unit): JSONObject {
         val id = nextId.getAndIncrement()

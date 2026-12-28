@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     private val switching = Mutex()
 
     val notices = Notices()
+    val transfers = Transfers(context, scope, this)
     var hostState by mutableStateOf(HostState())
         private set
     var state by mutableStateOf(AppState())
@@ -132,7 +134,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
     }
 
-    private suspend fun open(root: HostPath): Boolean = switching.withLock {
+    suspend fun open(root: HostPath): Boolean = switching.withLock {
         if (project?.root == root) return@withLock true
         if (!leaveProject()) return@withLock false
         update { opened(root) }
@@ -180,6 +182,15 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     }
 
     /** Asks for a folder and moves [paths] there. */
+    fun askForFolder(@StringRes title: Int, @StringRes confirm: Int, onPick: (HostPath) -> Unit) {
+        val home = state.home ?: return
+        hideKeyboard()
+        browser = FolderBrowser(scope, host.files, home, title, confirm) { picked ->
+            closeBrowser()
+            onPick(picked)
+        }.also { it.start(listOfNotNull(project?.explorer?.targetFolder(), state.browsed, it.projects, home)) }
+    }
+
     fun moveTo(paths: List<HostPath>) {
         val explorer = project?.explorer ?: return
         val home = state.home ?: return

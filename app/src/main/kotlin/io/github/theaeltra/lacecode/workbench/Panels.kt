@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -147,21 +150,48 @@ internal fun ConnectionBanner(workbench: Workbench) {
 }
 
 @Composable
+private fun Modifier.floating() = this
+    .fillMaxWidth()
+    .padding(8.dp)
+    .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.small)
+    .background(LaceTheme.colors["notifications.background"], MaterialTheme.shapes.small)
+    .padding(start = 16.dp)
+
+/** A running import or export. Quick ones never show up here. */
+@Composable
+internal fun TransferBar(transfers: Transfers, modifier: Modifier = Modifier) {
+    val transfer = transfers.current ?: return
+    var isShown by remember(transfer) { mutableStateOf(false) }
+    var bytes by remember(transfer) { mutableLongStateOf(0L) }
+    LaunchedEffect(transfer) {
+        delay(1_000)
+        isShown = true
+        while (true) {
+            bytes = transfer.bytes.get()
+            delay(250)
+        }
+    }
+    if (!isShown) return
+
+    val size = Formatter.formatShortFileSize(LocalContext.current, bytes)
+    Row(modifier.floating().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(transfer.label, size),
+            modifier = Modifier.weight(1f),
+            color = LaceTheme.colors["foreground"],
+        )
+        if (transfer.canCancel) TextAction(R.string.cancel) { transfer.job?.cancel() }
+    }
+}
+
+@Composable
 internal fun NoticeBar(notices: Notices, modifier: Modifier = Modifier) {
     val notice = notices.current ?: return
     LaunchedEffect(notice) {
         delay(8_000)
         notices.dismiss(notice)
     }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(8.dp)
-            .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.small)
-            .background(LaceTheme.colors["notifications.background"], MaterialTheme.shapes.small)
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier.floating(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = notice.message.text(),
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),

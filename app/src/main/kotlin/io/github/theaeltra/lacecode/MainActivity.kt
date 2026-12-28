@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
 import io.github.theaeltra.lacecode.editor.EditorTestScreen
 import io.github.theaeltra.lacecode.editor.EditorTestViewModel
 import io.github.theaeltra.lacecode.host.Termux
@@ -25,6 +26,7 @@ import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.workbench.Page
+import io.github.theaeltra.lacecode.workbench.SystemScreens
 import io.github.theaeltra.lacecode.workbench.WorkbenchScreen
 
 class MainActivity : ComponentActivity(), SetupActions {
@@ -37,10 +39,38 @@ class MainActivity : ComponentActivity(), SetupActions {
             host.onPermissionAnswer(granted, shouldShowRequestPermissionRationale(Termux.PERMISSION))
         }
 
+    private val pickFiles =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            workbench.transfers.onFilesPicked(uris)
+        }
+
+    private val pickFolder =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            workbench.transfers.onFolderPicked(tree)
+        }
+
+    /** With a more exact type, Android would add its own ending to names it does not know. */
+    private val createFile =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+            workbench.transfers.onFileCreated(uri)
+        }
+
+    private val screens = object : SystemScreens {
+        override fun pickFiles() = orExplain { pickFiles.launch(arrayOf("*/*")) }
+
+        override fun pickFolder() = orExplain { pickFolder.launch(null) }
+
+        override fun createFile(name: String) = orExplain { createFile.launch(name) }
+
+        override fun share(intent: Intent) = open(Intent.createChooser(intent, null))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
+        workbench.transfers.system = screens
+        if (savedInstanceState == null) receive(intent)
         setContent {
             LaceTheme {
                 when {
@@ -63,6 +93,35 @@ class MainActivity : ComponentActivity(), SetupActions {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (workbench.transfers.system === screens) workbench.transfers.system = null
+        super.onDestroy()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receive(intent)
+    }
+
+    /** Files or text that another app shares with this one. */
+    private fun receive(intent: Intent) {
+        // Opening the app from Recents repeats the intent that started it.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND ->
+                listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> return
+        }
+        workbench.transfers.onShared(
+            uris,
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+            intent.getStringExtra(Intent.EXTRA_SUBJECT),
+        )
     }
 
     private fun testEditor() {
@@ -123,9 +182,11 @@ class MainActivity : ComponentActivity(), SetupActions {
             .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
     }
 
-    private fun open(intent: Intent) {
+    private fun open(intent: Intent) = orExplain { startActivity(intent) }
+
+    private fun orExplain(launch: () -> Unit) {
         try {
-            startActivity(intent)
+            launch()
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.nothing_opens_this, Toast.LENGTH_LONG).show()
         }

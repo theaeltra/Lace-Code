@@ -86,7 +86,10 @@ internal fun WorkbenchScreen(workbench: Workbench) {
             project == null -> StartScreen(workbench)
             else -> Shell(workbench, project, isWide, drawerWidth)
         }
-        NoticeBar(workbench.notices, Modifier.align(Alignment.BottomCenter))
+        Column(Modifier.align(Alignment.BottomCenter)) {
+            TransferBar(workbench.transfers)
+            NoticeBar(workbench.notices)
+        }
         Dialogs(workbench)
     }
 }
@@ -201,6 +204,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                     "redo",
                     "editor.action.toggleWordWrap",
                     "copyFilePath",
+                    "lace.shareFile",
                     "workbench.action.closeActiveEditor",
                     "workbench.action.closeFolder",
                     "workbench.action.showCommands",
