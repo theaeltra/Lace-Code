@@ -100,7 +100,7 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 5: agent panel
 
-**Gate first.** `opencode acp` answers `session/new` on this phone, but only after its plugins are loaded: 112 seconds with the owner's three plugins, 15 seconds without. Still to do before building any interface: finish one full turn from a small Rust test: prompt, permission request, file change, end. If OpenCode cannot do it, repeat with another ACP agent.
+**Gate passed.** OpenCode 2.5.1 finished a full turn through the host in Termux with a free model: prompt, permission request, file change, end. The test is `opencode_finishes_a_turn` in `crates/lace-host/tests/agents.rs` and runs only by hand. `session/new` is slow, not stuck: 112 seconds with the owner's three plugins, 15 seconds without.
 
 - [x] ACP client in the host, with stored transcripts and replay (AGT-2, CON-6)
 - [ ] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4)

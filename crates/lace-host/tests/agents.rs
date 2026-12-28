@@ -38,6 +38,10 @@ struct Events {
 
 impl Events {
     async fn next(&mut self) -> Option<Value> {
+        self.next_within(TIMEOUT).await
+    }
+
+    async fn next_within(&mut self, limit: Duration) -> Option<Value> {
         loop {
             if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<u8> = self.buffer.drain(..=end).collect();
@@ -46,9 +50,7 @@ impl Events {
                 assert_eq!(event["n"], self.last);
                 return Some(event);
             }
-            let part = timeout(TIMEOUT, self.output.next())
-                .await
-                .expect("no event");
+            let part = timeout(limit, self.output.next()).await.expect("no event");
             self.buffer.extend(part?);
         }
     }
@@ -416,4 +418,77 @@ async fn a_turn_cut_off_by_the_end_of_the_host_is_closed() {
     timeout(TIMEOUT, setup.host.wait()).await.unwrap().unwrap();
     let stored = fs::read_to_string(&events_file).unwrap();
     assert!(stored.contains("host_stopped"));
+}
+
+/// One turn with the real OpenCode. It sends a prompt to a free model, so it
+/// only runs by hand: `cargo test -p lace-host --test agents -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "sends a prompt to a model"]
+async fn opencode_finishes_a_turn() {
+    const LONG: Duration = Duration::from_secs(300);
+    let model = std::env::var("LACE_TEST_MODEL")
+        .unwrap_or_else(|_| "opencode/deepseek-v4.1-flash-free".into());
+    let setup = Setup::new().await;
+    let config = json!({
+        "$schema": "https://opencode.ai/config.json",
+        "permissions": [
+            {"action": "edit", "resource": "*", "effect": "ask"},
+            {"action": "shell", "resource": "*", "effect": "ask"},
+        ],
+    });
+    fs::write(setup.phone.at("p/opencode.json"), config.to_string()).unwrap();
+    fs::write(setup.phone.at("p/note.txt"), "color = red\n").unwrap();
+    let command = vec!["opencode".into(), "acp".into()];
+    let session = setup.open_command(command).await.unwrap();
+    let mut events = setup.follow(&session, 0);
+    let ready = timeout(LONG, async {
+        while let Some(event) = events.next_within(LONG).await {
+            println!(
+                "{}",
+                event.to_string().chars().take(400).collect::<String>()
+            );
+            if event["state"] == "ready" || event["state"] == "failed" {
+                return event;
+            }
+        }
+        panic!("the events ended");
+    });
+    assert_eq!(ready.await.unwrap()["state"], "ready");
+    let option = AgentSetOptionParams {
+        id: session.clone(),
+        option: "model".into(),
+        value: json!(model),
+    };
+    setup.call::<AgentSetOption>(option).await.unwrap();
+    let text = "Change red to blue in note.txt with your edit tool. Change nothing else.";
+    setup.prompt(&session, text).await.unwrap();
+
+    let mut requests = 0;
+    loop {
+        let event = events.next_within(LONG).await.expect("the events ended");
+        println!(
+            "{}",
+            event.to_string().chars().take(1500).collect::<String>()
+        );
+        if event["kind"] == "request" {
+            requests += 1;
+            let options = event["params"]["options"].as_array().unwrap();
+            let once = options.iter().find(|option| option["kind"] == "allow_once");
+            let once = once.unwrap()["optionId"].as_str().unwrap();
+            assert_eq!(
+                fs::read_to_string(setup.phone.at("p/note.txt")).unwrap(),
+                "color = red\n"
+            );
+            setup.answer(&session, &event, once).await.unwrap();
+        }
+        if event["kind"] == "turn_end" {
+            assert_eq!(event["stop_reason"], "end_turn");
+            break;
+        }
+    }
+    assert!(requests > 0, "nothing was asked");
+    assert_eq!(
+        fs::read_to_string(setup.phone.at("p/note.txt")).unwrap(),
+        "color = blue\n"
+    );
 }

@@ -6,9 +6,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
-- **Done in Phase 5:** the ACP client in the host (`agent.*`), tested in Termux against a fake agent only.
-- **Next task:** the rest of the Phase 5 gate: one full turn with the real OpenCode through the host (prompt, permission request, file change, end). It sends a prompt to a model, so the owner must agree first. Then the chat view.
-- **Waiting for the owner:** his agreement to that turn. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), and the ACP client in the host (`agent.*`).
+- **Next task:** the chat view in the app (AGT-4), then permission requests and questions (AGT-5).
+- **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
