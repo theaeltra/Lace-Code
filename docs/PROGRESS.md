@@ -4,10 +4,10 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
-- **Done in Phase 2:** the host's file operations, and the app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The owner tested dev-15 and reports that all of it works. After that came selecting several items, dragging, Move to, import, export, sharing, the editing features (several cursors, line commands, auto-close, folding, brackets, find and replace, mouse, own key row), New Project, and the notice about shared storage. The logic behind saving, moving, and importing is covered by JVM tests in CI with a fake host.
-- **Next task:** everything in Phase 2 is built. Fix what the phone test finds. Phase 2 ends when the owner has edited a real project for a day and the four failure tests in the roadmap pass. Then Phase 3, the terminal.
-- **Waiting for the owner:** the tests below with dev-22, which was downloaded to `~/lace-code-apk` on 2026-12-29, a day of real use, and the screen-off test whenever it suits him.
+- **Phase:** 3, the terminal. The native editor view stays (Phase 1 gate, dev-9).
+- **Phase 2:** all tasks are built, and the owner reports that all of them work in dev-22. Two things of its "Done when" are open: a day of real use, and a full storage. He sent his report 14 minutes after the build, so the day has not passed yet. Ask him about it when 0.1 is ready.
+- **Next task:** the first unchecked one of Phase 3 in the roadmap.
+- **Waiting for the owner:** nothing blocks. The screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -33,10 +33,14 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | `lace-editor` with all Phase 2 editing features, same file: open, wrap, first colors | Termux, release build | 50 ms, 22 ms, 257 ms |
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
+| 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
+| 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
+| 2026-12 | Key press to screen, 176 characters | Phone, dev-22 | median 14.5 ms, 95th percentile 20.5 ms, max 27.4 ms |
+| 2026-12 | Open that file | Phone, dev-22 | 58 ms, in dev-9 12 ms. The cause was not looked into. |
 
 ## Confirmed on the phone
 
-Builds dev-4 to dev-15, Termux 0.118.3, Android 16:
+Builds dev-4 to dev-22, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
@@ -45,40 +49,14 @@ Builds dev-4 to dev-15, Termux 0.118.3, Android 16:
 - The owner reports that swiping the app away, Exit in Termux, and a force stop also work. No log for these.
 - Editor in dev-9: the owner reports typing, selection, and the test screen work, after being asked to try three keyboards. He did not name the keyboards.
 - App shell in dev-15: the owner tested opening, editing, saving, explorer actions with undo, the key row, killing the app with unsaved text, changes from outside, and rotation, and reports "everything looks normal". No log for these.
+- Rest of Phase 2 in dev-22: the owner was given a list with selecting, dragging, import, export, sharing, editing features, find and replace, own key row, New Project, shared storage, and the kill, stop, and outside change tests. He reports that he tested all of it and found nothing odd. No log except the measurements.
 
 ## Waiting for phone test
-
-Explorer, import, and export, new since dev-15:
-
-- Select several items, then move, copy, and delete them. Undo each.
-- Hold an item and drag it into another folder, also into a closed one and past the edge of the list.
-- Move to… with the folder browser.
-- Import several files, and a folder with subfolders. Import the same again and try Replace, Keep both, and Skip.
-- Share a file from another app into Lace Code, with and without an open project.
-- Export a file, a folder, and the whole project. Open the ZIP in another app.
-- Share a file from Lace Code to another app.
-- Cancel a large import. Nothing of it may stay in the project.
-
-Editing, new since dev-15:
-
-- Several cursors: Alt in the key row and then a tap, and Add Next Occurrence. Type, delete, and undo with them.
-- Move, copy, and delete lines, and toggle a comment.
-- Brackets and quotes close by themselves, with each keyboard he uses. Suggestions must not double them.
-- Fold and unfold with the arrows next to the line numbers.
-- Find and replace, also with a regular expression, Replace All, and undo.
-- Change the key row and hide it.
-- Measure in the editor test. Typing must be as fast as in dev-9.
-- A mouse or a hardware keyboard, only if he has one.
-
-Projects, new since dev-15:
-
-- New Project from the start screen.
-- Open a project on shared storage: the notice appears, and Copy to Termux home opens the copy.
 
 For the end of Phase 2:
 
 - A day of work on a real project without losing text.
-- Kill the app while typing, stop Termux while saving, and change an open file from Termux. Filling the storage was not simulated anywhere yet.
+- A full storage while saving. It was not simulated anywhere yet.
 
 From earlier phases:
 

@@ -63,15 +63,17 @@ The whole product depends on this, so it comes before any interface work.
 - [x] App shell from `docs/DESIGN.md`: title bar, tabs, drawer, status bar, key row, wide layouts
 - [x] Command registry, used by every menu and shortcut
 - [x] Start screen, folder browser, recents, restore of the last session (FIL-1, FIL-2)
-- [ ] Explorer with all file actions, drag, multi-select, trash, and undo (FIL-3 to FIL-5). Drag, multi-select, and Move to wait for the phone test. The rest is confirmed.
-- [ ] Import, share target, export (FIL-6, FIL-7). Built, waiting for the phone test.
+- [x] Explorer with all file actions, drag, multi-select, trash, and undo (FIL-3 to FIL-5)
+- [x] Import, share target, export (FIL-6, FIL-7)
 - [x] Watching, external changes, conflict choice (FIL-8, EDT-4). Compare comes with the diff view in Phase 4.
 - [x] Safe save and hot exit (EDT-2, EDT-3)
 - [x] Reconnect without losing state (CON-5)
-- [ ] Editing features and find in file (EDT-1, EDT-5, EDT-7 to EDT-11). Built, waiting for the phone test.
-- [ ] New empty project, shared storage notice (FIL-9 in part, FIL-10). Built, waiting for the phone test.
+- [x] Editing features and find in file (EDT-1, EDT-5, EDT-7 to EDT-11)
+- [x] New empty project, shared storage notice (FIL-9 in part, FIL-10)
 
 **Done when** the owner edits a real project for a day without losing text, and these pass: kill the app while typing, stop Termux while saving, fill the storage, and change an open file from Termux.
+
+The day of real use and the full storage are still open. Phase 3 goes on meanwhile.
 
 ## Phase 3: terminal, version 0.1
 
