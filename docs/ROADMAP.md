@@ -77,7 +77,7 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 
 ## Phase 3: terminal, version 0.1
 
-- [ ] PTYs in the host, with replay after reattach
+- [x] PTYs in the host, with replay after reattach
 - [ ] `lace-term` and the terminal view: colors, Unicode width, alternate screen, mouse, bracketed paste
 - [ ] IME and key row in the terminal, with Ctrl, Alt, Esc, and arrows
 - [ ] Several terminals, selection, links (TRM-1 to TRM-4)

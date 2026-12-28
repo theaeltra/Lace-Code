@@ -12,8 +12,8 @@ use lace_proto::control::{Command, Status};
 use lace_proto::{
     Empty, ErrorCode, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore,
     FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, HostInfo, HostInfoResult,
-    HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult, RpcError, WatchSet,
-    WatchSetResult,
+    HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose,
+    PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
+use crate::terminals::Terminals;
 use crate::watch::Watch;
 use crate::{VERSION, control, files};
 
@@ -39,6 +40,7 @@ struct Shared {
     paths: Paths,
     trash: files::Trash,
     staging: files::Staging,
+    terminals: Terminals,
     lock: Mutex<Option<Lock>>,
     outdated: Mutex<Option<Status>>,
     links: watch::Sender<Vec<Link>>,
@@ -50,6 +52,7 @@ impl Host {
         Self(Arc::new(Shared {
             trash: files::Trash::new(paths.trash(), paths.protected()),
             staging: files::Staging::new(paths.staging()),
+            terminals: Terminals::new(),
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),
@@ -103,6 +106,7 @@ impl Host {
         for link in &links {
             link.closed().await;
         }
+        self.0.terminals.close_all().await;
         if guard(&self.0.lock).is_some() {
             let _ = std::fs::remove_file(&self.0.paths.socket);
         }
@@ -141,12 +145,14 @@ impl Host {
         Ok(())
     }
 
-    /// Ends when nothing was connected for a while.
+    /// Ends when nothing was connected and no terminal ran for a while.
     async fn idle(&self) {
         let mut links = self.0.links.subscribe();
+        let mut terminals = self.0.terminals.running();
         loop {
-            // The sender lives in `self`.
+            // The senders live in `self`.
             let _ = links.wait_for(Vec::is_empty).await;
+            let _ = terminals.wait_for(|running| *running == 0).await;
             let limit = if guard(&self.0.lock).is_some() {
                 idle_limit()
             } else {
@@ -154,6 +160,7 @@ impl Host {
             };
             tokio::select! {
                 _ = links.wait_for(|links| !links.is_empty()) => {}
+                _ = terminals.wait_for(|running| *running > 0) => {}
                 () = tokio::time::sleep(limit) => return,
             }
         }
@@ -210,7 +217,7 @@ impl Host {
             protocol: PROTOCOL_VERSION,
             version: VERSION.into(),
             pid: std::process::id(),
-            terminals: 0,
+            terminals: *self.0.terminals.running().borrow(),
             agents: 0,
         }
     }
@@ -406,6 +413,36 @@ impl Handler for Methods {
                 })
                 .await
             }
+            PtyOpen::NAME => {
+                files::<PtyOpen>(params, move |params| {
+                    host.0.terminals.open(host.home(), &params)
+                })
+                .await
+            }
+            PtyAttach::NAME => {
+                answer::<PtyAttach, _>(params, |params| async move {
+                    let terminals = &host.0.terminals;
+                    terminals
+                        .attach(&params, &cancel, &mut input, &output)
+                        .await
+                })
+                .await
+            }
+            PtyResize::NAME => {
+                answer::<PtyResize, _>(params, |params| async move {
+                    host.0.terminals.resize(&params)?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            PtyClose::NAME => {
+                answer::<PtyClose, _>(params, |params| async move {
+                    host.0.terminals.close(&params.id).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            PtyList::NAME => files::<PtyList>(params, move |_| Ok(host.0.terminals.list())).await,
             _ => Err(RpcError::new(ErrorCode::Unsupported, method)),
         }
     }

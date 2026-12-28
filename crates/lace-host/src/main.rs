@@ -6,6 +6,7 @@ mod files;
 mod host;
 mod paths;
 mod start;
+mod terminals;
 mod watch;
 
 use std::process::ExitCode;

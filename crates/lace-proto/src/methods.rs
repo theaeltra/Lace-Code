@@ -59,6 +59,15 @@ methods! {
     FsUnstage = "fs.unstage" (PathParams) -> Empty;
     /// Replaces the set of folders this connection watches.
     WatchSet = "watch.set" (WatchSetParams) -> WatchSetResult;
+    /// Starts the user's shell in a new terminal.
+    PtyOpen = "pty.open" (PtyOpenParams) -> PtyOpenResult;
+    /// Takes keystrokes as input. The output starts with a [`PtyHeader`], then
+    /// sends what the terminal prints until the end named in the result.
+    PtyAttach = "pty.attach" (PtyAttachParams) -> PtyAttachResult;
+    PtyResize = "pty.resize" (PtyResizeParams) -> Empty;
+    /// Ends the programs of a terminal and forgets it.
+    PtyClose = "pty.close" (PtyParams) -> Empty;
+    PtyList = "pty.list" (Empty) -> PtyListResult;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -270,4 +279,116 @@ pub struct WatchChanged {
 
 impl WatchChanged {
     pub const NAME: &'static str = "watch.changed";
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyOpenParams {
+    pub folder: WirePath,
+    pub rows: u16,
+    pub columns: u16,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyOpenResult {
+    /// Never used again, also not by a later host.
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyParams {
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyAttachParams {
+    pub id: String,
+    /// How many bytes of this terminal the app already has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+}
+
+/// The first bytes `pty.attach` sends.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PtyHeader {
+    /// The offset of the first byte that follows. When it is above the one the
+    /// app asked for, what lies between is lost.
+    pub start: u64,
+    /// Output before this offset reached an app earlier. Questions of programs
+    /// in it were answered then, and must not be answered again.
+    pub seen: u64,
+}
+
+impl PtyHeader {
+    pub const LEN: usize = 16;
+
+    pub fn encode(self) -> [u8; Self::LEN] {
+        let mut bytes = [0; Self::LEN];
+        bytes[..8].copy_from_slice(&self.start.to_le_bytes());
+        bytes[8..].copy_from_slice(&self.seen.to_le_bytes());
+        bytes
+    }
+
+    pub fn decode(bytes: [u8; Self::LEN]) -> Self {
+        let number = |at: usize| {
+            let mut part = [0; 8];
+            part.copy_from_slice(&bytes[at..at + 8]);
+            u64::from_le_bytes(part)
+        };
+        Self {
+            start: number(0),
+            seen: number(8),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "end", rename_all = "snake_case")]
+pub enum PtyAttachResult {
+    /// The program ended, and all of its output was sent.
+    Exited(PtyExit),
+    /// The terminal was attached again elsewhere.
+    Replaced,
+    /// The app took no output for a while. The program goes on, and the app can
+    /// attach again with its offset.
+    Behind,
+}
+
+/// Both are missing when the end could not be observed.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct PtyExit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyResizeParams {
+    pub id: String,
+    pub rows: u16,
+    pub columns: u16,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct PtyListResult {
+    /// In the order they were opened.
+    pub terminals: Vec<PtyEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PtyEntry {
+    pub id: String,
+    /// The folder it was opened in.
+    pub folder: WirePath,
+    /// The program in the foreground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    /// Where that program is now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<WirePath>,
+    /// Something other than the shell runs in the foreground.
+    #[serde(default)]
+    pub busy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<PtyExit>,
 }

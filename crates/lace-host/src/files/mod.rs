@@ -85,7 +85,7 @@ fn cancelled() -> RpcError {
 }
 
 /// For names that must not exist yet.
-fn random_name() -> String {
+pub fn random_name() -> String {
     lace_proto::auth::random()[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))

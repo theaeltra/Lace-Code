@@ -6,6 +6,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 3, the terminal. The native editor view stays (Phase 1 gate, dev-9).
 - **Phase 2:** all tasks are built, and the owner reports that all of them work in dev-22. Two things of its "Done when" are open: a day of real use, and a full storage. He sent his report 14 minutes after the build, so the day has not passed yet. Ask him about it when 0.1 is ready.
+- **Done in Phase 3:** terminals in the host (`terminals.rs`), tested in Termux with a real shell.
 - **Next task:** the first unchecked one of Phase 3 in the roadmap.
 - **Waiting for the owner:** nothing blocks. The screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
