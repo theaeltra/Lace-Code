@@ -10,10 +10,10 @@ use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
-    Empty, ErrorCode, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore,
-    FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, HostInfo, HostInfoResult,
-    HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose,
-    PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult,
+    Empty, ErrorCode, FindFiles, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename,
+    FsRestore, FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, HostInfo,
+    HostInfoResult, HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION, PathResult,
+    PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -26,7 +26,7 @@ use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
-use crate::{VERSION, control, files};
+use crate::{VERSION, control, files, find};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
@@ -133,6 +133,7 @@ impl Host {
             host: self.clone(),
             watch: Arc::new(Watch::new(link.clone())),
             staged: Arc::default(),
+            names: Arc::default(),
         });
         self.0.links.send_modify(|links| links.push(link.clone()));
         let host = self.clone();
@@ -261,6 +262,7 @@ struct Methods {
     host: Host,
     watch: Arc<Watch>,
     staged: Arc<files::Staged>,
+    names: Arc<find::Names>,
 }
 
 impl Handler for Methods {
@@ -410,6 +412,13 @@ impl Handler for Methods {
                     }
                     failed.extend(watch.set(folders).into_iter().map(Into::into));
                     Ok(WatchSetResult { failed })
+                })
+                .await
+            }
+            FindFiles::NAME => {
+                let names = self.names.clone();
+                files::<FindFiles>(params, move |params| {
+                    names.find(host.home(), &params, &cancel)
                 })
                 .await
             }

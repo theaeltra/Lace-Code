@@ -80,7 +80,7 @@ fn modified_ms(metadata: &Metadata) -> i64 {
     }
 }
 
-fn cancelled() -> RpcError {
+pub fn cancelled() -> RpcError {
     RpcError::new(ErrorCode::Cancelled, "stopped by the app")
 }
 

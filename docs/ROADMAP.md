@@ -78,10 +78,10 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 ## Phase 3: terminal, version 0.1
 
 - [x] PTYs in the host, with replay after reattach
-- [ ] `lace-term` and the terminal view: colors, Unicode width, alternate screen, mouse, bracketed paste. Built, waiting for the phone test.
-- [ ] IME and key row in the terminal, with Ctrl, Alt, Esc, and arrows. Built, waiting for the phone test.
-- [ ] Several terminals, selection, links (TRM-1 to TRM-4). Built, waiting for the phone test.
-- [ ] One tap to open an agent TUI in the project (AGT-1). Built, waiting for the phone test.
+- [x] `lace-term` and the terminal view: colors, Unicode width, alternate screen, mouse, bracketed paste.
+- [x] IME and key row in the terminal, with Ctrl, Alt, Esc, and arrows.
+- [x] Several terminals, selection, links (TRM-1 to TRM-4).
+- [x] One tap to open an agent TUI in the project (AGT-1).
 - [x] Icon, version name, and install notes for 0.1. A tag `v0.1.0` gives the version name; tagging needs the owner's request.
 
 **Done when** `opencode`, `vim`, `htop`, and `lazygit` work, `cargo build` output stays smooth, and a running program is still there after Android closes the app.

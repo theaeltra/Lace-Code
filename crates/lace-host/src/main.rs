@@ -3,6 +3,7 @@
 
 mod control;
 mod files;
+mod find;
 mod host;
 mod paths;
 mod start;

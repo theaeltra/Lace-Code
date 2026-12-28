@@ -4,11 +4,11 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 3, the terminal. The native editor view stays (Phase 1 gate, dev-9).
-- **Phase 2:** all tasks are built, and the owner reports that all of them work in dev-22. Two things of its "Done when" are open: a day of real use, and a full storage. He sent his report 14 minutes after the build, so the day has not passed yet. Ask him about it when 0.1 is ready.
-- **Done in Phase 3:** everything is built: terminals in the host (`terminals.rs`, tested in Termux with a real shell), the grid (`lace-term`, unit tests), and the Kotlin panel. The terminal has never been seen on a phone.
-- **Next task:** fix what the phone test of the terminal shows. Then Phase 4.
-- **Waiting for the owner:** the terminal test below, a day of real use, and the screen-off test.
+- **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
+- **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
+- **Done in Phase 4:** `find.files` in the host (tested in Termux).
+- **Next task:** Command Palette and Quick Open in the app, then the rest of Phase 4 in order.
+- **Waiting for the owner:** a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -42,7 +42,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Confirmed on the phone
 
-Builds dev-4 to dev-22, Termux 0.118.3, Android 16:
+Builds dev-4 to dev-27, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
@@ -52,19 +52,9 @@ Builds dev-4 to dev-22, Termux 0.118.3, Android 16:
 - Editor in dev-9: the owner reports typing, selection, and the test screen work, after being asked to try three keyboards. He did not name the keyboards.
 - App shell in dev-15: the owner tested opening, editing, saving, explorer actions with undo, the key row, killing the app with unsaved text, changes from outside, and rotation, and reports "everything looks normal". No log for these.
 - Rest of Phase 2 in dev-22: the owner was given a list with selecting, dragging, import, export, sharing, editing features, find and replace, own key row, New Project, shared storage, and the kill, stop, and outside change tests. He reports that he tested all of it and found nothing odd. No log except the measurements.
+- Terminal in dev-27: the owner was given a list with typing, `opencode`, `vim`, `htop`, `lazygit`, long output, selecting and pasting, links, several terminals, swiping the app away, rotation, and emoji. He reports no problems. No log.
 
 ## Waiting for phone test
-
-Terminal, from dev-27:
-
-1. Open the terminal with its button in the title bar. Colors, prompt, and typing with each keyboard. Ctrl then C, Esc, Tab, and arrows from the key row.
-2. `opencode` through ✦, then `vim`, `htop`, `lazygit`, and `less` on a long file: borders without gaps, swipe to scroll, taps where the program uses the mouse.
-3. `cargo build` or another long output stays smooth. `yes` for 10 seconds while a file is saved.
-4. Select with a long press and the handles, copy, paste. Pasting several lines into a plain shell asks first.
-5. Tap `src/main.rs:10:5` in an error, and a `http://localhost` address.
-6. Several terminals, closing one that still runs something, and `exit`.
-7. Start something long, swipe Lace Code away, open it again: the program still runs and its output is there.
-8. Rotate the phone and open the keyboard while `opencode` runs. Emoji and Chinese text.
 
 For the end of Phase 2:
 

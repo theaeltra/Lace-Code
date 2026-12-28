@@ -11,6 +11,7 @@ lace-link.workspace = true
 lace-proto.workspace = true
 libc = "0.2.192"
 notify = "9.0.1"
+nucleo-matcher = { version = "0.3.1", default-features = false, features = ["unicode-casefold", "unicode-normalization"] }
 rustix = { version = "1.1.7", features = ["fs", "process", "pty", "termios"] }
 serde = "1.0.230"
 serde_json = "1.0.157"

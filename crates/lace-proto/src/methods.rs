@@ -59,6 +59,8 @@ methods! {
     FsUnstage = "fs.unstage" (PathParams) -> Empty;
     /// Replaces the set of folders this connection watches.
     WatchSet = "watch.set" (WatchSetParams) -> WatchSetResult;
+    /// Finds files by a few letters of their path. The best match comes first.
+    FindFiles = "find.files" (FindFilesParams) -> FindFilesResult;
     /// Starts the user's shell in a new terminal.
     PtyOpen = "pty.open" (PtyOpenParams) -> PtyOpenResult;
     /// Takes keystrokes as input. The output starts with a [`PtyHeader`], then
@@ -391,4 +393,36 @@ pub struct PtyEntry {
     pub busy: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<PtyExit>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindFilesParams {
+    pub folder: WirePath,
+    /// Letters in their order, with gaps allowed. Words separated by spaces must
+    /// all match.
+    pub query: String,
+    pub limit: u32,
+    /// Read the names again instead of using those of the last search.
+    #[serde(default)]
+    pub refresh: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FindFilesResult {
+    pub files: Vec<FoundFile>,
+    /// All matches, including those above the limit.
+    pub total: u32,
+    /// The project has more files than the host reads.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FoundFile {
+    /// Relative to the searched folder.
+    pub path: WirePath,
+    /// The matched letters as UTF-16 positions in the path. Empty for a name
+    /// that is not UTF-8.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matches: Vec<u32>,
 }

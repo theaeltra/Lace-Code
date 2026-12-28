@@ -133,7 +133,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, and terminals. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, and `find.files`. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -158,6 +158,7 @@ Implemented so far: the host, files, watching, and terminals. The rest is the pl
 - **`fs.stage`** gives this connection a private folder for an import. The app writes there and then moves each finished item with `fs.rename`, so half an import is never in the project. The host deletes the folder on `fs.unstage` or when the connection ends.
 - **`watch.set`** watches folders, not what is below them. It returns the folders it could not watch.
 - **`watch.changed`** only means "check again". The app then asks for the current state. If events overflow, the host sends a rescan event.
+- **`find.files`** ranks the files of a folder like Quick Open does. It follows `.gitignore` also outside a repository, and leaves out `.git` and `node_modules`. The host keeps the list of names per connection until `refresh` asks for a new one.
 - **`pty.open`** starts the user's login shell, through Termux's own `login` script. A terminal belongs to the host and not to the connection. It stays in `pty.list` after its shell ended, until `pty.close`, and the host keeps at most 16 of those.
 - **`pty.attach`** takes the last byte offset the app saw, or none for everything. Its input is what the user types. Its output starts with 16 bytes: the offset at which the following output starts and the highest offset any app has seen, both as little-endian `u64`. The host keeps the newest 1 MB per terminal, so a later start than asked for tells how much was lost. The app then resets the grid and triggers a resize so full-screen programs redraw. Queries of programs are answered only when they are after the seen offset, because the others have been answered.
 - **A terminal has one attachment.** A new one ends the old one. The answer tells why it ended: `exited` with a code or signal, `replaced`, or `behind` when the app took nothing for 5 seconds, for example because Android froze it. The app then attaches again.
