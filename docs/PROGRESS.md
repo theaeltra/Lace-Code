@@ -4,11 +4,10 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
-- **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
-- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`). Source Control, clone, and folder trust (`git/` in the host, `HostGit.kt`, `SourceControl.kt`, `SourceControlPane.kt`, `GitReview.kt`). Marks of changed lines beside the text (`gutter.rs`, `Gutter.kt`). Saved commands, tasks of `.vscode/tasks.json`, and the Run button (`TaskFile.kt`, `Tasks.kt`, `TasksDialog.kt`).
-- **Next task:** the phone test of Phase 4. Every task of the phase is built.
-- **Waiting for the owner:** the Phase 4 list below with dev-36, a day of real use and the screen-off test.
+- **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
+- **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
+- **Next task:** the Phase 5 gate: find out why `opencode acp` does not answer `session/new`, then finish one full turn from a small Rust test.
+- **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -46,7 +45,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Confirmed on the phone
 
-Builds dev-4 to dev-27, Termux 0.118.3, Android 16:
+Builds dev-4 to dev-36, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
@@ -57,29 +56,18 @@ Builds dev-4 to dev-27, Termux 0.118.3, Android 16:
 - App shell in dev-15: the owner tested opening, editing, saving, explorer actions with undo, the key row, killing the app with unsaved text, changes from outside, and rotation, and reports "everything looks normal". No log for these.
 - Rest of Phase 2 in dev-22: the owner was given a list with selecting, dragging, import, export, sharing, editing features, find and replace, own key row, New Project, shared storage, and the kill, stop, and outside change tests. He reports that he tested all of it and found nothing odd. No log except the measurements.
 - Terminal in dev-27: the owner was given a list with typing, `opencode`, `vim`, `htop`, `lazygit`, long output, selecting and pasting, links, several terminals, swiping the app away, rotation, and emoji. He reports no problems. No log.
+- Phase 4 in dev-36: the owner was given a list with Quick Open, project search and replace, breadcrumbs and symbols, Compare, folder trust, Source Control, clone, gutter marks, and the Run button. He reports that he tested it and that it is fine. No log.
 
 ## Waiting for phone test
 
-Phase 4, from dev-36:
-
-1. Tap the file name in the title bar, or press Ctrl+P: recent files first, then a few letters of a name, `name:12`, `:12`, and `>` for commands. The keyboard comes up, and after closing the cursor is back in the text.
-2. Search in the side bar, or Ctrl+Shift+F: results while typing, a tap opens the place. Limit it to a folder with the `…` button. Then replace one result, one file, and everything, and undo it. Try it also with a file that has unsaved text: the change must appear in the editor and Undo there must work.
-3. The row below the tabs shows folders, file, and the function around the cursor. Tap the file name there, or press Ctrl+Shift+O: all symbols of the file, a few letters narrow them. Jump to a few places and files, then use the back and forward arrows.
-4. Type in a file without saving, then change the same file from Termux. The banner has Compare: use one change from the disk, undo it, then Keep mine or Use disk version. Without a conflict, the same view is under `⋮`, Compare with Saved.
-5. Open a folder: the banner says that Git is off. Choose Trust. The explorer then shows letters and colors, and the status bar shows the branch.
-6. Source Control in the side bar, best in a test repository: open a changed file, stage one change, commit, and commit everything at once. Discard a file and undo it. Create a branch and switch back. Push and pull.
-7. Clone Repository on the start screen, with a public address and with a private one.
-8. Marks beside changed lines: green for new, blue for changed, a red wedge where lines are gone. They follow while typing, go away after staging, and a tap opens the comparison. Folding and selecting lines by the number still work.
-9. The Run button ▷: the first tap opens the list. Add a command, run it, and tap ▷ again: it runs in the same terminal. A task that still runs offers a restart. In a trusted folder with `.vscode/tasks.json`, its shell tasks are listed too. Hold ▷ for the list.
-
-For the end of Phase 2:
+After all phases, as the owner decided:
 
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
 
 From earlier phases:
 
-1. The host survives 30 minutes with the screen off. The owner reported all tests as done, but only 6 minutes lay between getting the list and his log, so this one is still open.
+1. The host survives 30 minutes with the screen off. The owner reported all tests as done, but only 6 minutes lay between getting the list and his log, so this one is still open. He tests it after all phases.
 2. Termux missing at first, and Lace Code installed before Termux. **Never ask the owner to test this on his phone:** uninstalling Termux deletes all his projects. Use another phone or an emulator.
 
 ## Open problems

@@ -73,7 +73,7 @@ The whole product depends on this, so it comes before any interface work.
 
 **Done when** the owner edits a real project for a day without losing text, and these pass: kill the app while typing, stop Termux while saving, fill the storage, and change an open file from Termux.
 
-The day of real use and the full storage are still open. Phase 3 goes on meanwhile.
+The day of real use and the full storage are still open. The owner tests them after all phases are built.
 
 ## Phase 3: terminal, version 0.1
 
@@ -88,13 +88,13 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 
 ## Phase 4: navigation, search, Git
 
-- [ ] Command Palette and Quick Open (NAV-1). Built, waiting for the phone test.
-- [ ] Project search and replace with preview (NAV-2). Built, waiting for the phone test.
-- [ ] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3). Built, waiting for the phone test.
-- [ ] Diff view, with Compare for conflicts (rest of EDT-4), reused later for agents. Built, waiting for the phone test.
-- [ ] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9). Built, waiting for the phone test.
-- [ ] Folder trust (SEC-1). Built, waiting for the phone test.
-- [ ] Tasks and the Run button (TRM-5). Built, waiting for the phone test.
+- [x] Command Palette and Quick Open (NAV-1).
+- [x] Project search and replace with preview (NAV-2).
+- [x] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3).
+- [x] Diff view, with Compare for conflicts (rest of EDT-4), reused later for agents.
+- [x] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9).
+- [x] Folder trust (SEC-1).
+- [x] Tasks and the Run button (TRM-5).
 
 **Done when** the owner can change, review, commit, and push from Lace without using the terminal.
 
