@@ -73,7 +73,7 @@ The host is not part of this path.
 
 ### Save
 
-1. The app sends the full content with the version the buffer was loaded from (`mtime`, size, and content hash).
+1. The app sends the full content with the version the buffer was loaded from (size and content hash).
 2. The host resolves symlinks and compares the version on disk. If it differs, it returns `conflict` and writes nothing.
 3. The host writes a temporary file in the same folder, syncs it, copies the permissions, renames it over the target, and syncs the folder.
 4. The app clears the dirty marker only if the buffer has not changed since the save started. Then it deletes the backup.

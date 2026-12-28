@@ -35,6 +35,26 @@ impl Paths {
             .create(&self.state)
     }
 
+    fn data(&self) -> PathBuf {
+        self.home.join(".local/share/lace-code")
+    }
+
+    pub fn trash(&self) -> PathBuf {
+        self.data().join("trash")
+    }
+
+    /// Folders that must not be moved or deleted, nor what contains them.
+    pub fn protected(&self) -> Vec<PathBuf> {
+        let mut paths = vec![
+            self.home.clone(),
+            self.data(),
+            self.state.clone(),
+            self.home.join("storage/shared"),
+        ];
+        paths.extend(std::env::var_os("PREFIX").map(PathBuf::from));
+        paths
+    }
+
     /// `None` while another process is the host. The system releases the lock
     /// even if that process is killed.
     pub fn try_lock(&self) -> io::Result<Option<Lock>> {
@@ -49,10 +69,7 @@ impl Paths {
     /// Removes the binaries of other versions. Does nothing when this program
     /// was not started from the folder the bootstrap script installs to.
     pub fn remove_other_versions(&self) -> io::Result<()> {
-        let bin = self
-            .home
-            .join(".local/share/lace-code/bin")
-            .canonicalize()?;
+        let bin = self.data().join("bin").canonicalize()?;
         let program = std::env::current_exe()?.canonicalize()?;
         let Some(current) = program.parent().filter(|dir| dir.parent() == Some(&bin)) else {
             return Ok(());

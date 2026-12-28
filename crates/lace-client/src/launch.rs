@@ -5,11 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use lace_link::{Link, NoMethods, handshake};
-use lace_proto::PROTOCOL_VERSION;
+use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::{Hello, Secret};
+use lace_proto::{ErrorCode, Event, PROTOCOL_VERSION, RpcError};
+use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinSet;
 
 use crate::HostBinary;
@@ -62,7 +64,22 @@ pub struct Timings {
 /// An authenticated connection. It closes when this is dropped.
 pub struct Connection {
     pub link: Link,
+    /// What the host reports by itself.
+    pub events: UnboundedReceiver<Event>,
     pub timings: Timings,
+}
+
+/// The host only sends events. It has nothing to request from the app.
+struct Events(UnboundedSender<Event>);
+
+impl Handler for Events {
+    async fn handle(&self, method: String, _: Value, _: Call) -> Result<Value, RpcError> {
+        Err(RpcError::new(ErrorCode::Unsupported, method))
+    }
+
+    fn event(&self, event: Event) {
+        let _ = self.0.send(event);
+    }
 }
 
 impl Drop for Connection {
@@ -146,7 +163,9 @@ impl Launch {
                     }
                     Ok(Ok(Outcome::Connected { stream, .. })) => {
                         let timings = Timings { installed, connected: start.elapsed() };
-                        return Ok(Connection { link: Link::start(stream, NoMethods), timings });
+                        let (sender, events) = unbounded_channel();
+                        let link = Link::start(stream, Events(sender));
+                        return Ok(Connection { link, events, timings });
                     }
                     Ok(Err(_)) | Err(_) => {}
                 }

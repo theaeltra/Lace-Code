@@ -5,7 +5,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 ## Now
 
 - **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
-- **Next task:** file content and file actions in the host, with streams in `lace-link`. Then the app shell on top of them.
+- **Done in Phase 2:** the host reads, saves, moves, copies, trashes, restores, and watches files. Tested in Termux, also on shared storage (`cargo test -p lace-host --test files -- --ignored`). The app does not use it yet.
+- **Next task:** the app shell on top of it: streams in Kotlin, start screen, folder browser, explorer, tabs, and saving.
 - **Waiting for the owner:** the screen-off test, whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 

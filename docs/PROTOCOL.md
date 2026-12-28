@@ -112,27 +112,28 @@ Each step is one line of at most 256 bytes. Nonces and results are 32 bytes in l
 u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 ```
 
-| Kind | Payload |
-|---|---|
-| `request`, `response`, `event` | JSON |
-| `cancel` | Empty. The answer still arrives, because work that changes files is never dropped halfway. |
-| `data` | Raw bytes for the stream: file content, terminal output |
-| `credit` | Number of bytes the receiver can take |
-| `end` | Empty, or a JSON error |
+| Number | Kind | Payload |
+|---|---|---|
+| 1, 2, 3 | `request`, `response`, `event` | JSON |
+| 4 | `cancel` | Empty. The answer still arrives, because work that changes files is never dropped halfway. |
+| 5 | `input` | Raw bytes for the request, such as the content to save. Only if the request says `"input": true`. |
+| 6 | `input_end` | Empty. The input is complete. |
+| 7 | `output` | Raw bytes before the response, such as the content of a file |
+| 8, 9 | `input_credit`, `output_credit` | `u32`, little endian: bytes the receiver can take in addition |
 
-- `data`, `credit`, `end`, and events are not implemented yet. They arrive with file content in Phase 2.
+- Input that stops without `input_end` counts as cancelled, so half a file is never saved. Output is complete only if the response is not an error.
 - A frame is at most 64 KB. A longer JSON message is split, and every part except the last has bit `0x80` set in its kind. Joined messages are at most 16 MB. Larger content becomes a stream.
 - The side that sends a request picks its stream id. Both sides number their own requests.
 - A malformed frame closes the connection.
-- Each stream has its own credit, starting at 256 KB. A terminal that prints without end must not delay a file save.
+- Each direction of a request has its own credit, starting at 256 KB. The receiver grants more after using half of it. Sending over the credit closes the connection. A terminal that prints without end must not delay a file save.
 - Control frames go before data frames in the send queue.
-- JSON is used because it is easy to log and both sides are rarely busy with it. Large or frequent data uses `data` frames.
+- JSON is used because it is easy to log and both sides are rarely busy with it. Large or frequent data uses `input` and `output`.
 - Unknown fields are ignored. An unknown method returns `unsupported`.
 - Paths are bytes on Linux. Send them as a JSON string. Names that are not UTF-8 are sent as `{"raw": "<hex>"}` so they can still be shown, renamed, and deleted.
 
 ## Methods
 
-Implemented so far: the host area and `fs.list`. The rest is the plan.
+Implemented so far: the host, files (without `fs.archive`), and watching. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -148,8 +149,12 @@ Implemented so far: the host area and `fs.list`. The rest is the plan.
 
 ### Rules by area
 
-- **`fs.write`** carries `expected`: a version, `absent`, or `any`. The app uses `any` only after the user chose to overwrite.
-- **`fs.rename`, `fs.copy`** never overwrite by default. They return `exists`, and the user chooses replace, keep both, or skip.
+- **A version** is the size and SHA-256 of a file. Times are left out: a touched file is not a conflict, and two writes can share a time.
+- **`fs.write`** carries `expected`: `{"version": …}`, `"absent"`, or `"any"`. The app uses `"any"` only after the user chose to overwrite. The host checks before it takes the content and again before it replaces the file.
+- **A file in a folder without write permission** cannot be replaced safely. `fs.write` returns `folder_read_only`, and the app may ask the user to write in place with `direct`.
+- **`fs.rename`, `fs.copy`** never overwrite by default. They return `exists`, and the user chooses `replace`, `keep_both`, or skip. `replace` puts the old item in the trash and returns its id.
+- **`fs.trash`** takes one path and returns an id for `fs.restore`. The host keeps deleted items for 30 days and up to 1 GB, and always the newest one. Termux home, `$PREFIX`, shared storage itself, and the host's own folders are refused.
+- **`watch.set`** watches folders, not what is below them. It returns the folders it could not watch.
 - **`watch.changed`** only means "check again". The app then asks for the current state. If events overflow, the host sends a rescan event.
 - **`pty.attach`** takes the last byte offset the app saw. The host replies from a 1 MB ring buffer per terminal, or says how much was lost. After a loss, the app resets the grid and triggers a resize so full-screen programs redraw.
 - **`agent.attach`** takes the last event number and replays what came after it. An unanswered permission request is always sent again.
@@ -159,7 +164,7 @@ Implemented so far: the host area and `fs.list`. The rest is the plan.
 
 An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees.
 
-`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_empty`, `too_large`, `untrusted`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
+`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
 
 ## Changing the protocol
 

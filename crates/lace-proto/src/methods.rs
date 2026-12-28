@@ -34,7 +34,23 @@ methods! {
     HostShutdown = "host.shutdown" (Empty) -> Empty;
     /// Ends the older host named in [`HostInfoResult::outdated`] and takes its place.
     HostReplace = "host.replace" (Empty) -> Empty;
-    FsList = "fs.list" (FsListParams) -> FsListResult;
+    FsList = "fs.list" (PathParams) -> FsListResult;
+    FsStat = "fs.stat" (FsStatParams) -> FsStatResult;
+    /// Sends the content as output.
+    FsRead = "fs.read" (FsReadParams) -> FsReadResult;
+    /// Takes the content as input. Replaces the file in one step.
+    FsWrite = "fs.write" (FsWriteParams) -> FsWriteResult;
+    /// A new empty file. Creates missing parent folders.
+    FsCreate = "fs.create" (PathParams) -> Empty;
+    /// A new folder. Creates missing parent folders.
+    FsMkdir = "fs.mkdir" (PathParams) -> Empty;
+    FsRename = "fs.rename" (FsMoveParams) -> FsMoveResult;
+    FsCopy = "fs.copy" (FsMoveParams) -> FsMoveResult;
+    FsTrash = "fs.trash" (PathParams) -> FsTrashResult;
+    /// Puts a trashed item back where it was.
+    FsRestore = "fs.restore" (FsRestoreParams) -> PathResult;
+    /// Replaces the set of folders this connection watches.
+    WatchSet = "watch.set" (WatchSetParams) -> WatchSetResult;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -49,8 +65,13 @@ pub struct HostInfoResult {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct FsListParams {
+pub struct PathParams {
     /// Absolute, or starting with `~`.
+    pub path: WirePath,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PathResult {
     pub path: WirePath,
 }
 
@@ -86,4 +107,143 @@ pub enum EntryKind {
     File,
     /// Sockets, devices, and broken symlinks.
     Other,
+}
+
+/// Identifies the content of a file. Times are left out, because two writes can
+/// share one and a touched file has not changed.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Version {
+    pub size: u64,
+    /// SHA-256 in hex.
+    pub hash: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsStatParams {
+    pub path: WirePath,
+    /// Also read the file for its version.
+    #[serde(default)]
+    pub version: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsStatResult {
+    /// Absolute, with symlinks kept.
+    pub path: WirePath,
+    pub kind: EntryKind,
+    pub size: u64,
+    /// Milliseconds since 1970.
+    pub modified: i64,
+    pub writable: bool,
+    /// Only for files, and only when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<Version>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsReadParams {
+    pub path: WirePath,
+    /// Larger files fail with `too_large`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsReadResult {
+    /// Absolute, with symlinks kept.
+    pub path: WirePath,
+    /// Of exactly the bytes that were sent.
+    pub version: Version,
+    pub writable: bool,
+}
+
+/// What must be on disk for a write to go ahead.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Expected {
+    Version(Version),
+    /// No file. Fails with `exists`.
+    Absent,
+    /// Only after the user chose to overwrite.
+    Any,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsWriteParams {
+    pub path: WirePath,
+    pub expected: Expected,
+    /// Write into the existing file. A failure can leave half of it, so only
+    /// after `folder_read_only` and with the user's consent.
+    #[serde(default)]
+    pub direct: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsWriteResult {
+    pub version: Version,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsMoveParams {
+    pub from: WirePath,
+    /// The new path itself, not the folder it goes into.
+    pub to: WirePath,
+    #[serde(default)]
+    pub on_conflict: OnConflict,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum OnConflict {
+    #[default]
+    Fail,
+    /// Moves what is there to the trash first.
+    Replace,
+    /// Picks a free name, such as `a copy.txt`.
+    KeepBoth,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsMoveResult {
+    /// Differs from the requested path after `keep_both`.
+    pub path: WirePath,
+    /// The trash id of what was there before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsTrashResult {
+    /// For `fs.restore`.
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct FsRestoreParams {
+    pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct WatchSetParams {
+    /// Folders. What is deeper inside is not watched.
+    pub paths: Vec<WirePath>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct WatchSetResult {
+    /// Folders that cannot be watched. The app checks these by itself.
+    pub failed: Vec<WirePath>,
+}
+
+/// Data of the event `watch.changed`. It only means "check again".
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+pub struct WatchChanged {
+    pub paths: Vec<WirePath>,
+    /// Changes were missed, so everything watched may differ.
+    #[serde(default)]
+    pub rescan: bool,
+}
+
+impl WatchChanged {
+    pub const NAME: &'static str = "watch.changed";
 }

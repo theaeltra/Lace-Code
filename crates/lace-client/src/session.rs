@@ -3,7 +3,7 @@ use std::io;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
-use lace_link::Link;
+use lace_link::{Exchange, Link, Output, Sender};
 use lace_proto::{ErrorCode, RpcError};
 use serde::Serialize;
 use serde_json::Value;
@@ -37,6 +37,11 @@ pub enum Event {
         id: i64,
         error: RpcError,
     },
+    /// Something the host reports by itself, such as changed files.
+    Host {
+        event: String,
+        data: Value,
+    },
     /// The connection ended. Requests without an answer will not get one.
     Closed,
 }
@@ -68,9 +73,16 @@ pub struct Session {
     runtime: Handle,
     link: Arc<OnceLock<Link>>,
     pending: Arc<Mutex<HashMap<i64, CancellationToken>>>,
+    streams: Mutex<HashMap<i64, Arc<Streams>>>,
     sender: UnboundedSender<Event>,
     events: tokio::sync::Mutex<UnboundedReceiver<Event>>,
     stop: CancellationToken,
+}
+
+/// The bytes that belong to one request.
+struct Streams {
+    input: Sender,
+    output: tokio::sync::Mutex<Output>,
 }
 
 impl Session {
@@ -92,6 +104,7 @@ impl Session {
             runtime: Handle::current(),
             link,
             pending: Arc::default(),
+            streams: Mutex::default(),
             sender,
             events: tokio::sync::Mutex::new(events),
             stop,
@@ -106,20 +119,75 @@ impl Session {
     /// The answer arrives as an event with the same `id`, which must be unique
     /// within the session.
     pub fn request(&self, id: i64, method: String, params: Value) {
+        let link = self.link.get().cloned();
+        self.answer(id, async move {
+            link.ok_or_else(not_connected)?
+                .request(&method, params)
+                .await
+        });
+    }
+
+    /// Like [`Session::request`], for a method that takes or gives raw bytes.
+    /// Always [`Session::cancel`] it in the end, also after the answer, to let
+    /// go of the streams.
+    pub fn open(&self, id: i64, method: &str, params: Value) {
+        let link = self.link.get().ok_or_else(not_connected);
+        let answer = link
+            .and_then(|link| link.open(method, params))
+            .map(|exchange| {
+                let Exchange {
+                    input,
+                    output,
+                    answer,
+                } = exchange;
+                let output = tokio::sync::Mutex::new(output);
+                lock(&self.streams).insert(id, Arc::new(Streams { input, output }));
+                answer
+            });
+        self.answer(id, async move { answer?.wait().await });
+    }
+
+    /// Sends input and waits while the host is behind. `false` once the
+    /// request ended. The answer tells why.
+    pub async fn push(&self, id: i64, bytes: &[u8]) -> bool {
+        match self.streams(id) {
+            Some(streams) => streams.input.send(bytes).await.is_ok(),
+            None => false,
+        }
+    }
+
+    /// The input is complete. Without this the host never accepts it.
+    pub fn finish(&self, id: i64) {
+        if let Some(streams) = self.streams(id) {
+            streams.input.finish();
+        }
+    }
+
+    /// Waits for output. `None` at the end, when only the answer tells whether
+    /// the output is complete.
+    pub async fn pull(&self, id: i64) -> Option<Vec<u8>> {
+        let streams = self.streams(id)?;
+        let mut output = streams.output.lock().await;
+        output.next().await
+    }
+
+    fn streams(&self, id: i64) -> Option<Arc<Streams>> {
+        lock(&self.streams).get(&id).cloned()
+    }
+
+    fn answer(
+        &self,
+        id: i64,
+        work: impl Future<Output = Result<Value, RpcError>> + Send + 'static,
+    ) {
         let cancel = self.stop.child_token();
         lock(&self.pending).insert(id, cancel.clone());
-        let link = self.link.get().cloned();
         let pending = self.pending.clone();
         let sender = self.sender.clone();
         self.runtime.spawn(async move {
-            let result = match link {
-                Some(link) => tokio::select! {
-                    result = link.request(&method, params) => result,
-                    () = cancel.cancelled() => {
-                        Err(RpcError::new(ErrorCode::Cancelled, "cancelled"))
-                    }
-                },
-                None => Err(RpcError::new(ErrorCode::Disconnected, "not connected yet")),
+            let result = tokio::select! {
+                result = work => result,
+                () = cancel.cancelled() => Err(RpcError::new(ErrorCode::Cancelled, "cancelled")),
             };
             lock(&pending).remove(&id);
             let _ = sender.send(match result {
@@ -133,6 +201,7 @@ impl Session {
         if let Some(cancel) = lock(&self.pending).get(&id) {
             cancel.cancel();
         }
+        lock(&self.streams).remove(&id);
     }
 
     /// Waits for the next event. `None` once the session was closed.
@@ -168,7 +237,7 @@ async fn run(
         accepted = launch.accept(timeout) => accepted,
         () = stop.cancelled() => return,
     };
-    let connection = match accepted {
+    let mut connection = match accepted {
         Ok(connection) => connection,
         Err(error) => {
             let _ = sender.send(Event::Failed {
@@ -183,12 +252,25 @@ async fn run(
         installed_ms: connection.timings.installed.map(millis),
         connected_ms: millis(connection.timings.connected),
     });
-    tokio::select! {
-        () = connection.link.closed() => {
-            let _ = sender.send(Event::Closed);
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            event = connection.events.recv() => {
+                let last = event.is_none();
+                let _ = sender.send(match event {
+                    Some(event) => Event::Host { event: event.event, data: event.data },
+                    None => Event::Closed,
+                });
+                if last {
+                    return;
+                }
+            }
         }
-        () = stop.cancelled() => {}
     }
+}
+
+fn not_connected() -> RpcError {
+    RpcError::new(ErrorCode::Disconnected, "not connected yet")
 }
 
 fn millis(duration: Duration) -> u64 {

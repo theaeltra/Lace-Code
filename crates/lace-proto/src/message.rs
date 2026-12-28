@@ -37,6 +37,8 @@ pub enum ErrorCode {
     PermissionDenied,
     NoSpace,
     NotADirectory,
+    /// A folder, a socket, or a device where a file is needed.
+    NotAFile,
     NotEmpty,
     TooLarge,
     Untrusted,
@@ -84,9 +86,12 @@ impl From<io::Error> for RpcError {
         let code = match error.kind() {
             io::ErrorKind::NotFound => ErrorCode::NotFound,
             io::ErrorKind::AlreadyExists => ErrorCode::Exists,
-            io::ErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                ErrorCode::PermissionDenied
+            }
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => ErrorCode::NoSpace,
             io::ErrorKind::NotADirectory => ErrorCode::NotADirectory,
+            io::ErrorKind::IsADirectory => ErrorCode::NotAFile,
             io::ErrorKind::DirectoryNotEmpty => ErrorCode::NotEmpty,
             _ => ErrorCode::Internal,
         };

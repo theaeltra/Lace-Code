@@ -31,9 +31,9 @@ Read `docs/PROTOCOL.md` first. For file behavior, also read "Save" and "When thi
 - **Permissions:** copy the mode to the temporary file before the rename. Scripts must stay executable.
 - **Shared storage** (`~/storage/shared`) does not support modes, symlinks, or execution, and may ignore case. Treat failing `chmod` there as normal.
 - **Rename across filesystems** fails with `EXDEV`. Copy, verify, then delete. Trash in Termux home meets this for files on shared storage.
-- **Renaming only the case** (`a.rs` to `A.rs`) must not report `exists` for the same file.
+- **Renaming only the case** (`a.rs` to `A.rs`) must not report `exists` for the same file. On shared storage a direct rename silently does nothing, so go through a temporary name.
 - **File names** can be invalid UTF-8. Never call `to_str().unwrap()`.
-- **Version check:** `mtime` alone is not enough, because two writes can share a timestamp. Compare size and hash too.
+- **Version check:** compare size and hash, never times. Two writes can share a time, and a touch is no change.
 
 ## Watching
 

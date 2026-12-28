@@ -1,9 +1,10 @@
 use std::fs::{self, DirEntry, Metadata};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use lace_proto::{Entry, EntryKind, ErrorCode, FsListResult, RpcError};
 use tokio_util::sync::CancellationToken;
+
+use super::{expand, kind, modified_ms};
 
 /// More than this is not useful in a list, and would exceed a message.
 const MAX_ENTRIES: usize = 50_000;
@@ -41,25 +42,6 @@ pub fn list(
     })
 }
 
-/// Turns `~` into the home folder and refuses relative paths.
-fn expand(home: &Path, path: &Path) -> Result<PathBuf, RpcError> {
-    if let Ok(rest) = path.strip_prefix("~") {
-        // Joining an empty path would add a slash.
-        return Ok(if rest.as_os_str().is_empty() {
-            home.into()
-        } else {
-            home.join(rest)
-        });
-    }
-    if path.is_absolute() {
-        return Ok(path.into());
-    }
-    Err(RpcError::new(
-        ErrorCode::Unsupported,
-        "the path is not absolute",
-    ))
-}
-
 /// Never fails, because one unreadable file must not hide the others.
 fn describe(entry: &DirEntry) -> Entry {
     let symlink = entry.file_type().is_ok_and(|kind| kind.is_symlink());
@@ -69,27 +51,12 @@ fn describe(entry: &DirEntry) -> Entry {
         entry.metadata()
     }
     .ok();
-    let kind = match &metadata {
-        Some(metadata) if metadata.is_dir() => EntryKind::Folder,
-        Some(metadata) if metadata.is_file() => EntryKind::File,
-        _ => EntryKind::Other,
-    };
     Entry {
         name: PathBuf::from(entry.file_name()).into(),
-        kind,
+        kind: metadata.as_ref().map_or(EntryKind::Other, kind),
         symlink,
         size: metadata.as_ref().map_or(0, Metadata::len),
         modified: metadata.as_ref().map_or(0, modified_ms),
-    }
-}
-
-fn modified_ms(metadata: &Metadata) -> i64 {
-    let Ok(time) = metadata.modified() else {
-        return 0;
-    };
-    match time.duration_since(UNIX_EPOCH) {
-        Ok(after) => after.as_millis() as i64,
-        Err(before) => -(before.duration().as_millis() as i64),
     }
 }
 
@@ -139,22 +106,6 @@ mod tests {
         );
         assert_eq!(result.entries[4].size, 5);
         assert!(result.entries[4].modified > 1_600_000_000_000);
-    }
-
-    #[test]
-    fn paths_are_expanded_or_refused() {
-        let home = Path::new("/home/me");
-        let expand = |path: &str| expand(home, Path::new(path));
-        assert_eq!(expand("~").unwrap().as_os_str(), "/home/me");
-        assert_eq!(expand("~/a").unwrap(), Path::new("/home/me/a"));
-        assert_eq!(expand("/a").unwrap(), Path::new("/a"));
-        for path in ["", "a", "./a", "~me"] {
-            assert_eq!(
-                expand(path).unwrap_err().code,
-                ErrorCode::Unsupported,
-                "{path}"
-            );
-        }
     }
 
     #[test]

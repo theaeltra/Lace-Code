@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::io;
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -8,17 +10,20 @@ use lace_link::{Call, Handler, Link, handshake};
 use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
-    Empty, ErrorCode, FsList, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown,
-    Method, PROTOCOL_VERSION, RpcError,
+    Empty, ErrorCode, FsCopy, FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStat,
+    FsTrash, FsTrashResult, FsWrite, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown,
+    Method, PROTOCOL_VERSION, PathResult, RpcError, WatchSet, WatchSetResult,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
+use tokio::runtime::Handle;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
+use crate::watch::Watch;
 use crate::{VERSION, control, files};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -31,6 +36,7 @@ pub struct Host(Arc<Shared>);
 
 struct Shared {
     paths: Paths,
+    trash: files::Trash,
     lock: Mutex<Option<Lock>>,
     outdated: Mutex<Option<Status>>,
     links: watch::Sender<Vec<Link>>,
@@ -40,6 +46,7 @@ struct Shared {
 impl Host {
     pub fn new(paths: Paths, outdated: Option<Status>) -> Self {
         Self(Arc::new(Shared {
+            trash: files::Trash::new(paths.trash(), paths.protected()),
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),
@@ -114,7 +121,10 @@ impl Host {
             Ok(stream)
         })
         .await?;
-        let link = Link::start(stream, Methods(self.clone()));
+        let link = Link::start_with(stream, |link| Methods {
+            host: self.clone(),
+            watch: Arc::new(Watch::new(link.clone())),
+        });
         self.0.links.send_modify(|links| links.push(link.clone()));
         let host = self.clone();
         tokio::spawn(async move {
@@ -176,6 +186,20 @@ impl Host {
         }
     }
 
+    fn home(&self) -> &Path {
+        &self.0.paths.home
+    }
+
+    /// Runs after the answer, because counting a large folder takes a while.
+    fn purge_after(&self, something_was_trashed: bool) {
+        if something_was_trashed {
+            let host = self.clone();
+            tokio::task::spawn_blocking(move || {
+                let _ = host.0.trash.purge();
+            });
+        }
+    }
+
     fn status(&self) -> Status {
         Status {
             protocol: PROTOCOL_VERSION,
@@ -221,11 +245,19 @@ fn idle_limit() -> Duration {
         .map_or(IDLE, Duration::from_millis)
 }
 
-struct Methods(Host);
+struct Methods {
+    host: Host,
+    watch: Arc<Watch>,
+}
 
 impl Handler for Methods {
     async fn handle(&self, method: String, params: Value, call: Call) -> Result<Value, RpcError> {
-        let host = &self.0;
+        let Call {
+            cancel,
+            mut input,
+            output,
+        } = call;
+        let host = self.host.clone();
         match method.as_str() {
             HostInfo::NAME => {
                 answer::<HostInfo, _>(params, |_| async {
@@ -252,9 +284,94 @@ impl Handler for Methods {
                 .await
             }
             FsList::NAME => {
-                answer::<FsList, _>(params, |params| {
-                    let home = host.0.paths.home.clone();
-                    blocking(move || files::list(&home, params.path.as_path(), &call.cancel))
+                files::<FsList>(params, move |params| {
+                    files::list(host.home(), params.path.as_path(), &cancel)
+                })
+                .await
+            }
+            FsStat::NAME => {
+                files::<FsStat>(params, move |params| {
+                    files::stat(host.home(), &params, &cancel)
+                })
+                .await
+            }
+            FsRead::NAME => {
+                files::<FsRead>(params, move |params| {
+                    let runtime = Handle::current();
+                    files::read(host.home(), &params, &cancel, |bytes| {
+                        runtime.block_on(output.send(bytes))
+                    })
+                })
+                .await
+            }
+            FsWrite::NAME => {
+                files::<FsWrite>(params, move |params| {
+                    let runtime = Handle::current();
+                    files::write(host.home(), &params, &cancel, || {
+                        runtime.block_on(input.next())
+                    })
+                })
+                .await
+            }
+            FsCreate::NAME => {
+                files::<FsCreate>(params, move |params| {
+                    files::create(host.home(), params.path.as_path())?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            FsMkdir::NAME => {
+                files::<FsMkdir>(params, move |params| {
+                    files::mkdir(host.home(), params.path.as_path())?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            FsRename::NAME => {
+                files::<FsRename>(params, move |params| {
+                    let moved = files::rename(host.home(), &host.0.trash, &params, &cancel)?;
+                    host.purge_after(moved.replaced.is_some());
+                    Ok(moved)
+                })
+                .await
+            }
+            FsCopy::NAME => {
+                files::<FsCopy>(params, move |params| {
+                    let copied = files::copy(host.home(), &host.0.trash, &params, &cancel)?;
+                    host.purge_after(copied.replaced.is_some());
+                    Ok(copied)
+                })
+                .await
+            }
+            FsTrash::NAME => {
+                files::<FsTrash>(params, move |params| {
+                    let path = files::expand(host.home(), params.path.as_path())?;
+                    let id = host.0.trash.put(&path, &cancel)?;
+                    host.purge_after(true);
+                    Ok(FsTrashResult { id })
+                })
+                .await
+            }
+            FsRestore::NAME => {
+                files::<FsRestore>(params, move |params| {
+                    let path = host.0.trash.restore(&params.id)?.into();
+                    Ok(PathResult { path })
+                })
+                .await
+            }
+            WatchSet::NAME => {
+                let watch = self.watch.clone();
+                files::<WatchSet>(params, move |params| {
+                    let mut failed = Vec::new();
+                    let mut folders = BTreeSet::new();
+                    for path in params.paths {
+                        match files::expand(host.home(), path.as_path()) {
+                            Ok(path) => drop(folders.insert(path)),
+                            Err(_) => failed.push(path),
+                        }
+                    }
+                    failed.extend(watch.set(folders).into_iter().map(Into::into));
+                    Ok(WatchSetResult { failed })
                 })
                 .await
             }
@@ -272,10 +389,19 @@ async fn answer<M: Method, F: Future<Output = Result<M::Output, RpcError>> + Sen
     serde_json::to_value(output).map_err(internal)
 }
 
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
-) -> Result<T, RpcError> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .unwrap_or_else(|error| Err(RpcError::new(ErrorCode::Internal, error.to_string())))
+/// Like [`answer`], for work that blocks.
+async fn files<M: Method>(
+    params: Value,
+    work: impl FnOnce(M::Params) -> Result<M::Output, RpcError> + Send + 'static,
+) -> Result<Value, RpcError>
+where
+    M::Params: 'static,
+    M::Output: 'static,
+{
+    answer::<M, _>(params, |params| async {
+        tokio::task::spawn_blocking(move || work(params))
+            .await
+            .unwrap_or_else(|error| Err(RpcError::new(ErrorCode::Internal, error.to_string())))
+    })
+    .await
 }

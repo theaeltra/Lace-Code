@@ -1,120 +1,52 @@
 //! The real host, started by the real script, with a temporary home folder.
 
+mod phone;
+
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{ExitStatus, Stdio};
-use std::sync::Arc;
 use std::time::Duration;
 
-use lace_client::{Connection, Event, HostBinary, Launch, LaunchError, Session, Stage};
+use lace_client::{Connection, Event, Launch, LaunchError, Session, Stage};
 use lace_proto::control::{Command as Control, Status};
 use lace_proto::{
-    Empty, ErrorCode, FsList, FsListParams, HostInfo, HostInfoResult, HostPing, HostReplace,
-    HostShutdown, PROTOCOL_VERSION,
+    Empty, ErrorCode, FsList, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown,
+    PROTOCOL_VERSION, PathParams,
 };
-use tempfile::TempDir;
+use phone::{HOST, Phone, TIMEOUT};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, UnixListener};
-use tokio::process::{Child, Command};
+use tokio::process::Child;
 
-const HOST: &str = env!("CARGO_BIN_EXE_lace-host");
-const TIMEOUT: Duration = Duration::from_secs(20);
-
-struct Phone {
-    home: TempDir,
-    host: Arc<HostBinary>,
-}
-
-impl Phone {
-    fn new() -> Self {
-        let bytes = std::fs::read(HOST).unwrap();
-        Self {
-            home: tempfile::tempdir().unwrap(),
-            host: Arc::new(HostBinary::new("dev", bytes).unwrap()),
-        }
-    }
-
-    fn at(&self, path: &str) -> PathBuf {
-        self.home.path().join(path)
-    }
-
-    fn installed(&self) -> PathBuf {
-        self.at(".local/share/lace-code/bin/dev/lace-host")
-    }
-
-    fn state(&self, name: &str) -> PathBuf {
-        self.at(".local/state/lace-code").join(name)
-    }
-
-    fn command(&self, program: &str) -> Command {
-        let mut command = Command::new(program);
-        command
-            .env("HOME", self.home.path())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        command
-    }
-
-    /// What Termux does with the intent.
-    async fn run_script(&self, script: &str) -> Child {
-        self.run_script_with(script, "600000").await
-    }
-
-    async fn run_script_with(&self, script: &str, idle_ms: &str) -> Child {
-        let mut bash = self.command("bash");
-        let mut child = bash
-            .arg("-s")
-            .env("LACE_HOST_IDLE_MS", idle_ms)
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(script.as_bytes())
-            .await
-            .unwrap();
-        child
-    }
-
-    async fn start(&self) -> (Connection, Child) {
-        let launch = Launch::bind(self.host.clone()).await.unwrap();
-        let child = self.run_script(&launch.script()).await;
-        (launch.accept(TIMEOUT).await.unwrap(), child)
-    }
-
-    /// Something that holds the lock and the socket like a host of another
-    /// version. Ends when told to shut down, and reports the commands it got.
-    fn fake_host(&self, status: Status) -> tokio::task::JoinHandle<Vec<String>> {
-        std::fs::create_dir_all(self.state("")).unwrap();
-        let lock = std::fs::File::create(self.state("host.lock")).unwrap();
-        lock.try_lock().unwrap();
-        let listener = UnixListener::bind(self.state("host.sock")).unwrap();
-        tokio::spawn(async move {
-            let _lock = lock;
-            let mut seen = Vec::new();
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let mut stream = BufReader::new(stream);
-                let mut line = String::new();
-                stream.read_line(&mut line).await.unwrap();
-                let command = serde_json::from_str(&line).unwrap();
-                let reply = serde_json::to_string(&status).unwrap() + "\n";
-                stream.write_all(reply.as_bytes()).await.unwrap();
-                match command {
-                    Control::Status => seen.push("status".into()),
-                    Control::Attach { .. } => seen.push("attach".into()),
-                    Control::Shutdown => {
-                        seen.push("shutdown".into());
-                        return seen;
-                    }
+/// Something that holds the lock and the socket like a host of another
+/// version. Ends when told to shut down, and reports the commands it got.
+fn fake_host(phone: &Phone, status: Status) -> tokio::task::JoinHandle<Vec<String>> {
+    std::fs::create_dir_all(phone.state("")).unwrap();
+    let lock = std::fs::File::create(phone.state("host.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let listener = UnixListener::bind(phone.state("host.sock")).unwrap();
+    tokio::spawn(async move {
+        let _lock = lock;
+        let mut seen = Vec::new();
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            let command = serde_json::from_str(&line).unwrap();
+            let reply = serde_json::to_string(&status).unwrap() + "\n";
+            stream.write_all(reply.as_bytes()).await.unwrap();
+            match command {
+                Control::Status => seen.push("status".into()),
+                Control::Attach { .. } => seen.push("attach".into()),
+                Control::Shutdown => {
+                    seen.push("shutdown".into());
+                    return seen;
                 }
             }
-        })
-    }
+        }
+    })
 }
 
 fn old_host(protocol: u32, terminals: u32) -> Status {
@@ -158,14 +90,14 @@ async fn first_start_installs_and_the_next_one_does_not() {
     let info = info(&connection).await;
     assert_eq!((info.version.as_str(), info.outdated), ("dev", None));
     assert_eq!(info.home.as_path(), phone.home.path());
-    let params = FsListParams { path: "~".into() };
+    let params = PathParams { path: "~".into() };
     let list = connection.link.call::<FsList>(&params).await.unwrap();
     assert!(
         list.entries
             .iter()
             .any(|entry| entry.name.as_path() == "projects")
     );
-    let missing = FsListParams {
+    let missing = PathParams {
         path: "~/missing".into(),
     };
     let error = connection.link.call::<FsList>(&missing).await.unwrap_err();
@@ -295,7 +227,7 @@ async fn install_failures_have_their_own_exit_codes() {
 async fn an_idle_old_host_is_ended() {
     for protocol in [PROTOCOL_VERSION, PROTOCOL_VERSION + 1] {
         let phone = Phone::new();
-        let old = phone.fake_host(old_host(protocol, 0));
+        let old = fake_host(&phone, old_host(protocol, 0));
         let (connection, _child) = phone.start().await;
         assert_eq!(info(&connection).await.version, "dev");
         assert_eq!(old.await.unwrap(), ["status", "shutdown"]);
@@ -306,11 +238,11 @@ async fn an_idle_old_host_is_ended() {
 async fn a_busy_old_host_is_replaced_only_on_request() {
     let phone = Phone::new();
     let status = old_host(PROTOCOL_VERSION + 1, 2);
-    let old = phone.fake_host(status.clone());
+    let old = fake_host(&phone, status.clone());
     let (connection, _child) = phone.start().await;
     let before = info(&connection).await;
     assert_eq!(before.outdated, Some(status));
-    let params = FsListParams { path: "~".into() };
+    let params = PathParams { path: "~".into() };
     let error = connection.link.call::<FsList>(&params).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::HostOutdated);
     assert!(!old.is_finished());
@@ -333,7 +265,7 @@ async fn a_busy_old_host_is_replaced_only_on_request() {
 #[tokio::test]
 async fn declining_to_replace_leaves_the_old_host_alone() {
     let phone = Phone::new();
-    let old = phone.fake_host(old_host(PROTOCOL_VERSION + 1, 1));
+    let old = fake_host(&phone, old_host(PROTOCOL_VERSION + 1, 1));
     let (connection, child) = phone.start().await;
     drop(connection);
     assert!(ended(child).await.success());
@@ -435,6 +367,43 @@ async fn a_session_reports_the_whole_connection_as_events() {
         panic!("no error");
     };
     assert_eq!(error.code, ErrorCode::NotFound);
+
+    // More than the credit in both directions.
+    let content: Vec<u8> = (0..700_000_u32).map(|byte| byte as u8).collect();
+    let path = "~/big.bin";
+    let write = serde_json::json!({ "path": path, "expected": "absent", "direct": false });
+    session.open(4, "fs.write", write);
+    for part in content.chunks(100_000) {
+        assert!(session.push(4, part).await);
+    }
+    session.finish(4);
+    assert!(matches!(
+        session.next().await,
+        Some(Event::Result { id: 4, .. })
+    ));
+    assert!(!session.push(4, b"late").await);
+    session.cancel(4);
+
+    session.open(5, "fs.read", serde_json::json!({ "path": path }));
+    let mut read = Vec::new();
+    while let Some(bytes) = session.pull(5).await {
+        read.extend(bytes);
+    }
+    assert!(read == content);
+    assert!(matches!(
+        session.next().await,
+        Some(Event::Result { id: 5, .. })
+    ));
+    session.cancel(5);
+
+    session.open(6, "fs.read", serde_json::json!({ "path": path }));
+    assert!(session.pull(6).await.is_some());
+    session.cancel(6);
+    assert_eq!(session.pull(6).await, None);
+    let Some(Event::Error { id: 6, error }) = session.next().await else {
+        panic!("no error");
+    };
+    assert_eq!(error.code, ErrorCode::Cancelled);
 
     session.request(3, "host.shutdown".into(), serde_json::json!({}));
     loop {
