@@ -19,7 +19,9 @@ internal class FolderBrowser(
     val home: HostPath,
     @StringRes val title: Int,
     @StringRes val confirm: Int,
-    val onPick: (HostPath) -> Unit,
+    /** Creates the folder to pick instead of picking the one that is shown. */
+    private val isNewProject: Boolean = false,
+    private val onPick: (HostPath) -> Unit,
 ) {
     var path by mutableStateOf(home)
         private set
@@ -85,6 +87,10 @@ internal class FolderBrowser(
     /** From the top down. */
     fun parts(): List<HostPath> = generateSequence(path) { it.parent }.toList().asReversed()
 
+    fun choose() {
+        if (isNewProject) input = NameInput(NameKind.NewProject, path, isFolder = true) else onPick(path)
+    }
+
     fun startNewFolder() {
         input = NameInput(NameKind.NewFolder, path, isFolder = true)
     }
@@ -107,7 +113,7 @@ internal class FolderBrowser(
             try {
                 val folder = input.parent.child(input.text.text)
                 files.createFolder(folder)
-                go(folder)
+                if (input.kind == NameKind.NewProject) onPick(folder) else go(folder)
             } catch (error: HostException) {
                 input.error = Message.reason(error)
                 input.isBusy = false

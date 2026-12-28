@@ -87,6 +87,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             R.string.open_folder,
             Shortcut("O", KeyEvent.KEYCODE_O, ctrl = true),
         ) { workbench.openBrowser() },
+        WorkbenchCommand("lace.newProject", R.string.new_project) { workbench.newProject() },
         WorkbenchCommand("workbench.action.closeFolder", R.string.close_folder, isEnabled = hasProject) {
             workbench.closeFolder()
         },

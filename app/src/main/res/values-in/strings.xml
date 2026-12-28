@@ -266,4 +266,13 @@
     <string name="show_key_row">Tampilkan di atas keyboard</string>
     <string name="key_row_help">Pisahkan tombol dengan spasi. Nama berikut adalah tombol: Esc, Tab, Ctrl, Alt, Left, Right, Up, Down, Home, End, PageUp, PageDown, Del. Selain itu diketik apa adanya.</string>
     <string name="reset">Atur Ulang</string>
+    <string name="new_project">Project Baru</string>
+    <string name="project_name">Nama project</string>
+    <string name="create_here">Buat di sini</string>
+    <string name="shared_storage_limits">Project ini ada di penyimpanan bersama. Program dan skrip tidak bisa dijalankan dari sini, dan link tidak berfungsi.</string>
+    <string name="keep_here">Tetap di sini</string>
+    <string name="copy_to_termux">Salin ke home Termux</string>
+    <string name="copying_project">Menyalin project…</string>
+    <string name="project_copied">Salinan di %1$s dibuka. Project aslinya masih ada di penyimpanan bersama.</string>
+    <string name="copy_stopped">Project gagal disalin. %1$s</string>
 </resources>

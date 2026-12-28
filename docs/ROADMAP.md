@@ -68,8 +68,8 @@ The whole product depends on this, so it comes before any interface work.
 - [x] Watching, external changes, conflict choice (FIL-8, EDT-4). Compare comes with the diff view in Phase 4.
 - [x] Safe save and hot exit (EDT-2, EDT-3)
 - [x] Reconnect without losing state (CON-5)
-- [ ] Editing features and find in file (EDT-1, EDT-5, EDT-7 to EDT-11)
-- [ ] New empty project, shared storage notice (FIL-9 in part, FIL-10)
+- [ ] Editing features and find in file (EDT-1, EDT-5, EDT-7 to EDT-11). Built, waiting for the phone test.
+- [ ] New empty project, shared storage notice (FIL-9 in part, FIL-10). Built, waiting for the phone test.
 
 **Done when** the owner edits a real project for a day without losing text, and these pass: kill the app while typing, stop Termux while saving, fill the storage, and change an open file from Termux.
 

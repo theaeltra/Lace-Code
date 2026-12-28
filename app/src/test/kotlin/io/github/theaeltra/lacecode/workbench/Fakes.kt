@@ -165,12 +165,18 @@ internal class FakeFiles : HostFiles {
         check()
         val target = freeName(to, onConflict)
         val replaced = clear(target, onConflict)
-        content[target.text] = content[from.text] ?: fail("not_found")
+        val copied = content.filterKeys { HostPath(it).isIn(from) }
+        val copiedFolders = folders.filter { HostPath(it).isIn(from) }
+        if (copied.isEmpty() && copiedFolders.isEmpty()) fail("not_found")
+        copied.forEach { (path, bytes) -> content[HostPath(path).moved(from, target).text] = bytes }
+        folders += copiedFolders.map { HostPath(it).moved(from, target).text }
         return Moved(target, replaced)
     }
 
-    private fun freeName(path: HostPath, onConflict: OnConflict) =
-        if (onConflict == OnConflict.KeepBoth && path.text in content) HostPath("${path.text} copy") else path
+    private fun freeName(path: HostPath, onConflict: OnConflict): HostPath {
+        val isTaken = path.text in content || path.text in folders
+        return if (isTaken && onConflict == OnConflict.KeepBoth) HostPath("${path.text} copy") else path
+    }
 
     private fun clear(path: HostPath, onConflict: OnConflict): String? {
         if (path.text !in content) return null

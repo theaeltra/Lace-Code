@@ -188,6 +188,27 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }.also { it.start(listOfNotNull(state.browsed, it.projects, home)) }
     }
 
+    /** Asks where, then for a name, and opens the new folder. */
+    fun newProject() {
+        val home = state.home ?: return
+        hideKeyboard()
+        browser = FolderBrowser(
+            scope,
+            host.files,
+            home,
+            R.string.new_project,
+            R.string.create_here,
+            isNewProject = true,
+        ) { created ->
+            closeBrowser()
+            update { copy(browsed = created.parent) }
+            openFolder(created)
+        }.also { it.start(listOf(it.projects, home)) }
+    }
+
+    /** Hides the notice about shared storage for this project. */
+    fun acceptSharedStorage(root: HostPath) = update { copy(accepted = accepted + root) }
+
     fun askForFolder(@StringRes title: Int, @StringRes confirm: Int, onPick: (HostPath) -> Unit) {
         val home = state.home ?: return
         hideKeyboard()

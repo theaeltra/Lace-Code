@@ -55,7 +55,10 @@ internal fun StartScreen(workbench: Workbench) {
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Text(stringResource(R.string.app_name), color = colors["foreground"], fontSize = 28.sp)
-                    PanelButton(R.string.open_folder, enabled = state.home != null) { workbench.openBrowser() }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PanelButton(R.string.open_folder, enabled = state.home != null) { workbench.openBrowser() }
+                        PanelButton(R.string.new_project, enabled = state.home != null) { workbench.newProject() }
+                    }
                 }
             }
             if (state.recents.isNotEmpty()) {

@@ -5,9 +5,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 ## Now
 
 - **Phase:** 2. The owner confirmed the Phase 1 gate with build dev-9: "all fine, I tested it". The native editor view stays.
-- **Done in Phase 2:** the host's file operations, and the app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The owner tested dev-15 and reports that all of it works. After that came selecting several items, dragging, Move to, import, export, and sharing. The logic behind saving, moving, and importing is covered by JVM tests in CI with a fake host.
-- **Next task:** editing features and find in file, then a new empty project and the shared storage notice.
-- **Waiting for the owner:** the explorer and import test below, and the screen-off test whenever it suits him.
+- **Done in Phase 2:** the host's file operations, and the app: start screen, folder browser, explorer, tabs, saving, hot exit, conflicts, reconnecting, key row. The owner tested dev-15 and reports that all of it works. After that came selecting several items, dragging, Move to, import, export, sharing, the editing features (several cursors, line commands, auto-close, folding, brackets, find and replace, mouse, own key row), New Project, and the notice about shared storage. The logic behind saving, moving, and importing is covered by JVM tests in CI with a fake host.
+- **Next task:** everything in Phase 2 is built. Fix what the phone test finds. Phase 2 ends when the owner has edited a real project for a day and the four failure tests in the roadmap pass. Then Phase 3, the terminal.
+- **Waiting for the owner:** the tests below, a day of real use, and the screen-off test whenever it suits him.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -30,6 +30,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Typing in it, 363 frames | Phone, dev-9 | median 12.0 ms, 95th percentile 14.6 ms, 0% over 16.7 ms, 178 missed deadlines |
 | 2026-12 | Key press to screen, 181 characters | Phone, dev-9 | median 15.0 ms, 95th percentile 20.8 ms, max 22.8 ms. The target is 33 ms. |
 | 2026-12 | Install the new host and connect; list `~/projects` | Phone, dev-9 | 479 ms; 6 ms |
+| 2026-12 | `lace-editor` with all Phase 2 editing features, same file: open, wrap, first colors | Termux, release build | 50 ms, 22 ms, 257 ms |
+| 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
 
 ## Confirmed on the phone
 
@@ -45,7 +47,7 @@ Builds dev-4 to dev-15, Termux 0.118.3, Android 16:
 
 ## Waiting for phone test
 
-Explorer, import, and export, first build after dev-15:
+Explorer, import, and export, new since dev-15:
 
 - Select several items, then move, copy, and delete them. Undo each.
 - Hold an item and drag it into another folder, also into a closed one and past the edge of the list.
@@ -55,6 +57,27 @@ Explorer, import, and export, first build after dev-15:
 - Export a file, a folder, and the whole project. Open the ZIP in another app.
 - Share a file from Lace Code to another app.
 - Cancel a large import. Nothing of it may stay in the project.
+
+Editing, new since dev-15:
+
+- Several cursors: Alt in the key row and then a tap, and Add Next Occurrence. Type, delete, and undo with them.
+- Move, copy, and delete lines, and toggle a comment.
+- Brackets and quotes close by themselves, with each keyboard he uses. Suggestions must not double them.
+- Fold and unfold with the arrows next to the line numbers.
+- Find and replace, also with a regular expression, Replace All, and undo.
+- Change the key row and hide it.
+- Measure in the editor test. Typing must be as fast as in dev-9.
+- A mouse or a hardware keyboard, only if he has one.
+
+Projects, new since dev-15:
+
+- New Project from the start screen.
+- Open a project on shared storage: the notice appears, and Copy to Termux home opens the copy.
+
+For the end of Phase 2:
+
+- A day of work on a real project without losing text.
+- Kill the app while typing, stop Termux while saving, and change an open file from Termux. Filling the storage was not simulated anywhere yet.
 
 From earlier phases:
 

@@ -55,7 +55,7 @@ internal fun FolderBrowserScreen(workbench: Workbench, browser: FolderBrowser) {
         ) {
             val isReady = browser.contents is Contents.Loaded
             TextAction(R.string.new_folder, enabled = isReady) { browser.startNewFolder() }
-            PanelButton(browser.confirm, enabled = isReady) { browser.onPick(browser.path) }
+            PanelButton(browser.confirm, enabled = isReady) { browser.choose() }
         }
     }
 }

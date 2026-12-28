@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import kotlinx.coroutines.delay
 
@@ -72,6 +73,7 @@ internal fun NameField(
         when (input.kind) {
             NameKind.NewFile -> R.string.new_file
             NameKind.NewFolder -> R.string.new_folder
+            NameKind.NewProject -> R.string.project_name
             NameKind.Rename -> R.string.rename
         },
     )
@@ -146,6 +148,29 @@ internal fun ConnectionBanner(workbench: Workbench) {
         )
         if (!isConnecting) TextAction(R.string.try_again) { workbench.host.connect() }
         TextAction(R.string.details) { workbench.page = Page.Connection }
+    }
+}
+
+/** Shown until the user copies the project or accepts the limits. */
+@Composable
+internal fun SharedStorageBanner(workbench: Workbench, root: HostPath) {
+    val home = workbench.state.home ?: return
+    if (root in workbench.state.accepted || !isOnSharedStorage(root, home)) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .padding(start = 16.dp, top = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.shared_storage_limits),
+            modifier = Modifier.padding(end = 16.dp),
+            color = LaceTheme.colors["foreground"],
+        )
+        Row(modifier = Modifier.align(Alignment.End)) {
+            TextAction(R.string.keep_here) { workbench.acceptSharedStorage(root) }
+            TextAction(R.string.copy_to_termux) { workbench.transfers.copyToTermux(root) }
+        }
     }
 }
 

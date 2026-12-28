@@ -23,6 +23,8 @@ internal data class AppState(
     val showsKeyRow: Boolean = true,
     /** The keys above the keyboard as the user wrote them. Null for the usual ones. */
     val keyRow: String? = null,
+    /** Projects on shared storage whose limits the user has seen. */
+    val accepted: Set<HostPath> = emptySet(),
 ) {
     fun opened(root: HostPath) =
         copy(recents = (listOf(root) + (recents - root)).take(MAX_RECENTS), last = root)
@@ -67,6 +69,7 @@ internal class AppStorage(private val folder: File) {
             wrap = json.optBoolean("wrap", true),
             showsKeyRow = json.optBoolean("showsKeyRow", true),
             keyRow = if (json.has("keyRow")) json.getString("keyRow") else null,
+            accepted = json.paths("accepted").toSet(),
         )
     }
 
@@ -79,6 +82,7 @@ internal class AppStorage(private val folder: File) {
             .put("wrap", state.wrap)
             .put("showsKeyRow", state.showsKeyRow)
             .putOpt("keyRow", state.keyRow)
+            .put("accepted", state.accepted.json())
         replace(stateFile, json.toString().toByteArray())
     }
 

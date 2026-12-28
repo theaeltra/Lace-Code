@@ -106,6 +106,7 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
     Column(Modifier.fillMaxSize()) {
         TitleBar(workbench, project)
         ConnectionBanner(workbench)
+        SharedStorageBanner(workbench, project.root)
         Row(Modifier.fillMaxWidth().weight(1f)) {
             if (isWide) {
                 ActivityBar(workbench)

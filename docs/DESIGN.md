@@ -173,12 +173,12 @@ After a move or delete, show Undo for 8 seconds.
 | Drag on line numbers | Select whole lines |
 | Tap on the fold arrow | Fold |
 | Pinch | Text size |
-| Two-finger tap | Add a cursor |
+| Alt in the key row, then tap | Add a cursor. The same with Alt+click. |
 
 - The cursor line stays above the keyboard and the key row.
 - Scrolling never moves the cursor.
 - Word wrap is on by default on phones and off on wide screens.
-- The key row's Ctrl and Alt apply to the next key. Double tap locks them. Holding an arrow repeats.
+- The key row's Ctrl and Alt apply to the next key. Double tap locks them. Holding an arrow repeats. The user can change its keys or hide it.
 
 ## Visual system
 

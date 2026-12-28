@@ -266,4 +266,13 @@
     <string name="show_key_row">Show above the keyboard</string>
     <string name="key_row_help">Separate the keys with spaces. These names are keys: Esc, Tab, Ctrl, Alt, Left, Right, Up, Down, Home, End, PageUp, PageDown, Del. Anything else is typed as it is.</string>
     <string name="reset">Reset</string>
+    <string name="new_project">New Project</string>
+    <string name="project_name">Project name</string>
+    <string name="create_here">Create here</string>
+    <string name="shared_storage_limits">This project is on shared storage. Programs and scripts can\'t run from here, and links don\'t work.</string>
+    <string name="keep_here">Keep here</string>
+    <string name="copy_to_termux">Copy to Termux home</string>
+    <string name="copying_project">Copying the project…</string>
+    <string name="project_copied">Opened the copy in %1$s. The original is still on shared storage.</string>
+    <string name="copy_stopped">Couldn\'t copy the project. %1$s</string>
 </resources>

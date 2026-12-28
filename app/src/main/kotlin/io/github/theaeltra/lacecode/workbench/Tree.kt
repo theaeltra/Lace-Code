@@ -43,7 +43,7 @@ internal sealed interface TreeRow {
     }
 }
 
-internal enum class NameKind { NewFile, NewFolder, Rename }
+internal enum class NameKind { NewFile, NewFolder, NewProject, Rename }
 
 /** The text field in the tree for a new or changed name. */
 internal class NameInput(val kind: NameKind, val parent: HostPath, val original: String = "", val isFolder: Boolean) {

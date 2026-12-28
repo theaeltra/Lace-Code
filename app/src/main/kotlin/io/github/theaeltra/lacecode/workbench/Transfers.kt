@@ -87,6 +87,21 @@ internal class Transfers(
         }
     }
 
+    /** Copies a project from shared storage to `~/projects` and opens the copy. The original stays. */
+    fun copyToTermux(root: HostPath) {
+        val projects = workbench.state.home?.child("projects") ?: return
+        start(R.string.copying_project) {
+            if (!saveOpenFiles(listOf(root))) return@start
+            try {
+                val copy = files.copyInto(projects, root)
+                workbench.openFolder(copy)
+                notices.show(Message(R.string.project_copied, copy.display(workbench.state.home)))
+            } catch (error: HostException) {
+                notices.show(Message(R.string.copy_stopped, Message.reason(error)))
+            }
+        }
+    }
+
     // Import
 
     fun importFiles(folder: HostPath) {
