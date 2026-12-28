@@ -174,6 +174,28 @@ internal fun SharedStorageBanner(workbench: Workbench, root: HostPath) {
     }
 }
 
+/** Shown until the user decides whether tools may work in this folder. */
+@Composable
+internal fun TrustBanner(workbench: Workbench, root: HostPath) {
+    if (workbench.state.trusts(root) || root in workbench.state.restricted) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .padding(start = 16.dp, top = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.git_is_off),
+            modifier = Modifier.padding(end = 16.dp),
+            color = LaceTheme.colors["foreground"],
+        )
+        Row(modifier = Modifier.align(Alignment.End)) {
+            TextAction(R.string.not_now) { workbench.keepRestricted(root) }
+            TextAction(R.string.choose_trust) { workbench.isTrustOpen = true }
+        }
+    }
+}
+
 @Composable
 private fun Modifier.floating() = this
     .fillMaxWidth()
@@ -201,9 +223,10 @@ internal fun TransferBar(transfers: Transfers, modifier: Modifier = Modifier) {
     val size = Formatter.formatShortFileSize(LocalContext.current, bytes)
     Row(modifier.floating().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = stringResource(transfer.label, size),
+            text = transfer.note ?: stringResource(transfer.label, size),
             modifier = Modifier.weight(1f),
             color = LaceTheme.colors["foreground"],
+            maxLines = 2,
         )
         if (transfer.canCancel) TextAction(R.string.cancel) { transfer.job?.cancel() }
     }

@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class Page { Main, Connection, EditorTest }
 
-internal enum class SideView { Explorer, Search }
+internal enum class SideView { Explorer, Search, SourceControl }
 
 /** Everything the user has open. It lives as long as the process. Only for the main thread. */
 internal class Workbench(private val context: Context, val host: HostClient) {
@@ -76,10 +76,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** Covers the editor. */
     var review by mutableStateOf<Review?>(null)
         private set
+
+    /** The active file when [review] opened. The review ends when another one becomes active. */
+    var reviewedFrom: OpenFile? = null
+        private set
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
     var isAgentOpen by mutableStateOf(false)
+    var isTrustOpen by mutableStateOf(false)
+    var isCloneOpen by mutableStateOf(false)
 
     /** Set by the screen: the side bar has its own place instead of covering the editor. */
     var isWide = false
@@ -146,7 +152,11 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                 val changes = HostMessages.changes(it.data)
                 project?.onChanges(changes)
                 val review = review ?: return@collect
-                if (changes.rescan || changes.paths.any(review.file.path::isIn)) review.load()
+                val gitDir = project?.git?.repository?.gitDir
+                val isAffected = changes.rescan || changes.paths.any {
+                    review.path.isIn(it) || review is GitReview && gitDir != null && it.isIn(gitDir)
+                }
+                if (isAffected) review.load()
             }
         }
     }
@@ -187,10 +197,12 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.files,
             host.terminals,
             host.textSearch,
-            files,
-            notices,
-            disk,
-            ::openText,
+            host.git,
+            isTrusted = { state.trusts(root) },
+            storage = files,
+            notices = notices,
+            disk = disk,
+            openText = ::openText,
             newGrid = { TerminalScreen(terminalPalette(LaceDark)) },
             onCopied = ::copyFromProgram,
         ).also {
@@ -253,9 +265,31 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             isNewProject = true,
         ) { created ->
             closeBrowser()
-            update { copy(browsed = created.parent) }
+            // There is nothing in it yet that could run.
+            update { copy(browsed = created.parent, trusted = trusted + created) }
             openFolder(created)
         }.also { it.start(listOf(it.projects, home)) }
+    }
+
+    /** Lets Git and other tools work in [folder] and everything below it. */
+    fun trust(folder: HostPath) {
+        update { copy(trusted = trusted.filterNot { it.isIn(folder) }.toSet() + folder) }
+        project?.git?.refresh()
+    }
+
+    fun distrust(root: HostPath) {
+        update { copy(trusted = trusted.filterNot { root.isIn(it) }.toSet(), restricted = restricted + root) }
+        if (review is GitReview) closeReview()
+        project?.git?.refresh()
+    }
+
+    /** Hides the question about trust for this project. */
+    fun keepRestricted(root: HostPath) = update { copy(restricted = restricted + root) }
+
+    /** Asks where to put a copy of the repository at [address], and opens it. */
+    fun clone(address: String) = askForFolder(R.string.clone_to, R.string.clone_here) { folder ->
+        update { copy(browsed = folder) }
+        transfers.clone(address, folder)
     }
 
     /** Hides the notice about shared storage for this project. */
@@ -356,12 +390,29 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         closeDrawer()
         closeReview()
         if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
-        review = Review(scope, file, project.editors).also { it.load() }
+        reviewedFrom = activeFile
+        review = DiskReview(scope, file, project.editors).also { it.load() }
+    }
+
+    /** Shows what Git found in a file. The drawer waits a moment, in case a second tap follows. */
+    fun review(change: Change) {
+        val project = project ?: return
+        hideKeyboard()
+        closeReview()
+        if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
+        reviewedFrom = activeFile
+        review = GitReview(scope, project.git, change, host.files, project.editors, notices).also { it.load() }
+        closingDrawer?.cancel()
+        closingDrawer = scope.launch {
+            delay(DOUBLE_TAP_MS)
+            isDrawerOpen = false
+        }
     }
 
     fun closeReview() {
         review?.stop()
         review = null
+        reviewedFrom = null
     }
 
     fun goBack() {

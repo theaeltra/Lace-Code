@@ -55,6 +55,8 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isStatusOpen) StatusSheet(workbench)
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)
+    if (workbench.isCloneOpen) CloneDialog(workbench)
+    if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)
     project?.terminals?.closing?.let { StopDialog(project.terminals, it) }
     project?.terminals?.active?.let { session ->
         session.pasteQuestion?.let { PasteDialog(workbench, session, it) }
@@ -179,6 +181,72 @@ private fun AgentDialog(workbench: Workbench) {
 }
 
 @Composable
+private fun CloneDialog(workbench: Workbench) {
+    var address by remember { mutableStateOf("") }
+    val close = { workbench.isCloneOpen = false }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.clone_repository)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CodeField(address, R.string.repository_address, maxLines = 3) { address = it.replace("\n", "") }
+                Hint(R.string.clone_help)
+            }
+        },
+        confirmButton = {
+            TextAction(R.string.choose_folder, enabled = repositoryName(address) != null) {
+                close()
+                workbench.clone(address.trim())
+            }
+        },
+        dismissButton = { TextAction(R.string.cancel, onClick = close) },
+    )
+}
+
+@Composable
+private fun TrustDialog(workbench: Workbench, project: Project) {
+    val root = project.root
+    val home = workbench.state.home
+    val close = { workbench.isTrustOpen = false }
+    if (workbench.state.trusts(root)) {
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(R.string.folder_is_trusted, project.name)) },
+            text = { Text(stringResource(R.string.trusted_help)) },
+            confirmButton = { TextAction(R.string.close, onClick = close) },
+            dismissButton = {
+                TextAction(R.string.stop_trusting) {
+                    close()
+                    workbench.distrust(root)
+                }
+            },
+        )
+        return
+    }
+    val parent = root.parent?.takeIf { home != null && it != home && it.isIn(home) }
+    var withParent by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.trust_question, project.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.trust_help))
+                if (parent != null) {
+                    CheckRow(R.string.trust_parent, withParent, parent.display(home)) { withParent = it }
+                }
+            }
+        },
+        confirmButton = {
+            TextAction(R.string.trust_folder) {
+                close()
+                workbench.trust(if (withParent && parent != null) parent else root)
+            }
+        },
+        dismissButton = { TextAction(R.string.cancel, onClick = close) },
+    )
+}
+
+@Composable
 private fun StopDialog(terminals: Terminals, session: TerminalSession) {
     AlertDialog(
         onDismissRequest = { terminals.closing = null },
@@ -251,7 +319,12 @@ private fun Hint(@StringRes text: Int) {
 }
 
 @Composable
-private fun CheckRow(@StringRes label: Int, isChecked: Boolean, onChange: (Boolean) -> Unit) {
+private fun CheckRow(
+    @StringRes label: Int,
+    isChecked: Boolean,
+    argument: String = "",
+    onChange: (Boolean) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -261,7 +334,7 @@ private fun CheckRow(@StringRes label: Int, isChecked: Boolean, onChange: (Boole
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = isChecked, onCheckedChange = null)
-        Text(stringResource(label), Modifier.weight(1f))
+        Text(stringResource(label, argument), Modifier.weight(1f))
     }
 }
 
@@ -278,6 +351,7 @@ private fun StatusSheet(workbench: Workbench) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Fact(R.string.file, HostText.display(file.path.relativeTo(project.root)))
             Fact(R.string.language, languageOf(file))
+            project.git.repository?.branch?.let { Fact(R.string.branch, it) }
             workbench.document?.let {
                 Fact(R.string.line_endings, if (it.hasWindowsLineEndings) "CRLF" else "LF")
                 Fact(R.string.encoding, "UTF-8")

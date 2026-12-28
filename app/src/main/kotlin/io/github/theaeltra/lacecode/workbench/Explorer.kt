@@ -143,12 +143,15 @@ internal class Explorer(
 
     // Changes from outside
 
+    /** Folders outside the tree that somebody else wants to have watched. */
+    var alsoWatched: () -> List<HostPath> = { emptyList() }
+
     /** Watches what is visible: the open folders and those of the open files. */
     fun follow() {
         watching?.cancel()
         watching = scope.launch {
             delay(WATCH_DELAY_MS)
-            val wanted = expanded + root + editors.open.mapNotNull { it.path.parent }
+            val wanted = expanded + root + editors.open.mapNotNull { it.path.parent } + alsoWatched()
             if (wanted == watched) return@launch
             try {
                 files.watch(wanted.toList())

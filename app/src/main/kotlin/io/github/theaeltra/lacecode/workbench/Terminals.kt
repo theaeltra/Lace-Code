@@ -99,6 +99,12 @@ internal class Terminals(
         active = session
     }
 
+    /** Opens a terminal that starts with [command]. */
+    fun openWith(command: String) {
+        if (height == PanelHeight.Closed) height = PanelHeight.Half
+        scope.launch { turns.withLock { add(command) } }
+    }
+
     fun activate(session: TerminalSession) {
         active = session
     }

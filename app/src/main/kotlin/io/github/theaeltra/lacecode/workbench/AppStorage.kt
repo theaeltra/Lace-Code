@@ -27,7 +27,13 @@ internal data class AppState(
     val agent: String? = null,
     /** Projects on shared storage whose limits the user has seen. */
     val accepted: Set<HostPath> = emptySet(),
+    /** Folders that may make Git and other tools run programs, with everything in them. */
+    val trusted: Set<HostPath> = emptySet(),
+    /** Projects for which the user does not want to be asked about trust again. */
+    val restricted: Set<HostPath> = emptySet(),
 ) {
+    fun trusts(folder: HostPath) = trusted.any { folder.isIn(it) }
+
     fun opened(root: HostPath) =
         copy(recents = (listOf(root) + (recents - root)).take(MAX_RECENTS), last = root)
 
@@ -74,6 +80,8 @@ internal class AppStorage(private val folder: File) {
             keyRow = if (json.has("keyRow")) json.getString("keyRow") else null,
             agent = if (json.has("agent")) json.getString("agent") else null,
             accepted = json.paths("accepted").toSet(),
+            trusted = json.paths("trusted").toSet(),
+            restricted = json.paths("restricted").toSet(),
         )
     }
 
@@ -88,6 +96,8 @@ internal class AppStorage(private val folder: File) {
             .putOpt("keyRow", state.keyRow)
             .putOpt("agent", state.agent)
             .put("accepted", state.accepted.json())
+            .put("trusted", state.trusted.json())
+            .put("restricted", state.restricted.json())
         replace(stateFile, json.toString().toByteArray())
     }
 

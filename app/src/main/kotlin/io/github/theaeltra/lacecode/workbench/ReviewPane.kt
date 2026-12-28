@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +55,7 @@ import kotlinx.coroutines.launch
 private val CodeFont = FontFamily(Font(R.font.jetbrains_mono))
 private val CodeStyle = TextStyle(fontFamily = CodeFont, fontSize = 12.sp, lineHeight = 18.sp)
 
-/** The version on disk and the open text in one list, in the place of the editor. */
+/** Two versions of a file in one list, in the place of the editor. */
 @Composable
 internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
@@ -62,6 +63,9 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
     val rows = review.rows
     val diff = review.diff
     val stops = remember(rows) { rows.indices.filter { rows[it] is DiffRow.Change } }
+    if (review is GitReview) {
+        LaunchedEffect(review, workbench.project?.git?.repository) { review.load() }
+    }
     LaunchedEffect(diff != null) {
         stops.firstOrNull()?.let { list.scrollToItem(it) }
     }
@@ -77,7 +81,7 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
             IconAction(Codicon.Close, R.string.close) { workbench.closeReview() }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = HostText.display(review.file.path.name),
+                    text = HostText.display(review.path.name),
                     color = LaceTheme.colors["tab.activeForeground"],
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -102,8 +106,8 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Side(R.string.side_disk, DiffKind.Removed)
-            Side(R.string.side_mine, DiffKind.Added)
+            Side(review.oldSide, DiffKind.Removed)
+            Side(review.newSide, DiffKind.Added)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val problem = review.problem
@@ -121,8 +125,9 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
                     LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
                         items(rows) { row ->
                             when (row) {
-                                is DiffRow.Change -> ChangeRow(diff.changes[row.index].newStart + 1) {
-                                    review.take(diff.changes[row.index])
+                                is DiffRow.Change -> {
+                                    val change = diff.changes[row.index]
+                                    ChangeRow(change.newStart + 1, review.actions(change))
                                 }
                                 is DiffRow.Gap -> GapRow(row.count) { review.open(row.start) }
                                 is DiffRow.Line -> {
@@ -132,7 +137,10 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
                                     } else {
                                         diff.changes[line.change].newStart + 1
                                     }
-                                    LineRow(line, styles, numberWidth) { workbench.goTo(target, 1) }
+                                    val side = if (line.kind == DiffKind.Removed) review.oldSide else review.newSide
+                                    LineRow(line, side, styles, numberWidth) {
+                                        workbench.openAt(review.path, target, 1)
+                                    }
                                 }
                             }
                         }
@@ -144,14 +152,16 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
             modifier = Modifier.fillMaxWidth().background(LaceTheme.colors["sideBar.background"]).padding(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            TextAction(R.string.use_disk, enabled = diff != null) {
-                review.useDisk()
-                workbench.closeReview()
-            }
-            val isConflict = review.file.conflict != null
-            PanelButton(if (isConflict) R.string.keep_mine else R.string.save, enabled = diff != null) {
-                review.keepMine()
-                workbench.closeReview()
+            for (action in review.fileActions) {
+                val run = {
+                    action.run()
+                    if (action.closes) workbench.closeReview()
+                }
+                if (action.isMain) {
+                    PanelButton(action.label, enabled = diff != null, onClick = run)
+                } else {
+                    TextAction(action.label, enabled = diff != null, onClick = run)
+                }
             }
         }
     }
@@ -178,7 +188,7 @@ private fun Side(label: Int, kind: DiffKind) {
 }
 
 @Composable
-private fun ChangeRow(line: Int, onTake: () -> Unit) {
+private fun ChangeRow(line: Int, actions: List<ReviewAction>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -192,7 +202,7 @@ private fun ChangeRow(line: Int, onTake: () -> Unit) {
             color = LaceTheme.colors["descriptionForeground"],
             fontSize = 12.sp,
         )
-        TextAction(R.string.take_from_disk, onClick = onTake)
+        for (action in actions) TextAction(action.label, onClick = action.run)
     }
 }
 
@@ -216,7 +226,13 @@ private fun GapRow(count: Int, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun LineRow(line: DiffLine, styles: List<TokenStyle>, numberWidth: Dp, onOpen: () -> Unit) {
+private fun LineRow(
+    line: DiffLine,
+    @StringRes side: Int,
+    styles: List<TokenStyle>,
+    numberWidth: Dp,
+    onOpen: () -> Unit,
+) {
     val background = when (line.kind) {
         DiffKind.Same -> Color.Transparent
         DiffKind.Removed -> LaceTheme.colors["diffEditor.removedLineBackground"]
@@ -226,11 +242,7 @@ private fun LineRow(line: DiffLine, styles: List<TokenStyle>, numberWidth: Dp, o
         if (line.kind == DiffKind.Removed) "diffEditor.removedTextBackground" else "diffEditor.insertedTextBackground",
     ]
     val text = remember(line, styles) { styled(line, styles, mark) }
-    val meaning = when (line.kind) {
-        DiffKind.Same -> null
-        DiffKind.Removed -> stringResource(R.string.side_disk)
-        DiffKind.Added -> stringResource(R.string.side_mine)
-    }
+    val meaning = if (line.kind == DiffKind.Same) null else stringResource(side)
     Row(Modifier.fillMaxWidth().background(background).clickable(onClick = onOpen)) {
         Text(
             text = "${if (line.kind == DiffKind.Removed) line.oldLine else line.newLine}",

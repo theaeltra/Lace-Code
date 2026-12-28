@@ -59,6 +59,12 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
     }
     fun editor(id: String, @StringRes title: Int, command: Command, shortcut: Shortcut? = null) =
         WorkbenchCommand(id, title, shortcut?.copy(inEditor = true), hasText) { workbench.runInEditor(command) }
+    val hasRepository = { workbench.project?.git?.repository != null }
+    fun git(id: String, @StringRes title: Int, action: SourceControl.() -> Unit) =
+        WorkbenchCommand(id, title, isEnabled = hasRepository) {
+            workbench.showSideBar(SideView.SourceControl)
+            workbench.project?.git?.action()
+        }
     val hasSelection = { workbench.project?.explorer?.selectedItem() != null }
     fun selected(id: String, @StringRes title: Int, action: Explorer.(TreeRow.Item) -> Unit) =
         WorkbenchCommand(
@@ -121,6 +127,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             Shortcut("O", KeyEvent.KEYCODE_O, ctrl = true),
         ) { workbench.openBrowser() },
         WorkbenchCommand("lace.newProject", R.string.new_project) { workbench.newProject() },
+        WorkbenchCommand("git.clone", R.string.clone_repository) { workbench.isCloneOpen = true },
         WorkbenchCommand("workbench.action.closeFolder", R.string.close_folder, isEnabled = hasProject) {
             workbench.closeFolder()
         },
@@ -193,6 +200,29 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             Shortcut("H", KeyEvent.KEYCODE_H, ctrl = true, shift = true),
             isEnabled = hasProject,
         ) { workbench.openSearch(isReplacing = true) },
+        WorkbenchCommand(
+            "workbench.view.scm",
+            R.string.show_source_control,
+            Shortcut("G", KeyEvent.KEYCODE_G, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.showSideBar(SideView.SourceControl) },
+        git("git.commit", R.string.commit) { commit() },
+        git("git.commitAmend", R.string.commit_amend) { commit(amend = true) },
+        git("git.stageAll", R.string.stage_all) { stage(changes.filter { it.group == ChangeGroup.Changes }) },
+        git("git.unstageAll", R.string.unstage_all) { unstage(changes.filter { it.group == ChangeGroup.Staged }) },
+        git("git.sync", R.string.sync) { sync() },
+        git("git.pull", R.string.pull) { pull() },
+        git("git.push", R.string.push) { push() },
+        git("git.fetch", R.string.fetch) { fetch() },
+        git("git.checkout", R.string.switch_branch) { pickBranch() },
+        WorkbenchCommand(
+            "git.init",
+            R.string.initialize_repository,
+            isEnabled = { workbench.project?.git?.let { it.isKnown && it.repository == null } == true },
+        ) { workbench.project?.git?.initialize() },
+        WorkbenchCommand("workbench.trust.manage", R.string.manage_trust, isEnabled = hasProject) {
+            workbench.isTrustOpen = true
+        },
         WorkbenchCommand(
             "undo",
             R.string.undo,

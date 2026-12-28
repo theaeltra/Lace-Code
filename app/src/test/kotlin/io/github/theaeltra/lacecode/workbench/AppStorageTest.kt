@@ -27,6 +27,8 @@ class AppStorageTest {
             keyRow = "Tab =>",
             agent = "claude --continue",
             accepted = setOf(root),
+            trusted = setOf(root),
+            restricted = setOf(HostPath("/other")),
         )
             .opened(root).opened(HostPath("/home/b"))
         storage.save(state)

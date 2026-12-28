@@ -45,6 +45,9 @@ internal interface SystemScreens {
 /** A running import or export. */
 internal class Transfer(val label: Int) {
     val bytes = AtomicLong()
+
+    /** What the program that does the work says. Shown instead of the label. */
+    var note by mutableStateOf<String?>(null)
     var canCancel by mutableStateOf(true)
     var job: Job? = null
 }
@@ -100,6 +103,25 @@ internal class Transfers(
                 notices.show(Message(R.string.project_copied, copy.display(workbench.state.home)))
             } catch (error: HostException) {
                 notices.show(Message(R.string.copy_stopped, Message.reason(error)))
+            }
+        }
+    }
+
+    /** Puts a copy of the repository at [address] into [folder] and opens it. */
+    fun clone(address: String, folder: HostPath) {
+        val name = repositoryName(address) ?: return
+        start(R.string.cloning) { transfer ->
+            try {
+                val path = workbench.host.git.clone(address, folder.child(name)) { transfer.note = it }
+                workbench.openFolder(path)
+            } catch (error: HostException) {
+                notices.show(
+                    if (error.code == "credentials_needed") {
+                        Message(R.string.clone_needs_sign_in)
+                    } else {
+                        Message(R.string.clone_stopped, SourceControl.explain(error))
+                    },
+                )
             }
         }
     }

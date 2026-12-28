@@ -68,6 +68,18 @@ Do not open the drawer with a swipe from the screen edge alone, because Android 
 
 A comparison takes the place of the tabs and the editor. It is one list: removed lines, then added ones, each with a sign and a color. Equal lines far from a change fold into a row that opens on tap. Every change has its own button, and the bottom has the buttons for the whole file. A tap on a line goes there in the editor.
 
+### Source Control
+
+The view shows the branch with the commits to pull and push, the message field, and the groups Merge Changes, Staged Changes, and Changes. Every file has a letter besides its color, here and in the explorer. A tap on a file opens the comparison, where single changes can be staged, unstaged, or discarded. With nothing staged, the button says that it commits everything.
+
+Discarding does not ask. The file goes to the trash first, and Undo brings it back, with text that was not saved. Aborting a merge asks, because solved conflicts are lost.
+
+When Git needs a sign-in, the view offers to run the same command in a Lace terminal. What Git says is shown as it is.
+
+### Trust
+
+A new folder opens restricted: Git stays off, because settings inside a folder can make Git start programs. A banner explains this and offers Trust or Not now. Trust can cover the folder around it, for example all of `~/projects`. Projects created in Lace are trusted.
+
 ### Panel
 
 Terminal, Problems, and Output share a bottom panel with three heights: closed, half, and full. The terminal opens at full height on a phone when the keyboard is open. Back closes the keyboard first, then the panel, then the drawer.

@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity(), SetupActions {
     override fun onResume() {
         super.onResume()
         host.refresh()
+        workbench.project?.git?.refresh()
     }
 
     override fun askPermission() = permissionRequest.launch(Termux.PERMISSION)

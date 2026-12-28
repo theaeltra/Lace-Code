@@ -109,9 +109,9 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
     // With the keyboard open, half of what is left would be too small on a phone.
     val isPanelFull = terminals.height == PanelHeight.Full ||
         isPanelOpen && !isWide && workbench.isTerminalFocused && WindowInsets.isImeVisible
-    val review = workbench.review?.takeIf { it.file === active }
+    val review = workbench.review?.takeIf { workbench.reviewedFrom === active }
     LaunchedEffect(active) {
-        if (workbench.review?.file !== active) workbench.closeReview()
+        if (workbench.reviewedFrom !== active) workbench.closeReview()
     }
     BackHandler(enabled = review != null) { workbench.closeReview() }
     BackHandler(enabled = isPanelOpen) { workbench.closePanel() }
@@ -120,6 +120,7 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
         TitleBar(workbench, project)
         ConnectionBanner(workbench)
         SharedStorageBanner(workbench, project.root)
+        TrustBanner(workbench, project.root)
         Row(Modifier.fillMaxWidth().weight(1f)) {
             if (isWide) {
                 ActivityBar(workbench)
@@ -371,7 +372,9 @@ private fun Tab(
 
 @Composable
 private fun StatusBar(workbench: Workbench, project: Project) {
-    val file = project.editors.active ?: return
+    val file = project.editors.active
+    val branch = project.git.repository?.let { it.branch ?: it.commit?.take(7) }
+    if (file == null && branch == null) return
     val color = LaceTheme.colors["statusBar.foreground"]
     val border = LaceTheme.colors["statusBar.border"]
     Row(
@@ -380,11 +383,27 @@ private fun StatusBar(workbench: Workbench, project: Project) {
             .height(28.dp)
             .background(LaceTheme.colors["statusBar.background"])
             .drawBehind { drawRect(border, size = Size(size.width, 1.dp.toPx())) }
-            .clickable(role = Role.Button) { workbench.isStatusOpen = true }
+            .clickable(role = Role.Button) {
+                if (file != null) workbench.isStatusOpen = true else workbench.showSideBar(SideView.SourceControl)
+            }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (branch != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Glyph(Codicon.SourceControl, stringResource(R.string.branch), size = 12.dp, color = color)
+                Text(
+                    text = branch,
+                    modifier = Modifier.widthIn(max = 160.dp),
+                    color = color,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (file == null) return@Row
         Text(
             text = workbench.caret.place?.let { stringResource(R.string.line_and_column, it.line, it.column) }
                 ?: HostText.display(file.path.relativeTo(project.root)),
@@ -409,6 +428,7 @@ internal fun languageOf(file: OpenFile): String {
 private class SideLists {
     val explorer = LazyListState()
     val search = LazyListState()
+    val sourceControl = LazyListState()
 }
 
 @Composable
@@ -416,5 +436,6 @@ private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, mo
     when (workbench.sideView) {
         SideView.Explorer -> ExplorerPane(workbench, project, lists.explorer, modifier)
         SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
+        SideView.SourceControl -> SourceControlPane(workbench, project, lists.sourceControl, modifier)
     }
 }

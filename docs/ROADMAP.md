@@ -92,8 +92,8 @@ The day of real use and the full storage are still open. Phase 3 goes on meanwhi
 - [ ] Project search and replace with preview (NAV-2). Built, waiting for the phone test.
 - [ ] Breadcrumbs, back and forward, symbols from tree-sitter (NAV-3). Built, waiting for the phone test.
 - [ ] Diff view, with Compare for conflicts (rest of EDT-4), reused later for agents. Built, waiting for the phone test.
-- [ ] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9)
-- [ ] Folder trust (SEC-1)
+- [ ] Source Control, clone, gutter marks (GIT-1 to GIT-3, FIL-9). Gutter marks are missing, the rest is built.
+- [ ] Folder trust (SEC-1). Built, waiting for the phone test.
 - [ ] Tasks and the Run button (TRM-5)
 
 **Done when** the owner can change, review, commit, and push from Lace without using the terminal.

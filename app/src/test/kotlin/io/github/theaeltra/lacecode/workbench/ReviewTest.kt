@@ -31,7 +31,7 @@ class ReviewTest {
     fun stop() = disk.close()
 
     /** Opens a file with [saved] on disk and [mine] in the editor, and compares them. */
-    private fun run(saved: String, mine: String, test: suspend (Editors, Review) -> Unit) = runBlocking {
+    private fun run(saved: String, mine: String, test: suspend (Editors, DiskReview) -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val storage = AppStorage(folder.root).project(HostPath("/p"))
         val editors = Editors(scope, files, storage, Notices(), disk) { bytes, _ -> FakeText(bytes) }
@@ -44,7 +44,7 @@ class ReviewTest {
             file.text!!.reload(mine.toByteArray(), saved = false)
             editors.onChanged(file)
             files[path.text] = saved
-            val review = Review(scope, file, editors) { old, new, _ -> byLine(String(old), String(new)) }
+            val review = DiskReview(scope, file, editors) { old, new, _ -> byLine(String(old), String(new)) }
             review.load()
             until { review.diff != null || review.problem != null }
             test(editors, review)
@@ -60,8 +60,8 @@ class ReviewTest {
         return TextDiff(changes.map { DiffChange(it, it + 1, it, it + 1) }, emptyList())
     }
 
-    private val Review.mine get() = (file.text as FakeText).text
-    private val Review.count get() = diff?.changes?.size
+    private val DiskReview.mine get() = (file.text as FakeText).text
+    private val DiskReview.count get() = diff?.changes?.size
 
     @Test
     fun takesSingleChangesAndUndoesThem() = run("a\nb\nc", "A\nb\nC") { _, review ->

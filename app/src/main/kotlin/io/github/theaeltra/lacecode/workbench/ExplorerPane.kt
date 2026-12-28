@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +74,7 @@ private val ItemMenu = listOf(
 private val SideViews = listOf(
     Triple(SideView.Explorer, Codicon.Files, R.string.explorer),
     Triple(SideView.Search, Codicon.Search, R.string.search),
+    Triple(SideView.SourceControl, Codicon.SourceControl, R.string.source_control),
 )
 
 @Composable
@@ -92,11 +94,17 @@ internal fun ActivityBar(workbench: Workbench) {
     ) {
         for ((view, icon, label) in SideViews) {
             val isShown = isSideBarShown && workbench.sideView == view
-            IconAction(
-                icon = icon,
-                label = label,
-                color = LaceTheme.colors[if (isShown) "activityBar.foreground" else "activityBar.inactiveForeground"],
-            ) { workbench.toggleSideView(view) }
+            Box {
+                IconAction(
+                    icon = icon,
+                    label = label,
+                    color = LaceTheme.colors[
+                        if (isShown) "activityBar.foreground" else "activityBar.inactiveForeground",
+                    ],
+                ) { workbench.toggleSideView(view) }
+                val count = if (view == SideView.SourceControl) workbench.project?.git?.changes.orEmpty().size else 0
+                if (count > 0) Badge(count, Modifier.align(Alignment.BottomEnd))
+            }
         }
         Spacer(Modifier.weight(1f))
         Box {
@@ -111,6 +119,21 @@ internal fun ActivityBar(workbench: Workbench) {
 }
 
 @Composable
+private fun Badge(count: Int, modifier: Modifier) {
+    Text(
+        text = if (count > 99) "99+" else count.toString(),
+        modifier = modifier
+            .padding(4.dp)
+            .background(LaceTheme.colors["activityBarBadge.background"], CircleShape)
+            .padding(horizontal = 4.dp),
+        color = LaceTheme.colors["activityBarBadge.foreground"],
+        fontSize = 9.sp,
+        lineHeight = 14.sp,
+        maxLines = 1,
+    )
+}
+
+@Composable
 internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Unit) {
     CommandMenu(
         workbench = workbench,
@@ -118,6 +141,7 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
         onClose = onClose,
         ids = listOf(
             "workbench.action.showCommands",
+            "workbench.trust.manage",
             "lace.keyRow",
             "lace.chooseAgent",
             "lace.showConnection",
@@ -197,6 +221,7 @@ internal fun ExplorerPane(
                         is TreeRow.Item -> ItemRow(
                             workbench = workbench,
                             row = row,
+                            decoration = project.git.decorations[row.path],
                             isMarked = explorer.marked?.contains(row.path),
                             background = when {
                                 dropTarget != null && row.path.isIn(dropTarget) -> "list.dropBackground"
@@ -353,6 +378,7 @@ private fun ProjectRow(workbench: Workbench, project: Project) {
 private fun ItemRow(
     workbench: Workbench,
     row: TreeRow.Item,
+    decoration: Decoration?,
     isMarked: Boolean?,
     background: String?,
     isMenuOpen: Boolean,
@@ -404,10 +430,13 @@ private fun ItemRow(
             Text(
                 text = HostText.display(row.name),
                 modifier = Modifier.weight(1f).padding(start = 6.dp),
-                color = colors["foreground"],
+                color = colors[decoration?.color ?: "foreground"],
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            decoration?.letter?.let {
+                Text(it.toString(), Modifier.padding(start = 6.dp), colors[decoration.color], fontSize = 12.sp)
+            }
             if (row.isLink) {
                 Glyph(Codicon.Link, stringResource(R.string.link), size = 12.dp, colors["descriptionForeground"])
             }

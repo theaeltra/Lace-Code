@@ -82,6 +82,9 @@ internal enum class Codicon(val code: Int) {
     SymbolText(0xEA93),
     SymbolRuler(0xEA96),
     SymbolMisc(0xEB63),
+    SourceControl(0xEA68),
+    Sync(0xEA77),
+    Remove(0xEB3B),
 }
 
 private val Codicons = FontFamily(Font(R.font.codicon))

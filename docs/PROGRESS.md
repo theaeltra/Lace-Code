@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 4, navigation, search, Git. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 and 3:** built, and the owner reports that everything works, last in dev-27. Open from "Done when": a day of real use and a full storage. Ask him about them when 0.1 is ready. He did not name them in his reports.
-- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`).
-- **Next task:** Source Control with clone and gutter marks, then the rest of Phase 4 in order. The diff engine and the rows of `ReviewPane.kt` are meant to be reused for it.
+- **Done in Phase 4:** Command Palette and Quick Open (`QuickInput.kt`, `QuickOpen.kt`, `find.files` in the host). Search and replace in all files (`ProjectSearch.kt`, `SearchPane.kt`, `lace-find`, `find.text` in the host). Breadcrumbs, back and forward, and symbols (`Breadcrumbs.kt`, `Places.kt`, `highlight/symbols.rs`). Comparing unsaved text with the disk (`diff.rs`, `Review.kt`, `ReviewPane.kt`). Source Control, clone, and folder trust (`git/` in the host, `HostGit.kt`, `SourceControl.kt`, `SourceControlPane.kt`, `GitReview.kt`).
+- **Next task:** gutter marks (GIT-2), then tasks and the Run button.
 - **Waiting for the owner:** a day of real use and the screen-off test.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -33,6 +33,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | Install the new host and connect; list `~/projects` | Phone, dev-9 | 479 ms; 6 ms |
 | 2026-12 | `lace-editor` with all Phase 2 editing features, same file: open, wrap, first colors | Termux, release build | 50 ms, 22 ms, 257 ms |
 | 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.6 ms, 95th percentile 3.2 ms |
+| 2026-12 | `lace-editor` with symbols, same file: open, wrap, first colors | Termux, release build | 50 ms, 23 ms, 263 ms |
+| 2026-12 | Same, work behind one key press, fetching 60 rows | Termux, release build | median 2.8 ms, 95th percentile 3.1 ms |
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
 | 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
@@ -63,6 +65,9 @@ Phase 4, first build after dev-28:
 2. Search in the side bar, or Ctrl+Shift+F: results while typing, a tap opens the place. Limit it to a folder with the `…` button. Then replace one result, one file, and everything, and undo it. Try it also with a file that has unsaved text: the change must appear in the editor and Undo there must work.
 3. The row below the tabs shows folders, file, and the function around the cursor. Tap the file name there, or press Ctrl+Shift+O: all symbols of the file, a few letters narrow them. Jump to a few places and files, then use the back and forward arrows.
 4. Type in a file without saving, then change the same file from Termux. The banner has Compare: use one change from the disk, undo it, then Keep mine or Use disk version. Without a conflict, the same view is under `⋮`, Compare with Saved.
+5. Open a folder: the banner says that Git is off. Choose Trust. The explorer then shows letters and colors, and the status bar shows the branch.
+6. Source Control in the side bar, best in a test repository: open a changed file, stage one change, commit, and commit everything at once. Discard a file and undo it. Create a branch and switch back. Push and pull.
+7. Clone Repository on the start screen, with a public address and with a private one.
 
 For the end of Phase 2:
 

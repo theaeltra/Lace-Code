@@ -58,6 +58,9 @@ internal fun StartScreen(workbench: Workbench) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PanelButton(R.string.open_folder, enabled = state.home != null) { workbench.openBrowser() }
                         PanelButton(R.string.new_project, enabled = state.home != null) { workbench.newProject() }
+                        PanelButton(R.string.clone_repository, enabled = state.home != null) {
+                            workbench.isCloneOpen = true
+                        }
                     }
                 }
             }

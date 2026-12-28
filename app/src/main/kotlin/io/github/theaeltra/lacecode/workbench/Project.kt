@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.host.Changes
 import io.github.theaeltra.lacecode.host.HostFiles
+import io.github.theaeltra.lacecode.host.HostGit
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
 import io.github.theaeltra.lacecode.host.HostText
@@ -23,6 +24,8 @@ internal class Project(
     files: HostFiles,
     hostTerminals: HostTerminals,
     textSearch: HostTextSearch,
+    hostGit: HostGit,
+    isTrusted: () -> Boolean,
     private val storage: ProjectStorage,
     notices: Notices,
     private val disk: CoroutineContext,
@@ -37,10 +40,23 @@ internal class Project(
     val explorer = Explorer(scope, files, root, editors, notices)
     val search = ProjectSearch(scope, root, textSearch, editors, notices)
     val terminals = Terminals(scope, hostTerminals, root, notices, newGrid, onCopied)
+    val git = SourceControl(
+        scope,
+        root,
+        hostGit,
+        files,
+        editors,
+        notices,
+        isTrusted,
+        onTreeChanged = explorer::refresh,
+        openTerminal = terminals::openWith,
+    )
 
     init {
         editors.onTabsChanged = explorer::follow
         editors.expanded = { explorer.expanded }
+        explorer.alsoWatched = git::watched
+        git.onRepositoryMoved = explorer::follow
     }
 
     fun start() {
@@ -55,9 +71,13 @@ internal class Project(
         explorer.onConnected()
         editors.onConnected()
         terminals.onConnected()
+        git.refresh()
     }
 
-    fun onChanges(changes: Changes) = explorer.changed(changes)
+    fun onChanges(changes: Changes) {
+        explorer.changed(changes)
+        git.onChanges(changes)
+    }
 
     /**
      * False when unsaved text could not be stored. The project stays open then. Programs in the terminals run on and
