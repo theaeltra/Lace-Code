@@ -41,7 +41,7 @@ impl Document {
     /// What typing a bracket or quote does besides inserting it. Returns false
     /// when it is an ordinary character here.
     fn type_pair(&mut self, c: char) -> bool {
-        let closer = syntax::closer(self.language, c);
+        let closer = self.syntax.closer(c);
         if self.all().all(|cursor| !cursor.is_empty()) {
             let Some(closer) = closer else { return false };
             self.surround(c, closer);
@@ -150,7 +150,7 @@ impl Document {
                 .0
                 .checked_sub(1)
                 .and_then(|pos| self.char_at(pos));
-            let closer = open.and_then(|c| syntax::closer(self.language, c));
+            let closer = open.and_then(|c| self.syntax.closer(c));
             cursor.is_empty()
                 && closer.is_some()
                 && self.char_at(cursor.head.0) == closer
@@ -211,7 +211,7 @@ impl Document {
             }
             let unit = document.indentation.unit();
             let next = document.char_at(range.end.0);
-            let closes = last.and_then(|c| syntax::closer(document.language, c));
+            let closes = last.and_then(|c| document.syntax.closer(c));
             if next.is_none() || next != closes {
                 return At::new(range, format!("\n{indent}{unit}"));
             }
@@ -231,6 +231,9 @@ impl Document {
     /// Fills to the next level, or indents the selected lines.
     pub fn tab(&mut self) {
         self.end_composition();
+        if self.go_to_stop(true) {
+            return;
+        }
         let spans_lines = self.all().any(|cursor| {
             let range = cursor.range();
             self.buffer.line_of(range.start) != self.buffer.line_of(range.end)

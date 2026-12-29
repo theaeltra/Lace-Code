@@ -50,7 +50,7 @@ internal interface EditedText : AutoCloseable {
 
 /** An open text. Only for the main thread, except [open]. */
 internal class EditorDocument private constructor(private val handle: Long) : EditedText {
-    private val state = LongArray(23)
+    private val state = LongArray(24)
     private val place = IntArray(2)
     private val rowText = arrayOfNulls<String>(1)
     private val window = IntArray(4)
@@ -108,6 +108,9 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     /** Changes with the symbols of the text. */
     val outlineRevision get() = state[22]
+
+    /** Tab goes to the next stop of a snippet. */
+    val isInSnippet get() = state[23] != 0L
 
     init {
         NativeEditor.state(handle, state)

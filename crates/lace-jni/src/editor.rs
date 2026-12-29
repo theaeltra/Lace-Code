@@ -8,9 +8,10 @@ use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JSt
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
 use lace_editor::{
-    Diff, Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos,
+    Comment, Diff, Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos,
 };
 use lace_find::Query;
+use serde_json::Value;
 
 use crate::{failed, next_handle};
 
@@ -132,7 +133,7 @@ fn state<'local>(
     handle: jlong,
     out: JLongArray<'local>,
 ) -> Result<()> {
-    let values: Option<[jlong; 23]> = with(handle, |document| {
+    let values: Option<[jlong; 24]> = with(handle, |document| {
         document.refresh();
         let (anchor, head) = document.selection();
         let caret = document.locate(head);
@@ -163,6 +164,7 @@ fn state<'local>(
             long(column),
             document.symbol_at_cursor().map_or(-1, long),
             document.outline_revision().cast_signed(),
+            jlong::from(document.is_in_snippet()),
         ])
     });
     match values {
@@ -817,6 +819,65 @@ fn list_matches<'local>(
         .unwrap_or_default();
     let listed = serde_json::json!({ "version": version, "matches": matches });
     env.new_string(listed.to_string())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn set_syntax(handle: jlong, syntax: JString),
+};
+
+/// Takes JSON with `line`, `block` (its start and end), and `pairs`. What is
+/// missing stays as Lace knows it.
+fn set_syntax<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    syntax: JString<'local>,
+) -> Result<()> {
+    let syntax: Value = serde_json::from_str(&syntax.try_to_string(env)?).unwrap_or_default();
+    let line = syntax["line"].as_str();
+    let block = syntax["block"][0].as_str().zip(syntax["block"][1].as_str());
+    let comment = match (line, block) {
+        (Some(line), _) => Some(Comment::Line(line.into())),
+        (None, Some((open, close))) => Some(Comment::Block(open.into(), close.into())),
+        (None, None) => None,
+    };
+    let pairs = syntax["pairs"].as_array().map(|pairs| {
+        pairs
+            .iter()
+            .filter_map(|pair| {
+                let mut pair = pair.as_str()?.chars();
+                pair.next().zip(pair.next())
+            })
+            .collect()
+    });
+    with(handle, |document| document.set_syntax(comment, pairs));
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn insert_snippet(handle: jlong, body: JString, prefix: jint, variables: JString),
+};
+
+/// Replaces the `prefix` characters before the cursor. The variables are a
+/// JSON object with their values.
+fn insert_snippet<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    body: JString<'local>,
+    prefix: jint,
+    variables: JString<'local>,
+) -> Result<()> {
+    let body = body.try_to_string(env)?;
+    let variables: Value = serde_json::from_str(&variables.try_to_string(env)?).unwrap_or_default();
+    with(handle, |document| {
+        document.insert_snippet(&body, count(prefix), &|name| {
+            variables[name].as_str().map(String::from)
+        });
+    });
+    Ok(())
 }
 
 const _: NativeMethod = native_method! {

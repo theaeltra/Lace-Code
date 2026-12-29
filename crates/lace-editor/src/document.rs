@@ -11,7 +11,9 @@ use crate::layout::Layout;
 use crate::movement::{self, Motion};
 use crate::position::{CharPos, Utf16Pos};
 use crate::rows::{Grid, Marks, Place, Rows};
+use crate::snippet::Session;
 use crate::spans::Spans;
+use crate::syntax::{Comment, Syntax};
 
 /// More changes than this at once are one change to the parser and the layout.
 const MANY: usize = 200;
@@ -133,6 +135,8 @@ pub struct Document {
     pub(crate) changes: Vec<(usize, i32)>,
     pub(crate) symbols: Vec<Symbol>,
     pub(crate) outline_revision: u64,
+    pub(crate) syntax: Syntax,
+    pub(crate) snippet: Option<Session>,
 }
 
 impl Document {
@@ -168,6 +172,8 @@ impl Document {
             changes: Vec::new(),
             symbols: Vec::new(),
             outline_revision: 0,
+            syntax: Syntax::of(language),
+            snippet: None,
         };
         Ok((document, highlighter))
     }
@@ -462,9 +468,19 @@ impl Document {
             found.end <= start
         });
         self.shift_symbols(start, end, added);
+        if let Some(session) = &mut self.snippet {
+            session.shift(start, end, added);
+        }
         if let Some(link) = &self.link {
             link.edited(self.buffer.text(), self.buffer.version(), splice);
         }
+    }
+
+    /// Takes over the comments and pairs that an extension gives for the language.
+    /// None keeps those of Lace.
+    pub fn set_syntax(&mut self, comment: Option<Comment>, pairs: Option<Vec<(char, char)>>) {
+        self.syntax = Syntax::of(self.language);
+        self.syntax.adopt(comment, pairs);
     }
 
     /// Edits that do not come from the keyboard's own connection end its word.
@@ -485,6 +501,7 @@ impl Document {
         let new = Buffer::from_bytes(bytes)?;
         self.end_composition();
         self.others.clear();
+        self.snippet = None;
         self.buffer.adopt_format(&new);
         self.indentation = Indentation::detect(&new, self.layout.tab());
         let old = self.buffer.text().to_string();
@@ -547,6 +564,7 @@ impl Document {
         self.composition = None;
         self.goals.clear();
         self.closers.clear();
+        self.snippet = None;
         self.epoch += 1;
         self.settle();
     }
@@ -655,6 +673,9 @@ impl Document {
     /// What has to be true after the cursors or the text changed: they are
     /// visible, and closing brackets are only stepped over on their line.
     fn settle(&mut self) {
+        if !self.is_in_snippet() {
+            self.snippet = None;
+        }
         if !self.folds.is_empty() {
             let heads: Vec<_> = self.all().map(|cursor| cursor.head).collect();
             for head in heads {

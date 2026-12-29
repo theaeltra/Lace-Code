@@ -233,6 +233,9 @@ impl Document {
     /// Back to the previous level.
     pub fn outdent(&mut self) {
         self.end_composition();
+        if self.go_to_stop(false) {
+            return;
+        }
         let tab = self.layout.tab();
         let level = self.indent_width().max(1);
         let changes = self
@@ -261,16 +264,16 @@ impl Document {
 
     pub fn toggle_comment(&mut self) {
         self.end_composition();
-        match syntax::comment(self.language) {
+        match self.syntax.comment.clone() {
             Comment::Line(prefix) => {
                 let blocks = self.blocks();
                 let changes = blocks
                     .into_iter()
-                    .flat_map(|block| self.line_comments(block, prefix))
+                    .flat_map(|block| self.line_comments(block, &prefix))
                     .collect();
                 self.change_lines(changes);
             }
-            Comment::Block(open, close) => self.toggle_block_comment(open, close),
+            Comment::Block(open, close) => self.toggle_block_comment(&open, &close),
         }
     }
 

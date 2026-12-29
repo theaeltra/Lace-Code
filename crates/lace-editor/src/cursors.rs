@@ -79,13 +79,16 @@ impl Document {
         }
     }
 
-    /// Keeps only the main cursor. Returns whether there were more.
+    /// Keeps only the main cursor, and leaves a snippet. Returns whether there
+    /// was something to give up.
     pub fn single_cursor(&mut self) -> bool {
+        let was_in_snippet = self.is_in_snippet();
+        self.snippet = None;
         let had_more = !self.others.is_empty();
         if had_more {
             self.set_selection(self.selection);
         }
-        had_more
+        had_more || was_in_snippet
     }
 
     /// Selects the word at each empty cursor. Returns whether there was one.

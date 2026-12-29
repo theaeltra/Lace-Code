@@ -20,6 +20,7 @@ mod outline;
 mod position;
 mod rows;
 mod search;
+mod snippet;
 mod spans;
 mod syntax;
 #[cfg(test)]
@@ -35,3 +36,4 @@ pub use movement::Motion;
 pub use position::{CharPos, Utf16Pos};
 pub use rows::{Place, Rows};
 pub use search::{Found, Step};
+pub use syntax::Comment;

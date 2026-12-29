@@ -483,7 +483,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             KeyAction.ClearSelection -> {
                 setHandles(false)
                 when {
-                    document.cursorCount > 1 -> edit(follow = true) { document.run(Command.SingleCursor) }
+                    document.cursorCount > 1 || document.isInSnippet -> edit(follow = true) { document.run(Command.SingleCursor) }
                     interceptEscape?.invoke() == true -> Unit
                     document.hasSelection -> edit(follow = false) { document.select(document.head, document.head) }
                 }
