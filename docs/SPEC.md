@@ -34,7 +34,7 @@ When two goals conflict, the higher one wins.
 
 ## Out of scope
 
-- VS Code extensions that contain JavaScript, for now. They need the VS Code extension host, a Node process with a large private API. Prettier and ESLint can still run as terminal commands or through language servers.
+- Web pages (webviews), custom editors, debuggers, and notebooks of VS Code extensions. Their programs run with a part of the `vscode` API only.
 - Microsoft's Marketplace. Its terms limit use to Microsoft products, so Lace uses Open VSX.
 - A bundled Linux environment. Termux is the environment.
 - Remote machines over SSH, for now. The host design leaves room for it.
@@ -133,7 +133,7 @@ When two goals conflict, the higher one wins.
 | EXT-2 | Install VS Code color themes, icon themes, and snippets from Open VSX or a `.vsix` file. | 6 |
 | EXT-3 | A theme colors the whole app, not only the code. | 6 |
 | EXT-4 | Settings screen with search, plus `settings.json` using VS Code names where the meaning is the same. | 6 |
-| EXT-5 | Lace plugins that add commands and panels, with permissions the user can see. | 8 |
+| EXT-5 | Plugins in JavaScript with a part of the `vscode` API: commands, language features, messages, and panels. Simple VS Code extensions run in the same way. The user turns each program on and sees what it adds. | 8 |
 | LSP-1 | Completion, diagnostics, hover, definition, references, rename, format, code actions. | 7 |
 | LSP-2 | Detect language servers installed in Termux, and offer the exact install command for missing ones. | 7 |
 
@@ -171,4 +171,4 @@ Phases 0 to 3: open a Termux project with a tap, manage and import files, edit s
 | License | MIT |
 | Order after 0.1 | Git and search (Phase 4), then the agent panel (Phase 5) |
 | Built-in agent | Yes, with the user's own API key, next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
-| VS Code extensions with JavaScript | Not in the first versions. Look at it again as the features grow. See "Later" in `docs/ROADMAP.md`. |
+| VS Code extensions with JavaScript | First not planned, then chosen in Phase 8 as the form of all plugins. ESLint, Prettier, and Git tools come first. |

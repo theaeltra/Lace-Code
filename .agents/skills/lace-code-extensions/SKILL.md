@@ -14,7 +14,8 @@ Read D9 in `docs/ARCHITECTURE.md` and Phases 6 and 8 in `docs/ROADMAP.md`.
 | `themes`, `iconThemes`, `snippets` | Yes |
 | `languages` (file names, comments, brackets, indentation) | Yes |
 | `grammars` (TextMate) | No. Highlighting comes from the bundled tree-sitter grammars. |
-| `main`, `browser` (JavaScript) | No, not yet. Never run it. The owner wants this reviewed later, see "Later" in the roadmap. |
+| `main` (JavaScript) | Being built in Phase 8. It runs in Node inside Termux with a part of the `vscode` API, never in the app. |
+| `browser`, webviews, custom editors, debuggers, notebooks | No |
 | Everything else | Ignored |
 
 In search results, mark each extension as "Works", "Partly works", or "Not supported" with the reason. Judge from its manifest before download where possible. An extension with both a theme and code installs its theme only, and says so.
@@ -56,4 +57,9 @@ Use the VS Code name only when the behavior is the same, such as `editor.tabSize
 
 ## Lace plugins
 
-Not designed yet. The Phase 8 gate decides the form. Until then, do not add a plugin API, hooks, or a scripting engine. Preparing for it means only this: every feature is a command in the registry.
+A Lace plugin is a VS Code extension: a `package.json` and JavaScript. There is no second API.
+
+- One Node process per project runs all programs. It speaks LSP with the app, so the language features of extensions use the app's LSP client. Everything else goes through `lace/*` messages.
+- A program starts only when the user turned it on, and only in a trusted folder. Say that it gets full access to Termux. Lists of permissions are information, not protection.
+- An API member that is missing must say so by name in the output of the extension, and must not end the process.
+- Check changes with the real packages of ESLint, Prettier, and Git Blame.

@@ -157,7 +157,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D6 | Text logic in the app, not in the host | Typing works during a disconnect and never waits | The buffer and the disk must be reconciled |
 | D7 | The host runs the ACP client | Agent turns survive an app kill | Transcripts need replay |
 | D8 | `git` CLI instead of a library | Same credentials, hooks, and config as the user's terminal | Must parse output. Use `--porcelain=v2 -z`. |
-| D9 | VS Code themes and snippets, no JavaScript extensions | Large library of data, no Node extension host | Many extensions will not work. To be reviewed later, see the roadmap. |
+| D9 | Plugins are JavaScript with a part of the `vscode` API, in one Node process that `lace-host` starts. Chosen by the owner. | Simple VS Code extensions run, and agents know this API well. Themes, icons, and snippets still need no program. | About 90 MB while it runs, and it needs `nodejs`. No sandbox: a program can do all that Termux can, as in VS Code. So nothing starts before the user turned it on in a trusted folder. |
 | D10 | Baselines for agent turns are stored outside Git | Works in folders without Git and never touches the index or stash | Needs size limits |
 | D11 | Text is laid out on a grid of cells in Rust, like a terminal | Wrapping, cursor movement, and hit testing run and are tested in Termux. Kotlin only draws. | The code font must be monospaced. Scripts whose letters join, such as Arabic, are drawn as one run, and the cursor inside them is approximate. |
 | D12 | The open project, tabs, and connection belong to the application object, not to a view model | Unsaved text survives when Android recreates or destroys the activity | Views must be released explicitly |

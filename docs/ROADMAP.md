@@ -136,16 +136,19 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 8: plugins and public release
 
-**Gate first.** Compare two forms with the same small plugin: WebAssembly components inside the host, and separate processes speaking JSON-RPC. Judge safety, memory, and how easily an AI agent can write one. Decide with the owner.
+**Gate decided by the owner:** plugins are written in JavaScript with a part of VS Code's `vscode` API, and simple VS Code extensions run in the same way. He needs ESLint, Prettier, and Git tools most. On this phone one Node process took about 90 MB, with 1 plugin or with 10, and answered 0.4 s after its start. A WebAssembly version was not measured before he decided.
 
-- [ ] Plugin API: commands, menus, panels made of fixed UI parts, file events
-- [ ] Manifest with permissions, install from a file or Git URL
+- [ ] Extension host: a Node program that the host starts, with documents, configuration, commands, messages, and language features
+- [ ] Install, update, and remove extensions with a program in Termux, from Open VSX, a `.vsix`, a folder, or a Git address. A program is turned on by the user, who is told that it gets full access to Termux.
+- [ ] In the app: commands and menus of extensions, messages, pickers, status items, text behind a line, output, their settings, choice of the formatter, format and fix on save
+- [ ] ESLint, Prettier, and Git Blame from Open VSX work on real projects
+- [ ] Panels made of fixed UI parts (tree views)
 - [ ] A skill and a template for writing Lace plugins
 - [ ] User guide, licenses screen, release process
 
-**Done when** an agent can write a working plugin from the documentation alone, and a stranger can set up the app without help.
+**Done when** the three extensions above work on the phone, an agent can write a working plugin from the documentation alone, and a stranger can set up the app without help.
 
 ## Later
 
-- **VS Code extensions with JavaScript.** The owner wants this looked at again as the features grow. The likely route is a Node extension host inside Termux, started by `lace-host`, with a limited part of the `vscode` API. Decide after Phase 7, together with the Phase 8 gate, and start from the extensions he actually misses.
+- **Web pages of extensions (webviews).** GitLens, Git Graph, and Git History are built around them, so their views do not run. Lace could show the history of a file by itself.
 - Debugger (DAP), SSH hosts, notebook view, local web preview, settings sync.
