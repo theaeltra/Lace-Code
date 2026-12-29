@@ -4,12 +4,11 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** 6, appearance and settings. The native editor view stays (Phase 1 gate, dev-9).
-- **Phases 2 to 5:** built, and the owner reports that everything works, last in dev-53. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
-- **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. Color themes and icon themes from Open VSX or a `.vsix`, with an own reader for SVG and WOFF icons. Snippets, comments, and pairs from extensions. The settings screen, `settings.json`, editor settings of a project, and own shortcuts. None of it was seen on a phone yet.
-- **Next task:** Phase 7, language servers, once the owner has tried Phase 6.
+- **Phase:** 7, language servers. The native editor view stays (Phase 1 gate, dev-9).
+- **Phases 2 to 6:** built, and the owner accepted them, last in dev-64. For Phase 6 he said to go on, without naming single points. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
+- **Next task:** server management in the host (LSP-2), then document sync, diagnostics, and completion (LSP-1).
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** the list "Phase 6, from dev-64" below. Nothing of Phase 6 was tried on a phone yet. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -51,7 +50,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Confirmed on the phone
 
-Builds dev-4 to dev-36, Termux 0.118.3, Android 16:
+Builds dev-4 to dev-64, Termux 0.118.3, Android 16:
 
 - `startForegroundService` reaches `RunCommandService`, and the result comes back through the `PendingIntent`.
 - With `allow-external-apps` off, the app names exactly that step. Termux also shows a notification whose report contains the script with its secret. That secret is useless once the attempt has failed.
@@ -63,6 +62,7 @@ Builds dev-4 to dev-36, Termux 0.118.3, Android 16:
 - Rest of Phase 2 in dev-22: the owner was given a list with selecting, dragging, import, export, sharing, editing features, find and replace, own key row, New Project, shared storage, and the kill, stop, and outside change tests. He reports that he tested all of it and found nothing odd. No log except the measurements.
 - Terminal in dev-27: the owner was given a list with typing, `opencode`, `vim`, `htop`, `lazygit`, long output, selecting and pasting, links, several terminals, swiping the app away, rotation, and emoji. He reports no problems. No log.
 - Phase 4 in dev-36: the owner was given a list with Quick Open, project search and replace, breadcrumbs and symbols, Compare, folder trust, Source Control, clone, gutter marks, and the Run button. He reports that he tested it and that it is fine. No log.
+- Phase 6 in dev-64: the owner was given a list with the built-in themes, Open VSX, `.vsix` files, icon themes, snippets, settings, `settings.json`, and shortcuts. He answered that it is fine and to go on. No log, and no word on single points. The comparison of ten themes with VS Code side by side was not done.
 
 ## Waiting for phone test
 
@@ -70,19 +70,6 @@ After all phases, as the owner decided:
 
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
-
-Phase 6, from dev-64:
-
-1. Gear menu, "Color Theme": Lace Light and both high-contrast themes. Look at the editor, explorer, terminal, chat, and dialogs in each. Turn on "follow the phone" and switch the phone's dark mode.
-2. Extensions in the activity bar: the popular themes load. Search for one, open it, install it. The theme list opens, and a tap colors the whole app.
-3. Close and open the app: the theme is there from the start. Uninstall it: Lace Dark comes back.
-4. A theme with a light and a dark variant, for example GitHub Theme, and one with program code, for example Catppuccin (its page says that the program code is never run).
-5. Without internet, the list says so, and installed themes still work.
-6. "Install from VSIX…" with a file that is no extension: a clear message, and nothing changes.
-7. Install an icon theme (Material Icon Theme, vscode-icons, Seti). Its icons show in the explorer, tabs, search, Quick Open, and Source Control, also after a restart. Scrolling a large folder stays smooth. "File Icon Theme" in the gear menu goes back to Lace's own icons.
-8. Extensions, tab "Snippets": install one for a language he uses. In such a file, type a prefix and press Tab in the key row. Tab goes on to the next place, equal places change together, Escape leaves. "Insert Snippet" in the command palette lists them all.
-9. Gear menu, "Settings": earlier choices (theme, word wrap, key row, agent) are still there. Change the font size, tab size, and word wrap, and see them in an open file. Pinch in the editor, then restart: the size stays. Edit `settings.json` with a comment, then change something in the screen: the comment stays. Text with a mistake is not saved and says why.
-10. "Shortcuts": give a command other keys and use them through Ctrl in the key row or a hardware keyboard. Take them back.
 
 From earlier phases:
 
