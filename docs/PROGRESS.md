@@ -4,7 +4,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 ## Now
 
-- **Phase:** all phases (0 to 8) are built. The owner accepted dev-80 and asked for the first release, 0.1.0. From here on the work is fixing what daily use shows. The native editor view stays (Phase 1 gate, dev-9).
+- **Phase:** all phases (0 to 8) are built. The owner accepted dev-80, and [0.1.0](https://github.com/theaeltra/Lace-Code/releases/tag/v0.1.0), the first release, was published on 2026-12-29 (`689e46a`, build 83). From here on the work is fixing what daily use shows. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 8:** built, and the owner accepted them, last in dev-80. For Phases 5 to 8 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
 - **Done in Phase 7:** the host finds, runs, and ends language servers (`lsp.*`). The app is the LSP client. Tried in Termux with real servers and one wrong file each: `typescript-language-server`, `clangd` 21.1.8, and `pyright-langserver` all reported the mistake. `lace-editor` reports edits to servers and takes their problems, edits, and suggestions. The app has the client: problems, suggestions, signature help, info, definition, references, rename, format, quick fixes, server state with installation, and two settings. CI tests the app part with a fake server.
 - **TypeScript:** version 7 is a native program without a package for Android and without `tsserver.js`, so `typescript-language-server` refuses to start with it. The test above used TypeScript 4.9.5, which another package had brought. The app offers `typescript@6` for the installation. That version was not tried yet. When no TypeScript works, the app now uses the one that `vscode-langservers-extracted` brings (tried in Termux by hand: the second `initialize` is accepted and gives completions).
@@ -50,6 +50,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | APK size with language server support | CI, dev-69 | 20.5 MB |
 | 2026-12 | APK size with built-in snippets, keywords, and words as suggestions | CI, dev-72 | 20.6 MB |
 | 2026-12 | APK size with extensions that have a program | CI, dev-80 | 20.8 MB |
+| 2026-12 | APK size of 0.1.0 | CI, build 83 | 20.8 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
@@ -77,7 +78,6 @@ Builds dev-4 to dev-80, Termux 0.118.3, Android 16:
 ## Waiting for phone test
 
 Not confirmed one by one. The owner answered the list for dev-80, which named these points, with "everything is ok":
-
 
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
