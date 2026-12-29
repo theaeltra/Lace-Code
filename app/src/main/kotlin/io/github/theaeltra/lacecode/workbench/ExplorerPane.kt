@@ -147,6 +147,8 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
         ids = listOf(
             "workbench.action.showCommands",
             "workbench.trust.manage",
+            "workbench.action.openSettings",
+            "workbench.action.openGlobalKeybindings",
             "workbench.action.selectTheme",
             "workbench.action.selectIconTheme",
             "lace.keyRow",

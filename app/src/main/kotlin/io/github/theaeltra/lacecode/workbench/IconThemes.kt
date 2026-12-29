@@ -108,10 +108,17 @@ internal class IconThemes(
 ) {
     var current by mutableStateOf<IconSet?>(null)
         private set
-    var chosen by mutableStateOf<String?>(null)
-        private set
     var entries by mutableStateOf(emptyList<IconThemeEntry>())
         private set
+    private var wanted by mutableStateOf<String?>(null)
+
+    /** Settings may also name a theme as VS Code does, without its extension. */
+    val chosen
+        get() = wanted?.let { id ->
+            val entry = entries.firstOrNull { it.id == id }
+                ?: entries.firstOrNull { it.id.substringAfter('/') == id || it.label == id }
+            entry?.id ?: id
+        }
     var isOpen by mutableStateOf(false)
 
     private var shown: String? = null
@@ -124,8 +131,10 @@ internal class IconThemes(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Drawn>?) = size > MAX_DRAWN
     }
 
-    fun start(chosen: String?) {
-        this.chosen = chosen
+    /** Follows the settings. */
+    fun take(id: String?) {
+        if (id == wanted) return
+        wanted = id
         apply()
     }
 
@@ -139,7 +148,7 @@ internal class IconThemes(
     }
 
     fun choose(id: String?) {
-        chosen = id
+        wanted = id
         onChosen(id)
         apply()
     }

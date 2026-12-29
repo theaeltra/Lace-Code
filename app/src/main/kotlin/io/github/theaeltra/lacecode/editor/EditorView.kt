@@ -26,6 +26,7 @@ import io.github.theaeltra.lacecode.theme.TokenColors
 import io.github.theaeltra.lacecode.theme.WorkbenchColors
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Where a view was scrolled to: the text at the top and the pixels of its row
@@ -310,12 +311,36 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
 
     // Zoom: the text grows at once, wrapping follows when the fingers leave.
 
+    /** In sp. */
+    var fontSize: Float
+        get() = size
+        set(value) {
+            if (value == size) return
+            resize(value, textLeft.toFloat(), 0f)
+            relayout()
+            invalidate()
+        }
+
+    /** Told once a pinch has ended. */
+    var onZoomed: ((Float) -> Unit)? = null
+
+    // Kept in sp, because Android does not scale large text by the same factor as small text.
+    private var size = DEFAULT_SIZE
+
     /** Changes the text size by [factor] and keeps the text at this point in place. */
-    fun zoom(factor: Float, focusX: Float, focusY: Float) {
-        val document = document ?: return
+    fun zoom(factor: Float, focusX: Float, focusY: Float) = resize(size * factor, focusX, focusY)
+
+    private fun resize(value: Float, focusX: Float, focusY: Float) {
+        val document = document
+        if (document == null) {
+            size = value.coerceIn(MIN_SIZE, MAX_SIZE)
+            painter.textSize = sp(size)
+            return
+        }
         val row = (offsetY + focusY) / rowHeight
         val column = (focusX - textLeft) / painter.cell
-        painter.textSize = (painter.textSize * factor).coerceIn(sp(MIN_SIZE), sp(MAX_SIZE))
+        size = value.coerceIn(MIN_SIZE, MAX_SIZE)
+        painter.textSize = sp(size)
         gutter = painter.gutter(document.lineCount)
         offsetY = (row * rowHeight - focusY).toInt()
         offsetX = (column * painter.cell + gutter - focusX).toInt()
@@ -324,8 +349,11 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     }
 
     fun endZoom(focusY: Float) {
+        size = (size * 2).roundToInt() / 2f
+        painter.textSize = sp(size)
         relayout(focusY)
         invalidate()
+        onZoomed?.invoke(size)
     }
 
     private fun sp(size: Float) =

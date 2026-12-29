@@ -20,8 +20,25 @@ internal fun nextHold(hold: Hold, sinceLastTapMs: Long) = when (hold) {
     Hold.Locked -> Hold.Off
 }
 
+/** Keys that belong to the app. Without a [command] they do nothing, because the user took them away. */
+internal class Press(val command: WorkbenchCommand?)
+
+/** The user's own shortcuts win over the usual ones. Those of editor commands only count in the editor. */
+internal fun findPress(commands: List<WorkbenchCommand>, isEditing: Boolean, isPressed: (Shortcut) -> Boolean): Press? {
+    val command = commands.find { command ->
+        command.isOwn && command.shortcut?.let(isPressed) == true && (isEditing || command.usual?.inEditor != true)
+    } ?: commands.find { !it.isOwn && it.shortcut?.let(isPressed) == true }
+    if (command != null) return Press(command)
+    val isTakenAway = isEditing && commands.any { it.isOwn && it.usual?.copy(inEditor = false)?.let(isPressed) == true }
+    return if (isTakenAway) Press(null) else null
+}
+
 /** Finds shortcuts in key events and adds the modifiers held in the key row to what is typed next. */
-internal class Keys(private val commands: () -> List<WorkbenchCommand>, private val target: () -> KeyTarget?) {
+internal class Keys(
+    private val commands: () -> List<WorkbenchCommand>,
+    private val isEditing: () -> Boolean,
+    private val target: () -> KeyTarget?,
+) {
     var ctrl by mutableStateOf(Hold.Off)
         private set
     var alt by mutableStateOf(Hold.Off)
@@ -69,13 +86,13 @@ internal class Keys(private val commands: () -> List<WorkbenchCommand>, private 
             return forward(withHeld(event)).also { release() }
         }
         val key = withHeld(event)
-        val command = commands().find {
-            it.shortcut?.matches(key.keyCode, key.isCtrlPressed, key.isShiftPressed, key.isAltPressed) == true
+        val press = findPress(commands(), isEditing()) {
+            it.matches(key.keyCode, key.isCtrlPressed, key.isShiftPressed, key.isAltPressed)
         } ?: return forward(key)
         swallowed = key.keyCode
         if (key.repeatCount == 0) {
             release()
-            if (command.isEnabled()) command.run()
+            press.command?.let { if (it.isEnabled()) it.run() }
         }
         return true
     }

@@ -59,7 +59,11 @@ internal class Themes(
     private var isStale = false
 
     /** The one that is used now, or will be as soon as it is read. */
-    val chosen get() = choice.wanted(isSystemDark)
+    val chosen get() = choice.wanted(isSystemDark).let { find(it)?.id ?: it }
+
+    /** Settings may also name a theme as VS Code does, without its extension. */
+    private fun find(id: String) = entries.firstOrNull { it.id == id }
+        ?: entries.firstOrNull { it.id.substringAfter('/') == id || it.label == id }
 
     /** Returns when the chosen theme is there, so that the app does not start with other colors. */
     suspend fun start(choice: ThemeChoice) {
@@ -88,6 +92,13 @@ internal class Themes(
     }
 
     fun choose(id: String) = change(choice.with(id, isSystemDark))
+
+    /** Follows the settings. */
+    fun take(choice: ThemeChoice) {
+        if (choice == this.choice) return
+        this.choice = choice
+        apply()
+    }
 
     fun followSystem(follows: Boolean) = change(
         if (follows) choice.copy(followsSystem = true) else choice.copy(followsSystem = false, theme = chosen),

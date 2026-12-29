@@ -121,7 +121,7 @@ The day of real use and the full storage are still open. The owner tests them af
 - [ ] Icon themes, snippets, language configuration. Built, waiting for the phone test. Snippets come by Tab or from a list until Phase 7 brings suggestions.
 - [ ] Open VSX: search, details, install, update, remove. Install from `.vsix`. Built, waiting for the phone test.
 - [ ] Light and high-contrast themes (EXT-1). Built, waiting for the phone test.
-- [ ] Settings screen, `settings.json`, shortcut editor (EXT-4)
+- [ ] Settings screen, `settings.json`, shortcut editor (EXT-4). Built, waiting for the phone test.
 
 **Done when** ten popular themes from Open VSX look right next to VS Code on the same file, and a broken or hostile `.vsix` does no harm.
 

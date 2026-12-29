@@ -22,6 +22,7 @@ import io.github.theaeltra.lacecode.agent.TextContext
 import io.github.theaeltra.lacecode.agent.fileUri
 import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
+import io.github.theaeltra.lacecode.editor.EditorOptions
 import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.editor.KeyAction
 import io.github.theaeltra.lacecode.editor.Outline
@@ -37,6 +38,8 @@ import io.github.theaeltra.lacecode.host.HostMessages
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostState
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.settings.SettingValues
+import io.github.theaeltra.lacecode.settings.Settings
 import io.github.theaeltra.lacecode.terminal.TerminalLink
 import io.github.theaeltra.lacecode.terminal.TerminalScreen
 import io.github.theaeltra.lacecode.terminal.TerminalSession
@@ -63,7 +66,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-internal enum class Page { Main, Connection, EditorTest }
+internal enum class Page { Main, Connection, EditorTest, Settings, SettingsFile, Shortcuts }
 
 internal enum class SideView { Explorer, Search, SourceControl, Extensions }
 
@@ -116,6 +119,11 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         project?.agents?.onKeysChanged()
     }
 
+    val settings =
+        UserSettings(scope, disk, File(context.filesDir, "settings.json"), notices) { onSettingsChanged() }
+    private var editorOptions = EditorOptions()
+    private var panelCommand = DEFAULT_PANEL_AGENT
+
     val themes = Themes(
         scope = scope,
         worker = Dispatchers.IO,
@@ -123,9 +131,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         readAsset = { path -> context.assets.open("themes/$path").use { it.readBytes().decodeToString() } },
         isSystemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES,
-        onChosen = { update { copy(themes = it) } },
+        onChosen = { settings.set(settingsOf(it)) },
     )
-    val iconThemes = IconThemes(scope, Dispatchers.IO, notices) { update { copy(iconTheme = it) } }
+    val iconThemes = IconThemes(scope, Dispatchers.IO, notices) { settings.set(Settings.IconTheme, it.orEmpty()) }
     val languages = Languages(Dispatchers.IO) { readLanguage() }
     val extensions = Extensions(
         scope = scope,
@@ -170,16 +178,19 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         private set
 
     private var terminalView: TerminalView? = null
-    private var terminalFontSize = TerminalView.DEFAULT_SIZE
     var isTerminalFocused by mutableStateOf(false)
         private set
 
     val find = Find(scope, notices) { view }
     private val gutter = Gutter(scope, staged = { project?.git?.staged(it) }, redraw = { view?.invalidate() })
     val caret = Caret(scope)
-    val rowKeys by derivedStateOf { parseRowKeys(state.keyRow ?: DEFAULT_ROW_KEYS) }
-    val commands: List<WorkbenchCommand> = commands(this)
-    private val terminalCommands = commands.filter { it.worksInTerminal }
+    val rowKeys by derivedStateOf { parseRowKeys(settings.values[Settings.RowKeys]) }
+    val shortcuts = UserShortcuts(scope, disk, File(context.filesDir, "keybindings.json"), notices)
+    private val usualCommands: List<WorkbenchCommand> = commands(this)
+    val commands: List<WorkbenchCommand> by derivedStateOf {
+        usualCommands.map { it.with(shortcuts.bindings.of(it.id, it.shortcut)) }
+    }
+    private val terminalCommands by derivedStateOf { commands.filter { it.worksInTerminal } }
     val keys = Keys(
         commands = {
             when {
@@ -188,8 +199,24 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                 else -> commands
             }
         },
+        isEditing = { isEditorFocused && !isTerminalFocused },
         target = { if (isTerminalFocused) terminalView else view },
     )
+
+    private var pageBefore = Page.Main
+
+    fun openPage(page: Page) {
+        hideKeyboard()
+        closeDrawer()
+        pageBefore = this.page
+        this.page = page
+    }
+
+    /** Back to the settings when they led here, else to the workbench. */
+    fun leavePage() {
+        page = if (page != Page.Settings && pageBefore == Page.Settings) Page.Settings else Page.Main
+        if (page == Page.Settings) pageBefore = Page.Main
+    }
 
     val activeFile get() = project?.editors?.active
     val document get() = activeFile?.text as? EditorDocument
@@ -210,9 +237,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     init {
         scope.launch {
             state = withContext(disk) { storage.load() }
+            settings.start(withContext(disk) { storage.oldSettings() })
+            editorOptions = optionsOf(settings.values)
+            panelCommand = settings.values[Settings.AgentCommand]
+            shortcuts.start()
             extensions.start()
-            themes.start(state.themes)
-            iconThemes.start(state.iconTheme)
+            themes.start(settings.values.themes())
+            iconThemes.take(settings.values.iconTheme())
             state.last?.let { open(it) }
             isLoaded = true
             var connection: Connection? = null
@@ -228,6 +259,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                 if (it.name != "watch.changed") return@collect
                 val changes = HostMessages.changes(it.data)
                 project?.onChanges(changes)
+                val local = project?.settingsFile
+                if (local != null && (changes.rescan || changes.paths.any(local::isIn))) readProjectSettings()
                 val review = review ?: return@collect
                 val gitDir = project?.git?.repository?.gitDir
                 val isAffected = changes.rescan || changes.paths.any {
@@ -243,8 +276,52 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         val current = connection.info.home
         if (state.home != current) update { copy(home = current) }
         project?.onConnected()
+        readProjectSettings()
         review?.load()
     }
+
+    /** The few settings that a project may bring along. */
+    private fun readProjectSettings() {
+        val project = project ?: return
+        scope.launch {
+            val text = try {
+                host.files.read(project.settingsFile, MAX_SETTINGS).bytes.decodeToString()
+            } catch (error: HostException) {
+                if (error.code == "disconnected") return@launch
+                null
+            }
+            if (this@Workbench.project === project) settings.useProject(text)
+        }
+    }
+
+    private fun onSettingsChanged() {
+        val values = settings.values
+        themes.take(values.themes())
+        iconThemes.take(values.iconTheme())
+        view?.fontSize = values[Settings.FontSize]
+        view?.wrap = wraps
+        terminalView?.fontSize = values[Settings.TerminalFontSize]
+        val options = optionsOf(values)
+        if (options != editorOptions) {
+            editorOptions = options
+            project?.editors?.open?.forEach { (it.text as? EditorDocument)?.setOptions(options) }
+            view?.refresh()
+        }
+        val command = values[Settings.AgentCommand]
+        if (command != panelCommand) {
+            panelCommand = command
+            project?.agents?.onAgentChosen()
+        }
+    }
+
+    private fun optionsOf(values: SettingValues) = EditorOptions(
+        tab = values[Settings.TabSize],
+        spaces = values[Settings.InsertSpaces],
+        detect = values[Settings.DetectIndentation],
+        autoClose = values[Settings.AutoClosingBrackets] == "always",
+    )
+
+    val wraps get() = settings.values[Settings.WordWrap] == "on"
 
     private fun update(change: AppState.() -> AppState) {
         val next = state.change()
@@ -277,7 +354,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.textSearch,
             host.git,
             host.agents,
-            panelAgent = { state.panelAgent ?: DEFAULT_PANEL_AGENT },
+            panelAgent = { settings.values[Settings.AgentCommand] },
             agentKeys = services::secret,
             isTrusted = { state.trusts(root) },
             storage = files,
@@ -293,6 +370,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             it.start()
             if (isConnected) it.onConnected()
         }
+        if (isConnected) readProjectSettings()
         true
     }
 
@@ -318,6 +396,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view?.show(null, null)
         shown = null
         project = null
+        settings.useProject(null)
         isDrawerOpen = false
         caret.update(null)
         return true
@@ -560,7 +639,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** Shows [file] in [view]. Called whenever one of them may have changed. */
     fun show(view: EditorView, file: OpenFile?) {
         if (this.view !== view) attach(view)
-        view.wrap = state.wrap
+        view.wrap = wraps
         val text = file?.text as? EditorDocument
         if (file !== shown || view.document !== text) {
             capture()
@@ -599,7 +678,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** Replaces the word before the cursor by its snippet, if it is a prefix. */
     private fun expandSnippet(): Boolean {
         val text = view?.document?.takeIf { it === shown?.text } ?: return false
-        if (snippets.isEmpty()) return false
+        if (snippets.isEmpty() || settings.values[Settings.TabCompletion] == "off") return false
         val line = text.textBefore(MAX_PREFIX).substringAfterLast('\n')
         val (snippet, prefix) = snippetAtEnd(line, snippets) ?: return false
         insert(snippet, prefix)
@@ -665,6 +744,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             followCursor()
         }
         view.onChangeTapped = ::reviewShown
+        view.fontSize = settings.values[Settings.FontSize]
+        view.onZoomed = { settings.set(Settings.FontSize, it) }
         view.onAskAgent = ::askAgent
         view.onStyled = ::followCursor
         view.interceptText = keys::interceptText
@@ -693,8 +774,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun showTerminal(view: TerminalView, session: TerminalSession?) {
         if (terminalView !== view) {
             terminalView = view
-            view.fontSize = terminalFontSize
-            view.onZoomed = { terminalFontSize = it }
+            view.fontSize = settings.values[Settings.TerminalFontSize]
+            view.onZoomed = { settings.set(Settings.TerminalFontSize, it) }
             view.interceptText = keys::interceptText
             view.onLink = ::openLink
             view.onAskAgent = ::askAgentAboutTerminal
@@ -840,17 +921,14 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         closeDrawer()
         makeRoom()
         val height = if (isWide) PanelHeight.Half else PanelHeight.Full
-        project?.terminals?.openAgent(state.agent ?: DEFAULT_AGENT, height)
+        project?.terminals?.openAgent(settings.values[Settings.TerminalAgent], height)
     }
 
     /** [command] is null for the usual one. */
-    fun chooseAgent(command: String?) = update { copy(agent = command) }
+    fun chooseAgent(command: String?) = settings.set(Settings.TerminalAgent, command)
 
     /** The same for the agent of the panel. It counts from the next session on. */
-    fun choosePanelAgent(command: String?) {
-        update { copy(panelAgent = command) }
-        project?.agents?.onAgentChosen()
-    }
+    fun choosePanelAgent(command: String?) = settings.set(Settings.AgentCommand, command)
 
     fun showTerminalKeyboard() {
         terminalView?.showKeyboard()
@@ -910,12 +988,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     }
 
     /** [keys] is null for the usual ones. */
-    fun setKeyRow(isShown: Boolean, keys: String?) = update { copy(showsKeyRow = isShown, keyRow = keys) }
+    fun setKeyRow(isShown: Boolean, keys: String?) =
+        settings.set(listOf(Settings.ShowsKeyRow to isShown, Settings.RowKeys to keys))
 
-    fun toggleWrap() {
-        update { copy(wrap = !wrap) }
-        view?.wrap = state.wrap
-    }
+    fun toggleWrap() = settings.set(Settings.WordWrap, if (wraps) "off" else "on")
 
     fun hideKeyboard() {
         val view: View = (if (isTerminalFocused) terminalView else view) ?: view ?: terminalView ?: return
@@ -960,10 +1036,12 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             opened?.close()
             throw cancelled
         }
+        opened?.setOptions(editorOptions)
         return opened
     }
 
     private companion object {
+        const val MAX_SETTINGS = 1_000_000L
         const val DOUBLE_TAP_MS = 250L
 
         /** How long a notification waits for the app to start and connect. */

@@ -27,6 +27,10 @@ internal data class Shortcut(
 
     fun matches(keyCode: Int, ctrl: Boolean, shift: Boolean, alt: Boolean) =
         !inEditor && this.keyCode == keyCode && this.ctrl == ctrl && this.shift == shift && this.alt == alt
+
+    /** Whether both are the same keys. */
+    fun isSame(other: Shortcut) =
+        keyCode == other.keyCode && ctrl == other.ctrl && shift == other.shift && alt == other.alt
 }
 
 /**
@@ -43,8 +47,28 @@ internal class WorkbenchCommand(
     val isInPalette: Boolean = true,
     /** Its shortcut is not passed on to the program in the terminal. */
     val worksInTerminal: Boolean = false,
+    /** What [shortcut] is without the user's changes. */
+    val usual: Shortcut? = shortcut,
+    /** Whether the user chose or removed the shortcut. */
+    val isOwn: Boolean = false,
     val run: () -> Unit,
-)
+) {
+    fun with(chosen: Chosen?) = if (chosen == null) {
+        this
+    } else {
+        WorkbenchCommand(
+            id,
+            title,
+            chosen.shortcut,
+            isEnabled,
+            isInPalette,
+            worksInTerminal,
+            usual = shortcut,
+            isOwn = true,
+            run = run,
+        )
+    }
+}
 
 internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
     val hasFile = { workbench.activeFile != null }
@@ -491,6 +515,17 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("lace.apiKeys", R.string.api_keys) { workbench.isKeysOpen = true },
         WorkbenchCommand("editor.action.insertSnippet", R.string.insert_snippet, isEnabled = hasText) {
             workbench.isSnippetsOpen = true
+        },
+        WorkbenchCommand(
+            "workbench.action.openSettings",
+            R.string.settings,
+            Shortcut(",", KeyEvent.KEYCODE_COMMA, ctrl = true),
+        ) { workbench.openPage(Page.Settings) },
+        WorkbenchCommand("workbench.action.openSettingsJson", R.string.open_settings_file) {
+            workbench.openPage(Page.SettingsFile)
+        },
+        WorkbenchCommand("workbench.action.openGlobalKeybindings", R.string.keyboard_shortcuts) {
+            workbench.openPage(Page.Shortcuts)
         },
         WorkbenchCommand("workbench.action.selectTheme", R.string.color_theme) { workbench.themes.isOpen = true },
         WorkbenchCommand("workbench.action.selectIconTheme", R.string.file_icon_theme) {

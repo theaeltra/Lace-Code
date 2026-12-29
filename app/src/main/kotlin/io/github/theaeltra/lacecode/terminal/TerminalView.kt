@@ -281,6 +281,7 @@ internal class TerminalView(context: Context, colors: WorkbenchColors) : View(co
 
     fun endZoom() {
         isZooming = false
+        fontSize = (fontSize * 2).roundToInt() / 2f
         fit()
         onZoomed?.invoke(fontSize)
     }

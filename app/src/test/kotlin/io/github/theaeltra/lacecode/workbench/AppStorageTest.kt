@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import io.github.theaeltra.lacecode.editor.ScrollPlace
 import io.github.theaeltra.lacecode.host.FileVersion
 import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.settings.Settings
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,13 +23,6 @@ class AppStorageTest {
         assertEquals(AppState(), storage.load())
         val state = AppState(
             home = HostPath("/home"),
-            wrap = false,
-            showsKeyRow = false,
-            keyRow = "Tab =>",
-            agent = "claude --continue",
-            panelAgent = "other acp",
-            themes = ThemeChoice("a", followsSystem = true, light = "b", dark = "c"),
-            iconTheme = "x/y",
             askedToNotify = true,
             accepted = setOf(root),
             trusted = setOf(root),
@@ -39,6 +33,23 @@ class AppStorageTest {
         assertEquals(state, AppStorage(folder.root).load())
         assertEquals(listOf(HostPath("/home/b"), root), state.recents)
         assertEquals(listOf(root, HostPath("/home/b")), state.opened(root).recents)
+    }
+
+    @Test
+    fun settingsOfOlderVersionsAreFoundOnce() {
+        folder.newFile("state.json").writeText(
+            """{"wrap": false, "showsKeyRow": true, "agent": "claude", "theme": "a", "followsSystem": true}""",
+        )
+        val storage = AppStorage(folder.root)
+        val expected = setOf(
+            Settings.WordWrap to "off",
+            Settings.TerminalAgent to "claude",
+            Settings.ColorTheme to "a",
+            Settings.FollowsSystem to true,
+        )
+        assertEquals(expected, storage.oldSettings().toSet<Any>())
+        storage.save(storage.load())
+        assertEquals(emptyList<Any>(), storage.oldSettings())
     }
 
     @Test

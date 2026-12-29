@@ -32,6 +32,9 @@ import io.github.theaeltra.lacecode.setup.SetupScreen
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.theme.contrast
 import io.github.theaeltra.lacecode.workbench.Page
+import io.github.theaeltra.lacecode.workbench.SettingsFileScreen
+import io.github.theaeltra.lacecode.workbench.SettingsScreen
+import io.github.theaeltra.lacecode.workbench.ShortcutsScreen
 import io.github.theaeltra.lacecode.workbench.SystemScreens
 import io.github.theaeltra.lacecode.workbench.WorkbenchScreen
 
@@ -125,6 +128,18 @@ class MainActivity : ComponentActivity(), SetupActions {
                         val leave = { workbench.page = Page.Main }
                         BackHandler(onBack = leave)
                         SetupScreen(workbench.hostState, this, onTestEditor = ::testEditor, onBack = leave)
+                    }
+                    workbench.page == Page.Settings -> {
+                        BackHandler(onBack = workbench::leavePage)
+                        SettingsScreen(workbench)
+                    }
+                    workbench.page == Page.SettingsFile -> {
+                        BackHandler(onBack = workbench::leavePage)
+                        SettingsFileScreen(workbench)
+                    }
+                    workbench.page == Page.Shortcuts -> {
+                        BackHandler(onBack = workbench::leavePage)
+                        ShortcutsScreen(workbench)
                     }
                     else -> WorkbenchScreen(workbench)
                 }

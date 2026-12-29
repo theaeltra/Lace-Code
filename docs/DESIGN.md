@@ -255,9 +255,15 @@ No gradients, glass effects, large cards, or Material's default purple. Depth co
 - The interface follows the system font size up to 200%. Code size is separate.
 - High-contrast themes are built in.
 
+## Settings
+
+"Settings" in the gear menu is a page of its own, with a search field and groups. A change counts at once. Changed values have a button that puts the usual one back. The page writes `settings.json` in the app's private storage and keeps comments and unknown keys. The file can be edited as text too, and is only saved when it can be read. Names are those of VS Code where the meaning is the same, and start with `lace.` otherwise.
+
+A project's `.vscode/settings.json` can set editor values only, never a command.
+
 ## Shortcuts
 
-VS Code's defaults for Linux.
+VS Code's defaults for Linux. The user can change them on the "Shortcuts" page, stored in the format of VS Code's `keybindings.json`. Two combinations in a row and `when` are not supported.
 
 | Keys | Command |
 |---|---|

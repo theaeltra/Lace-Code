@@ -4,6 +4,8 @@ import io.github.theaeltra.lacecode.editor.ScrollPlace
 import io.github.theaeltra.lacecode.host.FileVersion
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.settings.Setting
+import io.github.theaeltra.lacecode.settings.Settings
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -12,6 +14,19 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+private val OLD_SETTINGS: List<Pair<String, Setting<*>>> = listOf(
+    "wrap" to Settings.WordWrap,
+    "showsKeyRow" to Settings.ShowsKeyRow,
+    "keyRow" to Settings.RowKeys,
+    "agent" to Settings.TerminalAgent,
+    "panelAgent" to Settings.AgentCommand,
+    "theme" to Settings.ColorTheme,
+    "followsSystem" to Settings.FollowsSystem,
+    "lightTheme" to Settings.LightTheme,
+    "darkTheme" to Settings.DarkTheme,
+    "iconTheme" to Settings.IconTheme,
+)
+
 internal data class AppState(
     val recents: List<HostPath> = emptyList(),
     /** Opened again when the app starts. */
@@ -19,17 +34,6 @@ internal data class AppState(
     val home: HostPath? = null,
     /** Where the folder browser was. */
     val browsed: HostPath? = null,
-    val wrap: Boolean = true,
-    val showsKeyRow: Boolean = true,
-    /** The keys above the keyboard as the user wrote them. Null for the usual ones. */
-    val keyRow: String? = null,
-    /** What the agent button runs. Null for the usual one. */
-    val agent: String? = null,
-    /** The command of the agent in the panel, or null for the usual one. */
-    val panelAgent: String? = null,
-    val themes: ThemeChoice = ThemeChoice(),
-    /** Null = Lace's own icons. */
-    val iconTheme: String? = null,
     /** Android's question about notifications was shown. It is only asked once. */
     val askedToNotify: Boolean = false,
     /** Projects on shared storage whose limits the user has seen. */
@@ -82,13 +86,6 @@ internal class AppStorage(private val folder: File) {
             last = json.path("last"),
             home = json.path("home"),
             browsed = json.path("browsed"),
-            wrap = json.optBoolean("wrap", true),
-            showsKeyRow = json.optBoolean("showsKeyRow", true),
-            keyRow = if (json.has("keyRow")) json.getString("keyRow") else null,
-            agent = if (json.has("agent")) json.getString("agent") else null,
-            panelAgent = if (json.has("panelAgent")) json.getString("panelAgent") else null,
-            themes = themes(json),
-            iconTheme = if (json.has("iconTheme")) json.getString("iconTheme") else null,
             askedToNotify = json.optBoolean("askedToNotify"),
             accepted = json.paths("accepted").toSet(),
             trusted = json.paths("trusted").toSet(),
@@ -102,16 +99,6 @@ internal class AppStorage(private val folder: File) {
             .putOpt("last", state.last?.json())
             .putOpt("home", state.home?.json())
             .putOpt("browsed", state.browsed?.json())
-            .put("wrap", state.wrap)
-            .put("showsKeyRow", state.showsKeyRow)
-            .putOpt("keyRow", state.keyRow)
-            .putOpt("agent", state.agent)
-            .putOpt("panelAgent", state.panelAgent)
-            .put("theme", state.themes.theme)
-            .putOpt("iconTheme", state.iconTheme)
-            .put("followsSystem", state.themes.followsSystem)
-            .put("lightTheme", state.themes.light)
-            .put("darkTheme", state.themes.dark)
             .put("askedToNotify", state.askedToNotify)
             .put("accepted", state.accepted.json())
             .put("trusted", state.trusted.json())
@@ -119,14 +106,13 @@ internal class AppStorage(private val folder: File) {
         replace(stateFile, json.toString().toByteArray())
     }
 
-    private fun themes(json: JSONObject): ThemeChoice {
-        val usual = ThemeChoice()
-        return ThemeChoice(
-            theme = json.optString("theme", usual.theme),
-            followsSystem = json.optBoolean("followsSystem"),
-            light = json.optString("lightTheme", usual.light),
-            dark = json.optString("darkTheme", usual.dark),
-        )
+    /** What versions without a settings.json kept in the state. Gone after the next [save]. */
+    fun oldSettings(): List<Pair<Setting<*>, Any?>> {
+        val json = readJson(stateFile) ?: return emptyList()
+        return OLD_SETTINGS.mapNotNull { (name, setting) ->
+            val value = json.opt(name) ?: return@mapNotNull null
+            setting to if (setting === Settings.WordWrap) (if (value == false) "off" else "on") else value
+        }.filter { (setting, value) -> value != setting.default }
     }
 
     fun project(root: HostPath): ProjectStorage {

@@ -87,6 +87,9 @@ internal object NativeEditor {
 
     external fun toggleFold(handle: Long, line: Int)
 
+    /** [detect] = the file's own indentation counts, and [tab] and [spaces] only without one. */
+    external fun setOptions(handle: Long, tab: Int, spaces: Boolean, detect: Boolean, autoClose: Boolean)
+
     /** The position of a line and a column in characters, both counted from 1. */
     external fun positionOf(handle: Long, line: Int, column: Int): Int
 

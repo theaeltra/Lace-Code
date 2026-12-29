@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 6, appearance and settings. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 5:** built, and the owner reports that everything works, last in dev-53. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
-- **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. Color themes and icon themes from Open VSX or a `.vsix`, with an own reader for SVG and WOFF icons. Snippets, comments, and pairs from extensions. None of it was seen on a phone yet.
-- **Next task:** the settings screen, `settings.json`, and the shortcut editor (EXT-4). Then the first Phase 6 build for the owner is complete.
+- **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. Color themes and icon themes from Open VSX or a `.vsix`, with an own reader for SVG and WOFF icons. Snippets, comments, and pairs from extensions. The settings screen, `settings.json`, editor settings of a project, and own shortcuts. None of it was seen on a phone yet.
+- **Next task:** the first Phase 6 build for the owner (list below). Then Phase 7, language servers.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
 - **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
@@ -75,11 +75,13 @@ Phase 6, first build after dev-53:
 1. Gear menu, "Color Theme": Lace Light and both high-contrast themes. Look at the editor, explorer, terminal, chat, and dialogs in each. Turn on "follow the phone" and switch the phone's dark mode.
 2. Extensions in the activity bar: the popular themes load. Search for one, open it, install it. The theme list opens, and a tap colors the whole app.
 3. Close and open the app: the theme is there from the start. Uninstall it: Lace Dark comes back.
-4. A theme with a light and a dark variant, for example GitHub Theme, and one with program code, for example Catppuccin ("Its color themes work").
+4. A theme with a light and a dark variant, for example GitHub Theme, and one with program code, for example Catppuccin (its page says that the program code is never run).
 5. Without internet, the list says so, and installed themes still work.
 6. "Install from VSIX…" with a file that is no extension: a clear message, and nothing changes.
 7. Install an icon theme (Material Icon Theme, vscode-icons, Seti). Its icons show in the explorer, tabs, search, Quick Open, and Source Control, also after a restart. Scrolling a large folder stays smooth. "File Icon Theme" in the gear menu goes back to Lace's own icons.
 8. Extensions, tab "Snippets": install one for a language he uses. In such a file, type a prefix and press Tab in the key row. Tab goes on to the next place, equal places change together, Escape leaves. "Insert Snippet" in the command palette lists them all.
+9. Gear menu, "Settings": earlier choices (theme, word wrap, key row, agent) are still there. Change the font size, tab size, and word wrap, and see them in an open file. Pinch in the editor, then restart: the size stays. Edit `settings.json` with a comment, then change something in the screen: the comment stays. Text with a mistake is not saved and says why.
+10. "Shortcuts": give a command other keys and use them through Ctrl in the key row or a hardware keyboard. Take them back.
 
 From earlier phases:
 

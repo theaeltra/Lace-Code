@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.settings.Settings
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
 private const val SLIDE_MS = 200
@@ -164,7 +165,7 @@ private fun Shell(
         }
         if (!WindowInsets.isImeVisible) {
             StatusBar(workbench, project)
-        } else if ((workbench.isEditorFocused || workbench.isTerminalFocused) && workbench.state.showsKeyRow) {
+        } else if ((workbench.isEditorFocused || workbench.isTerminalFocused) && workbench.settings.values[Settings.ShowsKeyRow]) {
             KeyRow(workbench.keys, workbench.rowKeys)
         }
     }

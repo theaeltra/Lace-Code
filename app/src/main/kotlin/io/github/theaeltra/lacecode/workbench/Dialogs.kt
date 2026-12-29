@@ -47,6 +47,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.BUILT_IN_AGENT
 import io.github.theaeltra.lacecode.agent.KNOWN_AGENTS
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.settings.Settings
 import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
@@ -149,8 +150,8 @@ private fun ExportDialog(transfers: Transfers, question: ExportQuestion) {
 /** The keys are written as text, which adds, removes, and reorders them without a screen of its own. */
 @Composable
 private fun KeyRowDialog(workbench: Workbench) {
-    var isShown by remember { mutableStateOf(workbench.state.showsKeyRow) }
-    var keys by remember { mutableStateOf(workbench.state.keyRow ?: DEFAULT_ROW_KEYS) }
+    var isShown by remember { mutableStateOf(workbench.settings.values[Settings.ShowsKeyRow]) }
+    var keys by remember { mutableStateOf(workbench.settings.values[Settings.RowKeys]) }
     val close = { workbench.isKeyRowOpen = false }
     AlertDialog(
         onDismissRequest = close,
@@ -194,8 +195,8 @@ private fun ChoiceRow(label: String, isChosen: Boolean, onChoose: () -> Unit) {
 
 @Composable
 private fun AgentDialog(workbench: Workbench) {
-    var command by remember { mutableStateOf(workbench.state.agent ?: DEFAULT_AGENT) }
-    var panel by remember { mutableStateOf(workbench.state.panelAgent ?: DEFAULT_PANEL_AGENT) }
+    var command by remember { mutableStateOf(workbench.settings.values[Settings.TerminalAgent]) }
+    var panel by remember { mutableStateOf(workbench.settings.values[Settings.AgentCommand]) }
     val close = { workbench.isAgentOpen = false }
     AlertDialog(
         onDismissRequest = close,
@@ -411,7 +412,7 @@ private fun StatusSheet(workbench: Workbench) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .toggleable(workbench.state.wrap, role = Role.Switch) { workbench.toggleWrap() }
+                    .toggleable(workbench.wraps, role = Role.Switch) { workbench.toggleWrap() }
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -420,7 +421,7 @@ private fun StatusSheet(workbench: Workbench) {
                     modifier = Modifier.weight(1f),
                     color = LaceTheme.colors["foreground"],
                 )
-                Switch(checked = workbench.state.wrap, onCheckedChange = null)
+                Switch(checked = workbench.wraps, onCheckedChange = null)
             }
         }
     }

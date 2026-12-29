@@ -72,10 +72,13 @@ internal class Project(
         secret = agentKeys,
     )
 
+    /** Only settings that start no program are taken from here. */
+    val settingsFile = root.child(".vscode").child("settings.json")
+
     init {
         editors.onTabsChanged = explorer::follow
         editors.expanded = { explorer.expanded }
-        explorer.alsoWatched = git::watched
+        explorer.alsoWatched = { git.watched() + listOfNotNull(settingsFile.parent) }
         git.onRepositoryMoved = explorer::follow
     }
 
