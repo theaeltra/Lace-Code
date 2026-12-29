@@ -75,6 +75,7 @@ private val SideViews = listOf(
     Triple(SideView.Explorer, Codicon.Files, R.string.explorer),
     Triple(SideView.Search, Codicon.Search, R.string.search),
     Triple(SideView.SourceControl, Codicon.SourceControl, R.string.source_control),
+    Triple(SideView.Extensions, Codicon.Extensions, R.string.extensions),
 )
 
 @Composable
@@ -102,7 +103,11 @@ internal fun ActivityBar(workbench: Workbench) {
                         if (isShown) "activityBar.foreground" else "activityBar.inactiveForeground",
                     ],
                 ) { workbench.toggleSideView(view) }
-                val count = if (view == SideView.SourceControl) workbench.project?.git?.changes.orEmpty().size else 0
+                val count = when (view) {
+                    SideView.SourceControl -> workbench.project?.git?.changes.orEmpty().size
+                    SideView.Extensions -> workbench.extensions.updates.size
+                    else -> 0
+                }
                 if (count > 0) Badge(count, Modifier.align(Alignment.BottomEnd))
             }
         }

@@ -33,7 +33,7 @@ import io.github.theaeltra.lacecode.theme.ThemeKind
 /** A tap uses the theme at once. The app stays visible above the list, without a dark layer on its colors. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThemeSheet(themes: Themes) {
+internal fun ThemeSheet(themes: Themes, onMore: (() -> Unit)?) {
     val colors = LaceTheme.colors
     ModalBottomSheet(onDismissRequest = { themes.isOpen = false }, scrimColor = Color.Transparent) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -62,7 +62,7 @@ internal fun ThemeSheet(themes: Themes) {
                 }
                 Switch(checked = themes.choice.followsSystem, onCheckedChange = null)
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).weight(1f, fill = false)) {
                 items(themes.entries, key = { it.id }) { entry ->
                     val isChosen = entry.id == themes.chosen
                     Row(
@@ -80,6 +80,7 @@ internal fun ThemeSheet(themes: Themes) {
                     }
                 }
             }
+            if (onMore != null) TextAction(R.string.more_themes, Modifier.padding(horizontal = 4.dp), onClick = onMore)
         }
     }
 }

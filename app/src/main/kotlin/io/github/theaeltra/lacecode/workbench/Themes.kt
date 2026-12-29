@@ -55,6 +55,9 @@ internal class Themes(
     private var isSystemDark by mutableStateOf(isSystemDark)
     private var loading: Job? = null
 
+    /** Whether the files of the current theme were replaced. */
+    private var isStale = false
+
     /** The one that is used now, or will be as soon as it is read. */
     val chosen get() = choice.wanted(isSystemDark)
 
@@ -62,6 +65,26 @@ internal class Themes(
     suspend fun start(choice: ThemeChoice) {
         this.choice = choice
         load()
+    }
+
+    /** Lists the themes of extensions too. [changed] is the extension that was replaced or removed. */
+    fun offer(installed: List<ThemeEntry>, changed: String? = null) {
+        entries = builtIn() + installed
+        if (changed == null) return
+        val ids = entries.mapTo(HashSet()) { it.id }
+        val usual = ThemeChoice()
+        fun kept(id: String, other: String) = if (id in ids || !id.startsWith("$changed/")) id else other
+        val left = choice.copy(
+            theme = kept(choice.theme, usual.theme),
+            light = kept(choice.light, usual.light),
+            dark = kept(choice.dark, usual.dark),
+        )
+        if (current.id.startsWith("$changed/")) isStale = true
+        if (left != choice) {
+            choice = left
+            onChosen(left)
+        }
+        if (isStale) apply()
     }
 
     fun choose(id: String) = change(choice.with(id, isSystemDark))
@@ -90,7 +113,7 @@ internal class Themes(
 
     private suspend fun load() {
         val id = chosen
-        if (id == current.id) return
+        if (id == current.id && !isStale) return
         val entry = entries.firstOrNull { it.id == id }
         val theme = try {
             withContext(worker) { entry?.load() }
@@ -101,6 +124,7 @@ internal class Themes(
         }
         if (theme == null) notices.show(Message(R.string.theme_failed, entry?.label ?: id))
         current = theme ?: LaceDark
+        isStale = false
     }
 
     private fun builtIn() = listOf(ThemeEntry(LaceDark.id, LaceDark.label, LaceDark.kind) { LaceDark }) +

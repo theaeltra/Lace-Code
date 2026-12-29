@@ -1,0 +1,100 @@
+package io.github.theaeltra.lacecode.extension
+
+import io.github.theaeltra.lacecode.text.plainJson
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Why an extension cannot be installed or read. */
+internal enum class Flaw { Broken, Unsafe, TooLarge, WrongChecksum, NothingUsable, Unreachable }
+
+internal class ExtensionProblem(val flaw: Flaw, detail: String? = null) : Exception(detail ?: flaw.name)
+
+/** A color theme of an extension. [path] is relative to its folder. */
+internal data class ThemePart(val id: String, val label: String, val uiTheme: String?, val path: String)
+
+/** What Lace can use of an extension. */
+internal enum class Support { Works, Partly, None }
+
+/** The parts of a `package.json` that matter here. */
+internal data class Manifest(
+    val publisher: String,
+    val name: String,
+    val version: String,
+    val title: String,
+    val description: String,
+    val license: String?,
+    val themes: List<ThemePart>,
+    /** Has parts that VS Code uses and Lace does not. */
+    val hasMore: Boolean,
+    /** Contains a program. Lace never runs it. */
+    val hasCode: Boolean,
+) {
+    val id get() = "$publisher.$name".lowercase()
+
+    val support
+        get() = when {
+            themes.isEmpty() -> Support.None
+            hasMore || hasCode -> Support.Partly
+            else -> Support.Works
+        }
+}
+
+private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+private val VERSION = Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
+
+/** Whether [text] can be a part of a folder name or an address. */
+internal fun isExtensionName(text: String) = NAME.matches(text) && ".." !in text
+
+/** Reads a `package.json`. [names] is the `package.nls.json` with the texts for its `%keys%`. */
+internal fun readManifest(text: String, names: String?): Manifest = try {
+    val json = JSONObject(plainJson(text))
+    val texts = names?.let { runCatching { JSONObject(plainJson(it)) }.getOrNull() }
+    val publisher = json.string("publisher").orEmpty()
+    val name = json.string("name").orEmpty()
+    val version = json.string("version").orEmpty()
+    if (!isExtensionName(publisher) || !isExtensionName(name)) throw ExtensionProblem(Flaw.Broken)
+    if (!VERSION.matches(version) || ".." in version) throw ExtensionProblem(Flaw.Broken)
+    val parts = json.optJSONObject("contributes") ?: JSONObject()
+    Manifest(
+        publisher = publisher,
+        name = name,
+        version = version,
+        title = translated(json.string("displayName"), texts) ?: name,
+        description = translated(json.string("description"), texts).orEmpty(),
+        license = json.string("license"),
+        themes = themesOf(parts, texts),
+        hasMore = parts.keys().asSequence().any { it != "themes" && hasContent(parts.opt(it)) },
+        hasCode = json.string("main") != null || json.string("browser") != null,
+    )
+} catch (_: JSONException) {
+    throw ExtensionProblem(Flaw.Broken)
+} catch (_: StackOverflowError) {
+    throw ExtensionProblem(Flaw.Broken)
+}
+
+private fun themesOf(parts: JSONObject, texts: JSONObject?): List<ThemePart> {
+    val themes = parts.optJSONArray("themes") ?: return emptyList()
+    return List(themes.length()) { themes.optJSONObject(it) }
+        .mapNotNull { theme ->
+            val path = theme?.string("path") ?: return@mapNotNull null
+            val label = translated(theme.string("label"), texts) ?: path.substringAfterLast('/')
+            ThemePart(theme.string("id") ?: label, label, theme.string("uiTheme"), path)
+        }
+        .distinctBy { it.id }
+}
+
+private fun hasContent(part: Any?) = when (part) {
+    is JSONArray -> part.length() > 0
+    is JSONObject -> part.length() > 0
+    else -> false
+}
+
+/** Android's `optString` turns a JSON null into the text "null". */
+internal fun JSONObject.string(name: String) = (opt(name) as? String)?.takeIf { it.isNotBlank() }
+
+private fun translated(text: String?, texts: JSONObject?): String? {
+    if (text == null || text.length < 3 || !text.startsWith('%') || !text.endsWith('%')) return text
+    val key = text.substring(1, text.length - 1)
+    return texts?.string(key) ?: texts?.optJSONObject(key)?.string("message") ?: key
+}

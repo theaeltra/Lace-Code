@@ -7,7 +7,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Phase:** 6, appearance and settings. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 5:** built, and the owner reports that everything works, last in dev-53. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
 - **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. They were not seen on a phone yet.
-- **Next task:** Open VSX: search, details, install, update, remove, and install from `.vsix`. With it, installed color themes appear in the list.
+- **Next task:** a build for the owner with color themes and Open VSX (list below), then icon themes, snippets, and language configuration.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
 - **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
@@ -69,6 +69,15 @@ After all phases, as the owner decided:
 
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
+
+Phase 6, first build after dev-53:
+
+1. Gear menu, "Color Theme": Lace Light and both high-contrast themes. Look at the editor, explorer, terminal, chat, and dialogs in each. Turn on "follow the phone" and switch the phone's dark mode.
+2. Extensions in the activity bar: the popular themes load. Search for one, open it, install it. The theme list opens, and a tap colors the whole app.
+3. Close and open the app: the theme is there from the start. Uninstall it: Lace Dark comes back.
+4. A theme with a light and a dark variant, for example GitHub Theme, and one with program code, for example Catppuccin ("Its color themes work").
+5. Without internet, the list says so, and installed themes still work.
+6. "Install from VSIX…" with a file that is no extension: a clear message, and nothing changes.
 
 From earlier phases:
 

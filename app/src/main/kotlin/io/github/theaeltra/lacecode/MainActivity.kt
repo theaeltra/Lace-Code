@@ -60,6 +60,11 @@ class MainActivity : ComponentActivity(), SetupActions {
             workbench.onImagesPicked(uris)
         }
 
+    private val pickExtension =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            workbench.onExtensionPicked(uri)
+        }
+
     private val pickFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
             workbench.transfers.onFolderPicked(tree)
@@ -75,6 +80,8 @@ class MainActivity : ComponentActivity(), SetupActions {
         override fun pickFiles() = orExplain { pickFiles.launch(arrayOf("*/*")) }
 
         override fun pickImages() = orExplain { pickImages.launch(arrayOf("image/*")) }
+
+        override fun pickExtension() = orExplain { pickExtension.launch(arrayOf("*/*")) }
 
         override fun pickFolder() = orExplain { pickFolder.launch(null) }
 

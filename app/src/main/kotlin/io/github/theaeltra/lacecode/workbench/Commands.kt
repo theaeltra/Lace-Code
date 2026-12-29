@@ -206,6 +206,15 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             Shortcut("G", KeyEvent.KEYCODE_G, ctrl = true, shift = true),
             isEnabled = hasProject,
         ) { workbench.showSideBar(SideView.SourceControl) },
+        WorkbenchCommand(
+            "workbench.view.extensions",
+            R.string.show_extensions,
+            Shortcut("X", KeyEvent.KEYCODE_X, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.showSideBar(SideView.Extensions) },
+        WorkbenchCommand("workbench.extensions.action.installVSIX", R.string.install_vsix) {
+            workbench.transfers.system?.pickExtension()
+        },
         git("git.commit", R.string.commit) { commit() },
         git("git.commitAmend", R.string.commit_amend) { commit(amend = true) },
         git("git.stageAll", R.string.stage_all) { stage(changes.filter { it.group == ChangeGroup.Changes }) },

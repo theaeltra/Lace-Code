@@ -470,6 +470,7 @@ private class SideLists {
     val explorer = LazyListState()
     val search = LazyListState()
     val sourceControl = LazyListState()
+    val extensions = LazyListState()
 }
 
 @Composable
@@ -478,5 +479,6 @@ private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, mo
         SideView.Explorer -> ExplorerPane(workbench, project, lists.explorer, modifier)
         SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
         SideView.SourceControl -> SourceControlPane(workbench, project, lists.sourceControl, modifier)
+        SideView.Extensions -> ExtensionsPane(workbench, lists.extensions, modifier)
     }
 }

@@ -35,6 +35,8 @@ internal interface SystemScreens {
 
     fun pickImages()
 
+    fun pickExtension()
+
     fun pickFolder()
 
     fun createFile(name: String)

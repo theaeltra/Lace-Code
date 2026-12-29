@@ -25,6 +25,8 @@ import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.editor.KeyAction
 import io.github.theaeltra.lacecode.editor.Outline
+import io.github.theaeltra.lacecode.extension.ExtensionStore
+import io.github.theaeltra.lacecode.extension.OpenVsx
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostException
@@ -58,7 +60,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class Page { Main, Connection, EditorTest }
 
-internal enum class SideView { Explorer, Search, SourceControl }
+internal enum class SideView { Explorer, Search, SourceControl, Extensions }
 
 /** Everything the user has open. It lives as long as the process. Only for the main thread. */
 internal class Workbench(private val context: Context, val host: HostClient) {
@@ -117,6 +119,15 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         isSystemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES,
         onChosen = { update { copy(themes = it) } },
+    )
+    val extensions = Extensions(
+        scope = scope,
+        worker = Dispatchers.IO,
+        store = ExtensionStore(File(context.filesDir, "extensions")),
+        registry = OpenVsx(),
+        cache = context.cacheDir,
+        notices = notices,
+        themes = themes,
     )
 
     var isTrustOpen by mutableStateOf(false)
@@ -182,6 +193,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     init {
         scope.launch {
             state = withContext(disk) { storage.load() }
+            extensions.start()
             themes.start(state.themes)
             state.last?.let { open(it) }
             isLoaded = true
@@ -676,6 +688,11 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun askAgentAboutTerminal() {
         val screen = terminalView?.screen?.takeIf { it.hasSelection } ?: return
         attachTextForAgent(context.getString(R.string.terminal_output), "terminal:///output", screen.selectedText())
+    }
+
+    fun onExtensionPicked(uri: Uri?) {
+        if (uri == null) return
+        scope.launch { extensions.install(withContext(Dispatchers.IO) { sharedFile(context.contentResolver, uri) }) }
     }
 
     fun onImagesPicked(uris: List<Uri>) {
