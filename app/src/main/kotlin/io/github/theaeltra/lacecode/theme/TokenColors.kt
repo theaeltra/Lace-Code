@@ -2,7 +2,7 @@ package io.github.theaeltra.lacecode.theme
 
 import androidx.compose.ui.graphics.Color
 
-class TokenStyle(
+data class TokenStyle(
     val color: Color,
     val bold: Boolean = false,
     val italic: Boolean = false,
