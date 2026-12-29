@@ -11,14 +11,14 @@ use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
     AgentAnswer, AgentAttach, AgentAuthenticate, AgentCancel, AgentDelete, AgentId, AgentList,
-    AgentOpen, AgentPrompt, AgentResume, AgentSetOption, AgentStop, Empty, ErrorCode, FindFiles,
-    FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate, FsList, FsMkdir, FsRead,
-    FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult, FsUnstage, FsWrite, GitBranches,
-    GitBranchesResult, GitClone, GitCommit, GitContent, GitContentResult, GitDiscard,
-    GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus, GitSwitch, GitUnstage,
-    HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method, PROTOCOL_VERSION,
-    PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError, WatchSet,
-    WatchSetResult, WirePath,
+    AgentOpen, AgentOriginal, AgentPrompt, AgentResume, AgentRevert, AgentSetOption, AgentStop,
+    Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate,
+    FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
+    FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
+    GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
+    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
+    PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError,
+    WatchSet, WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -638,6 +638,22 @@ impl Handler for Methods {
                 answer::<AgentSetOption, _>(params, |params| async move {
                     host.0.agents.set_option(&params).await?;
                     Ok(Empty {})
+                })
+                .await
+            }
+            AgentOriginal::NAME => {
+                answer::<AgentOriginal, _>(params, |params| async move {
+                    let content = host.0.agents.original(&params)?;
+                    output.send(&content).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            AgentRevert::NAME => {
+                answer::<AgentRevert, _>(params, |params| async move {
+                    let reverted = host.0.agents.revert(&host.0.trash, &params, &cancel)?;
+                    host.purge_after(true);
+                    Ok(reverted)
                 })
                 .await
             }

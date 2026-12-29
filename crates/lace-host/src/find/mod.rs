@@ -3,7 +3,7 @@
 mod names;
 mod replace;
 mod text;
-mod walk;
+pub mod walk;
 
 use lace_find::Query;
 use lace_proto::{ErrorCode, RpcError, TextQuery};

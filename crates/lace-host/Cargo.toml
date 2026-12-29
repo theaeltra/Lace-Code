@@ -17,6 +17,7 @@ rustix = { version = "1.1.7", features = ["fs", "process", "pty", "termios"] }
 serde = "1.0.230"
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+similar = { version = "3.3.0", default-features = false, features = ["std"] }
 tokio = { version = "1.55.1", features = ["fs", "io-util", "rt-multi-thread", "sync", "time", "macros", "net", "process", "signal"] }
 tokio-util = "0.7.20"
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2", "deflate-flate2-zlib-rs"] }

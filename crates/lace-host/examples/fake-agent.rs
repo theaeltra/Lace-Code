@@ -144,6 +144,15 @@ fn turn(shared: &Shared, text: &str) -> &'static str {
                 say(outcome["optionId"].as_str().unwrap());
             }
             "write" => std::fs::write("made.txt", "by the agent").unwrap(),
+            "edit" => {
+                std::fs::write("changed.txt", "one\n2\nthree\nfour\n").unwrap();
+                std::fs::remove_file("gone.sh").unwrap();
+                std::fs::create_dir_all("new").unwrap();
+                std::fs::write("new/made.txt", "a\nb\n").unwrap();
+                std::fs::write("ignored.log", "x").unwrap();
+                std::fs::write("large.bin", "small now").unwrap();
+                std::fs::write("same.txt", "same").unwrap();
+            }
             "wait" => {
                 let mut state = shared.state.lock().unwrap();
                 while !state.is_cancelled {

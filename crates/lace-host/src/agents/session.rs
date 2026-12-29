@@ -7,12 +7,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use lace_link::Sender;
-use lace_proto::{AgentAttachResult, AgentEntry, AgentState, ErrorCode, RpcError, WirePath};
+use lace_proto::{
+    AgentAttachResult, AgentEntry, AgentRevertResult, AgentState, ErrorCode, RpcError, WirePath,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::baseline;
 use super::process::Agent;
 use super::rpc::{AgentError, INVALID, REQUEST_CANCELLED};
 use super::{Failure, guard};
@@ -38,7 +41,25 @@ pub struct Session {
     running: Arc<watch::Sender<u32>>,
     /// Changes with every event.
     changed: watch::Sender<()>,
+    /// Held while a turn runs, until its files are compared.
+    turns: Arc<tokio::sync::Mutex<()>>,
     inner: Mutex<Inner>,
+}
+
+/// Keeps the host running.
+struct Counted(Arc<watch::Sender<u32>>);
+
+impl Counted {
+    fn new(running: Arc<watch::Sender<u32>>) -> Self {
+        running.send_modify(|running| *running += 1);
+        Self(running)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.send_modify(|running| *running -= 1);
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -75,6 +96,8 @@ struct Inner {
     is_repeating: bool,
     has_only_modes: bool,
     is_deleted: bool,
+    /// Gives up a turn that the agent does not know of yet.
+    unsent: Option<CancellationToken>,
 }
 
 struct Open {
@@ -113,6 +136,7 @@ impl Session {
             directory,
             running,
             changed: watch::Sender::new(()),
+            turns: Arc::default(),
             inner: Mutex::new(Inner::new(info, file, Vec::new(), 0)),
         })
     }
@@ -153,6 +177,7 @@ impl Session {
             directory,
             running,
             changed: watch::Sender::new(()),
+            turns: Arc::default(),
             inner: Mutex::new(Inner::new(info, file, starts, end as u64)),
         };
         {
@@ -435,34 +460,134 @@ impl Session {
         inner.info.updated = now();
         let _ = save(&self.directory, &inner.info);
         inner.turn = Some(turn);
-        self.running.send_modify(|running| *running += 1);
-        let session = self.clone();
+        let unsent = CancellationToken::new();
+        inner.unsent = Some(unsent.clone());
+        let counted = Counted::new(self.running.clone());
         let params = json!({"sessionId": id, "prompt": prompt});
-        agent.peer.send("session/prompt", params, move |answer| {
-            let mut inner = session.lock();
-            if inner.turn == Some(turn) {
-                session.end_turn(
-                    &mut inner,
-                    match answer {
-                        Ok(answer) => json!({"stop_reason": answer["stopReason"]}),
-                        Err(error) => json!({"error": {
-                            "code": "agent_failed",
-                            "message": error.message,
-                        }}),
-                    },
-                );
+        tokio::spawn(self.clone().run_turn(turn, agent, params, unsent, counted));
+        Ok(())
+    }
+
+    /// Notes what the files are, lets the agent work, and compares the files.
+    async fn run_turn(
+        self: Arc<Self>,
+        turn: u64,
+        agent: Arc<Agent>,
+        params: Value,
+        unsent: CancellationToken,
+        _counted: Counted,
+    ) {
+        // Waits until the files of the turn before are compared.
+        let _turns = self.turns.clone().lock_owned().await;
+        let session = self.clone();
+        let taken = tokio::task::spawn_blocking(move || {
+            baseline::take(&session.directory, turn, &session.folder, &unsent)
+        })
+        .await;
+        {
+            let mut inner = self.lock();
+            if inner.turn != Some(turn) {
+                baseline::forget(&self.directory, turn);
+                return;
+            }
+            inner.unsent = None;
+            if let Ok(Err(error)) = taken {
+                self.note_problem(&mut inner, turn, &error);
+            }
+            let session = self.clone();
+            agent.peer.send("session/prompt", params, move |answer| {
+                let mut inner = session.lock();
+                if inner.turn == Some(turn) {
+                    session.end_turn(
+                        &mut inner,
+                        match answer {
+                            Ok(answer) => json!({"stop_reason": answer["stopReason"]}),
+                            Err(error) => json!({"error": {
+                                "code": "agent_failed",
+                                "message": error.message,
+                            }}),
+                        },
+                    );
+                }
+            });
+        }
+        let mut changed = self.changed.subscribe();
+        while self.is_in_turn(Some(turn)) {
+            if changed.changed().await.is_err() {
+                return;
+            }
+        }
+        self.compare(turn, false).await;
+    }
+
+    async fn compare(self: &Arc<Self>, turn: u64, is_late: bool) {
+        let session = self.clone();
+        let compared = tokio::task::spawn_blocking(move || {
+            baseline::finish(&session.directory, turn, &session.folder)
+        })
+        .await;
+        let mut inner = self.lock();
+        match compared {
+            Ok(Ok(Some(mut changes))) => {
+                changes["late"] = is_late.into();
+                let _ = self.append(&mut inner, "changes", changes);
+            }
+            Ok(Err(error)) => {
+                self.note_problem(&mut inner, turn, &error);
+                drop(inner);
+                baseline::forget(&self.directory, turn);
+            }
+            _ => {}
+        }
+    }
+
+    /// The turn goes on, but its changes cannot be shown or reverted.
+    fn note_problem(&self, inner: &mut Inner, turn: u64, error: &RpcError) {
+        let fields = json!({"turn": turn, "error": error});
+        let _ = self.append(inner, "baseline", fields);
+    }
+
+    /// Compares the files of turns that the end of a host cut off.
+    pub fn finish_turns(self: &Arc<Self>) {
+        let turns = baseline::unfinished(&self.directory);
+        if turns.is_empty() {
+            return;
+        }
+        let Ok(guard) = self.turns.clone().try_lock_owned() else {
+            return;
+        };
+        let session = self.clone();
+        tokio::spawn(async move {
+            let _guard = guard;
+            for turn in turns {
+                session.compare(turn, true).await;
             }
         });
-        Ok(())
+    }
+
+    pub fn original(&self, turn: u64, path: &Path) -> Result<Vec<u8>, RpcError> {
+        baseline::original(&self.directory, turn, path)
+    }
+
+    pub fn revert(
+        &self,
+        trash: &files::Trash,
+        turn: u64,
+        paths: &[WirePath],
+        cancel: &CancellationToken,
+    ) -> Result<AgentRevertResult, RpcError> {
+        baseline::revert(&self.directory, turn, &self.folder, trash, paths, cancel)
     }
 
     fn end_turn(&self, inner: &mut Inner, fields: Value) {
         self.withdraw(inner);
+        if let Some(unsent) = inner.unsent.take() {
+            unsent.cancel();
+        }
         if inner.turn.take().is_some() {
             let _ = self.append(inner, "turn_end", fields);
             inner.info.updated = now();
             let _ = save(&self.directory, &inner.info);
-            self.running.send_modify(|running| *running -= 1);
         }
     }
 
@@ -482,6 +607,10 @@ impl Session {
     pub fn cancel(&self) -> Option<u64> {
         let mut inner = self.lock();
         let turn = inner.turn?;
+        if inner.unsent.is_some() {
+            self.end_turn(&mut inner, json!({"stop_reason": "cancelled"}));
+            return Some(turn);
+        }
         inner.stop_turn();
         self.withdraw(&mut inner);
         Some(turn)
@@ -647,6 +776,7 @@ impl Inner {
             is_repeating: false,
             has_only_modes: false,
             is_deleted: false,
+            unsent: None,
         }
     }
 

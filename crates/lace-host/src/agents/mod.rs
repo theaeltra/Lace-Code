@@ -1,6 +1,7 @@
 //! Agents that speak the Agent Client Protocol. The host is their client, so
 //! that a turn goes on while the app is closed.
 
+mod baseline;
 mod process;
 mod rpc;
 mod session;
@@ -16,7 +17,8 @@ use std::time::Duration;
 use lace_link::Sender;
 use lace_proto::{
     AgentAnswerParams, AgentAttachParams, AgentAttachResult, AgentAuthenticateParams, AgentEntry,
-    AgentListResult, AgentPromptParams, AgentSetOptionParams, ErrorCode, RpcError,
+    AgentListResult, AgentOriginalParams, AgentPromptParams, AgentRevertParams, AgentRevertResult,
+    AgentSetOptionParams, ErrorCode, RpcError,
 };
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
@@ -25,6 +27,8 @@ use tokio_util::sync::CancellationToken;
 use process::Agent;
 use rpc::{AgentError, GONE};
 use session::Session;
+
+use crate::files::Trash;
 
 /// How long an agent may take to end a turn after it was asked to.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -310,8 +314,24 @@ impl Agents {
         let running = self.0.running.clone();
         let session = tokio::task::block_in_place(|| Session::load(&self.0.root, id, running))?;
         let session = Arc::new(session);
+        session.finish_turns();
         sessions.insert(id.into(), session.clone());
         Ok(session)
+    }
+
+    pub fn original(&self, params: &AgentOriginalParams) -> Result<Vec<u8>, RpcError> {
+        let session = self.find(&params.id)?;
+        tokio::task::block_in_place(|| session.original(params.turn, params.path.as_path()))
+    }
+
+    pub fn revert(
+        &self,
+        trash: &Trash,
+        params: &AgentRevertParams,
+        cancel: &CancellationToken,
+    ) -> Result<AgentRevertResult, RpcError> {
+        let session = self.find(&params.id)?;
+        tokio::task::block_in_place(|| session.revert(trash, params.turn, &params.paths, cancel))
     }
 }
 

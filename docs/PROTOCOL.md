@@ -144,7 +144,7 @@ Implemented so far: the host, files, watching, terminals, finding, Git, and agen
 | Git | `git.status`, `git.content`, `git.stage`, `git.unstage`, `git.stage_content`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (init, fetch, pull, push, publish, abort, continue, with progress), `git.clone` |
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.start`, `lsp.stop`, plus one stream of LSP messages per server |
-| Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list` |
+| Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
 | Turns | `turn.changes`, `turn.diff`, `turn.revert` |
 
 ### Rules by area
@@ -174,9 +174,13 @@ Implemented so far: the host, files, watching, terminals, finding, Git, and agen
 - **`agent.*`** starts programs in a folder, so the app calls these only for a trusted folder. The host is the ACP client. Sessions of the same folder and command share one agent process.
 - **`agent.open`** returns the id of the session at once. Starting an agent can take minutes, so there is no time limit, and progress arrives as events. `agent.resume` starts the agent again for a stored session.
 - **`agent.attach`** takes the number of the last event the app has and sends every later one as a line of JSON, then new ones as they happen. Several apps can be attached. It ends with `closed` when the session was deleted, or `behind` like a terminal.
-- **Events** have a number `n` from 1, a time `at` in milliseconds, and a `kind`: `state`, `agent` (its name and capabilities), `options`, `prompt`, `update`, `request`, `answered`, `turn_end`, and `fault`. What the agent sent is passed on as it is, so the app must accept values it does not know. The host writes each event to the transcript before sending it.
+- **Events** have a number `n` from 1, a time `at` in milliseconds, and a `kind`: `state`, `agent` (its name and capabilities), `options`, `prompt`, `update`, `request`, `answered`, `turn_end`, `changes`, `baseline`, and `fault`. What the agent sent is passed on as it is, so the app must accept values it does not know. The host writes each event to the transcript before sending it.
 - **`agent.answer`** names a `request` event by its number. A request is open until an `answered` event names it. The answer to a permission request must be one of the offered options.
 - **`agent.cancel`** asks the agent to stop and closes its open requests. If the turn has not ended after 10 seconds, the host ends the agent.
+- **`changes`** follows `turn_end` when files differ from the baseline that the host took before the turn. It names the turn by the number of its `prompt` event and lists each file with `created`, `changed`, or `deleted`, line counts, and whether it can be reverted. Anyone may have made these changes, not only the agent. `incomplete` means that the folder was too large to know every file, and `late` that the comparison was made after a restart of the host. A `baseline` event says why the changes of a turn cannot be shown.
+- **Baselines** cover regular files that Git's ignore rules do not leave out: content up to 5 MB per file and 100 MB in total, for the last 30 turns of a session.
+- **`agent.original`** sends the content of a changed or deleted file from before the turn.
+- **`agent.revert`** puts files back, but only those that are still as the turn left them. Others are reported as `conflict`. The current content goes to the trash first, and its id is returned for undo.
 - **A running turn** keeps the host alive without an app.
 - **Cancelling** a request stops the work in the host, not only the display.
 

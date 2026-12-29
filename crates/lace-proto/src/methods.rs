@@ -111,6 +111,10 @@ methods! {
     /// Answers a `request` event.
     AgentAnswer = "agent.answer" (AgentAnswerParams) -> Empty;
     AgentSetOption = "agent.set_option" (AgentSetOptionParams) -> Empty;
+    /// Sends the content that a file had before a turn.
+    AgentOriginal = "agent.original" (AgentOriginalParams) -> Empty;
+    /// Gives files the content from before a turn.
+    AgentRevert = "agent.revert" (AgentRevertParams) -> AgentRevertResult;
     AgentStop = "agent.stop" (AgentId) -> Empty;
     /// Stops a session and removes what is stored of it.
     AgentDelete = "agent.delete" (AgentId) -> Empty;
@@ -496,6 +500,30 @@ pub struct AgentSetOptionParams {
     pub id: String,
     pub option: String,
     pub value: Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentOriginalParams {
+    pub id: String,
+    /// The number of the `prompt` event.
+    pub turn: u64,
+    /// Relative to the folder of the session.
+    pub path: WirePath,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentRevertParams {
+    pub id: String,
+    pub turn: u64,
+    pub paths: Vec<WirePath>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentRevertResult {
+    /// With the replaced content in the trash. A deleted file had none.
+    pub reverted: Vec<Discarded>,
+    /// Files that changed after the turn fail with `conflict`.
+    pub failed: Vec<FailedFile>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]

@@ -13,7 +13,8 @@ use lace_link::{Exchange, Output};
 use lace_proto::{
     AgentAnswer, AgentAnswerParams, AgentAttach, AgentAttachParams, AgentAuthenticate,
     AgentAuthenticateParams, AgentCancel, AgentDelete, AgentEntry, AgentId, AgentList,
-    AgentListParams, AgentOpen, AgentOpenParams, AgentPrompt, AgentPromptParams, AgentResume,
+    AgentListParams, AgentOpen, AgentOpenParams, AgentOriginal, AgentOriginalParams, AgentPrompt,
+    AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult,
     AgentSetOption, AgentSetOptionParams, AgentState, AgentStop, Empty, ErrorCode, HostShutdown,
     Method,
 };
@@ -160,6 +161,46 @@ impl Setup {
         .await
     }
 
+    /// The files that the prompt `edit` works on.
+    fn put_files(&self) {
+        let put = |name: &str, content: &[u8], mode: u32| {
+            let path = self.phone.at("p").join(name);
+            fs::write(&path, content).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        put("changed.txt", b"one\ntwo\nthree\n", 0o640);
+        put("gone.sh", b"echo\n", 0o755);
+        put("same.txt", b"same", 0o600);
+        put("large.bin", &vec![0; 6 << 20], 0o600);
+        put(".gitignore", b"*.log\n", 0o600);
+    }
+
+    async fn original(&self, id: &str, turn: u64, path: &str) -> Result<Vec<u8>, ErrorCode> {
+        let params = to_value(AgentOriginalParams {
+            id: id.into(),
+            turn,
+            path: Path::new(path).into(),
+        });
+        let link = &self.connection.link;
+        let mut exchange = link.open(AgentOriginal::NAME, params.unwrap()).unwrap();
+        let mut content = Vec::new();
+        while let Some(part) = exchange.output.next().await {
+            content.extend(part);
+        }
+        let answer = exchange.answer.wait().await;
+        answer.map(|_| content).map_err(|error| error.code)
+    }
+
+    async fn revert(&self, id: &str, turn: u64, paths: &[&str]) -> AgentRevertResult {
+        self.call::<AgentRevert>(AgentRevertParams {
+            id: id.into(),
+            turn,
+            paths: paths.iter().map(|path| Path::new(path).into()).collect(),
+        })
+        .await
+        .unwrap()
+    }
+
     async fn list(&self) -> Vec<AgentEntry> {
         let params = AgentListParams {
             folder: Some(self.phone.at("p").into()),
@@ -267,7 +308,8 @@ async fn a_cancelled_turn_ends_and_open_questions_close() {
     // Nothing to cancel is no error.
     setup.call::<AgentCancel>(id(&session)).await.unwrap();
 
-    setup.prompt(&session, "deaf").await.unwrap();
+    setup.prompt(&session, "hello deaf").await.unwrap();
+    events.until("update").await;
     setup.call::<AgentCancel>(id(&session)).await.unwrap();
     let end = events.until("turn_end").await.pop().unwrap();
     assert_eq!(end["error"]["code"], "not_reacting");
@@ -418,6 +460,107 @@ async fn a_turn_cut_off_by_the_end_of_the_host_is_closed() {
     timeout(TIMEOUT, setup.host.wait()).await.unwrap().unwrap();
     let stored = fs::read_to_string(&events_file).unwrap();
     assert!(stored.contains("host_stopped"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_of_a_turn_are_listed_and_reverted() {
+    let setup = Setup::new().await;
+    setup.put_files();
+    let session = setup.open(&[]).await;
+    let mut events = setup.follow(&session, 0);
+    events.state("ready").await;
+    setup.prompt(&session, "edit").await.unwrap();
+    let turn = events.until("prompt").await.pop().unwrap()["n"]
+        .as_u64()
+        .unwrap();
+    let changes = events.until("changes").await.pop().unwrap();
+    assert_eq!(
+        (&changes["turn"], &changes["count"]),
+        (&json!(turn), &json!(4))
+    );
+    assert_eq!(changes["incomplete"], false);
+    let file = |path: &str| {
+        let files = changes["files"].as_array().unwrap();
+        files.iter().find(|file| file["path"] == path).unwrap()
+    };
+    let changed = file("changed.txt");
+    assert_eq!(changed["change"], "changed");
+    assert_eq!(
+        (&changed["added"], &changed["removed"]),
+        (&json!(2), &json!(1))
+    );
+    assert_eq!(file("new/made.txt")["change"], "created");
+    assert_eq!(file("new/made.txt")["added"], 2);
+    assert_eq!(file("gone.sh")["change"], "deleted");
+    assert_eq!(file("gone.sh")["can_revert"], true);
+    assert_eq!(file("large.bin")["can_revert"], false);
+
+    let old = setup.original(&session, turn, "changed.txt").await;
+    assert_eq!(old.unwrap(), b"one\ntwo\nthree\n");
+    for path in ["new/made.txt", "large.bin", "same.txt", "../p/same.txt"] {
+        let missing = setup.original(&session, turn, path).await;
+        assert_eq!(missing, Err(ErrorCode::NotFound), "{path}");
+    }
+
+    let project = setup.phone.at("p");
+    fs::write(project.join("new/made.txt"), "mine").unwrap();
+    let paths = [
+        "changed.txt",
+        "gone.sh",
+        "new/made.txt",
+        "large.bin",
+        "same.txt",
+    ];
+    let done = setup.revert(&session, turn, &paths).await;
+    let reverted: Vec<_> = done.reverted.iter().map(|file| file.id.is_some()).collect();
+    assert_eq!(reverted, [true, false]);
+    assert_eq!(done.failed.len(), 3);
+    assert_eq!(done.failed[0].error.code, ErrorCode::Conflict);
+    let read = |name: &str| fs::read_to_string(project.join(name)).unwrap();
+    let mode = |name: &str| {
+        fs::metadata(project.join(name))
+            .unwrap()
+            .permissions()
+            .mode()
+    };
+    assert_eq!(read("changed.txt"), "one\ntwo\nthree\n");
+    assert_eq!(mode("changed.txt") & 0o777, 0o640);
+    assert_eq!(read("gone.sh"), "echo\n");
+    assert_eq!(mode("gone.sh") & 0o777, 0o755);
+    assert_eq!(read("new/made.txt"), "mine");
+    assert_eq!(read("large.bin"), "small now");
+
+    fs::write(project.join("new/made.txt"), "a\nb\n").unwrap();
+    let done = setup
+        .revert(&session, turn, &["new/made.txt", "gone.sh"])
+        .await;
+    assert!(done.reverted[0].id.is_some() && !project.join("new/made.txt").exists());
+    assert_eq!(done.failed.len(), 1, "reverted twice");
+    assert_eq!(read("gone.sh"), "echo\n");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_are_listed_after_the_host_was_killed() {
+    let mut setup = Setup::new().await;
+    setup.put_files();
+    let session = setup.open(&[]).await;
+    let mut events = setup.follow(&session, 0);
+    events.state("ready").await;
+    setup.prompt(&session, "edit ask").await.unwrap();
+    let turn = events.until("request").await;
+    let turn = turn.iter().find(|event| event["kind"] == "prompt").unwrap()["n"].clone();
+    setup.host.start_kill().unwrap();
+    setup.host.wait().await.unwrap();
+
+    let (connection, host) = setup.phone.start().await;
+    (setup.connection, setup.host) = (connection, host);
+    let mut events = setup.follow(&session, 0);
+    let changes = events.until("changes").await.pop().unwrap();
+    assert_eq!((&changes["turn"], &changes["late"]), (&turn, &json!(true)));
+    assert_eq!(changes["count"], 4);
+    let turn = turn.as_u64().unwrap();
+    let done = setup.revert(&session, turn, &["changed.txt"]).await;
+    assert_eq!((done.reverted.len(), done.failed.len()), (1, 0));
 }
 
 /// One turn with the real OpenCode. It sends a prompt to a free model, so it
