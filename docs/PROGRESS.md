@@ -9,7 +9,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images. The panel has never been seen on a phone.
 - **Next task:** the phone test of Phase 5. All its tasks are built.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** the list "Phase 5, from dev-46" below. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -39,6 +39,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | APK size with all Phase 2 features | CI, dev-22 | 17.1 MB, before the editing features 16.8 MB |
 | 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
 | 2026-12 | APK size with all Phase 4 features | CI, dev-36 | 18.4 MB |
+| 2026-12 | APK size with all Phase 5 features | CI, dev-46 | 18.9 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
@@ -68,7 +69,7 @@ After all phases, as the owner decided:
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
 
-Phase 5, first build after dev-40:
+Phase 5, from dev-46:
 
 1. The sparkle button opens the agent panel. New session, and wait: with three OpenCode plugins the start took about two minutes in Termux.
 2. Send a message. The answer streams, and reading further up is not interrupted. Stop ends the turn.
