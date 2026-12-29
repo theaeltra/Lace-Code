@@ -59,7 +59,8 @@ Agent text can contain instructions from a web page or file it read.
 ## Privacy
 
 - Attach only what the user can see as a chip. Never add the clipboard, terminal output, or other files silently.
-- Do not store API keys. For login, open the agent's own command in a terminal, for example `opencode auth login`.
+- Never read or store credentials of other agents. For login, open the agent's own command in a terminal, for example `opencode auth login`.
+- API keys of the built-in agent are encrypted in the app. They reach the agent only through its input, after it asks for them. Never put them in arguments, the environment, transcripts, logs, or error messages.
 - Transcripts stay on the phone with mode 0600 and can be deleted.
 
 ## Tests

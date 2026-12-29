@@ -121,7 +121,9 @@ When two goals conflict, the higher one wins.
 | AGT-7 | A running turn continues with the app closed, and a notification reports "done" or "needs you". | 5 |
 | AGT-8 | Sessions can be listed, resumed, and run side by side. | 5 |
 | AGT-9 | Model, mode, and slash commands come from the agent itself. | 5 |
-| AGT-10 | Lace stores no provider API keys. Login happens in the agent's own flow. | 5 |
+| AGT-10 | Other agents keep their own sign-in. Lace never reads or stores their credentials. | 5 |
+| AGT-11 | A built-in agent works without installing another one. It talks to Claude, Gemini, OpenAI, or a compatible service with the user's own API key. | 5 |
+| AGT-12 | The user's API keys are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
 
 ### Appearance, extensions, language features
 
@@ -168,4 +170,5 @@ Phases 0 to 3: open a Termux project with a tap, manage and import files, edit s
 |---|---|
 | License | MIT |
 | Order after 0.1 | Git and search (Phase 4), then the agent panel (Phase 5) |
+| Built-in agent | Yes, with the user's own API key, next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
 | VS Code extensions with JavaScript | Not in the first versions. Look at it again as the features grow. See "Later" in `docs/ROADMAP.md`. |

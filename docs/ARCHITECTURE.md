@@ -161,6 +161,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D11 | Text is laid out on a grid of cells in Rust, like a terminal | Wrapping, cursor movement, and hit testing run and are tested in Termux. Kotlin only draws. | The code font must be monospaced. Scripts whose letters join, such as Arabic, are drawn as one run, and the cursor inside them is approximate. |
 | D12 | The open project, tabs, and connection belong to the application object, not to a view model | Unsaved text survives when Android recreates or destroys the activity | Views must be released explicitly |
 | D13 | While an agent works, the app runs a foreground service of the type `specialUse` | The connection stays, so the notification can say "done" or "needs your answer". `dataSync` ends after 6 hours a day. Chosen by the owner. | An ongoing notification and three permissions. A store may ask for a reason. Agents of a project that is not open are not followed. |
+| D14 | The built-in agent is a mode of the host's program (`lace-host agent`) that speaks ACP over its input and output, like any other agent | Chat, permissions, transcripts, baselines, and notifications work without a second path. A crash does not end the host. | The host needs an HTTP client with TLS, which makes it larger. Programs of the same Termux user could read the key from the agent's memory. |
 
 ### Rejected
 
