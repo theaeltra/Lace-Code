@@ -78,7 +78,7 @@ internal class IconTheme private constructor(
     companion object {
         /** Throws a [ThemeProblem] when this is no icon theme. */
         fun read(path: String, text: String): IconTheme {
-            val folder = path.substringBeforeLast('/', "")
+            val folder = tidy("", path).substringBeforeLast('/', "")
             try {
                 val json = JSONObject(plainJson(text))
                 return IconTheme(
