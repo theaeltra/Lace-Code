@@ -11,21 +11,21 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class WoffTest {
-    private val long = ByteArray(1_001) { (it % 7).toByte() }
-    private val short = byteArrayOf(1, 2, 3)
+    private val large = ByteArray(1_001) { (it % 7).toByte() }
+    private val small = byteArrayOf(1, 2, 3)
 
     private fun pack(content: ByteArray) =
         ByteArrayOutputStream().also { out -> DeflaterOutputStream(out).use { it.write(content) } }.toByteArray()
 
     private fun woff(): ByteArray {
-        val packed = pack(long)
+        val packed = pack(large)
         val start = 44 + 2 * 20
-        return ByteBuffer.allocate(start + packed.size + short.size).apply {
+        return ByteBuffer.allocate(start + packed.size + small.size).apply {
             putInt(0x774F4646).putInt(0x00010000).putInt(capacity()).putShort(2)
             position(44)
-            putInt(0x676C7966).putInt(start).putInt(packed.size).putInt(long.size).putInt(11)
-            putInt(0x68656164).putInt(start + packed.size).putInt(short.size).putInt(short.size).putInt(22)
-            put(packed).put(short)
+            putInt(0x676C7966).putInt(start).putInt(packed.size).putInt(large.size).putInt(11)
+            putInt(0x68656164).putInt(start + packed.size).putInt(small.size).putInt(small.size).putInt(22)
+            put(packed).put(small)
         }.array()
     }
 
@@ -35,7 +35,7 @@ class WoffTest {
         assertEquals(0x00010000, font.getInt(0))
         assertEquals(2, font.getShort(4).toInt())
         assertEquals(12 + 32 + 1_004 + 4, font.capacity())
-        for ((index, content) in listOf(long, short).withIndex()) {
+        for ((index, content) in listOf(large, small).withIndex()) {
             val entry = 12 + index * 16
             val offset = font.getInt(entry + 8)
             assertEquals(0, offset % 4)
