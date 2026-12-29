@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
-- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options. The panel has never been seen on a phone.
-- **Next task:** context chips, `@file`, images, and "Ask agent" (AGT-3), then baselines and review (AGT-6).
+- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images. The panel has never been seen on a phone.
+- **Next task:** baselines and review (AGT-6), then background turns with notifications (AGT-7).
 - **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -76,6 +76,7 @@ Phase 5, first build after dev-40:
 5. Swipe the app away during a turn and come back. The conversation is complete, and an open question is still there.
 6. Change the model and the mode, open an older session, delete one.
 7. The terminal way still works, from the panel's menu.
+8. Select text in the editor, then "Ask agent". Attach a file with `@`, selected terminal output, and an image. Only what the chips show is sent.
 
 From earlier phases:
 

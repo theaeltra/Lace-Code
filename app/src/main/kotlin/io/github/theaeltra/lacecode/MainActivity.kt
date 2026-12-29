@@ -44,6 +44,11 @@ class MainActivity : ComponentActivity(), SetupActions {
             workbench.transfers.onFilesPicked(uris)
         }
 
+    private val pickImages =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            workbench.onImagesPicked(uris)
+        }
+
     private val pickFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
             workbench.transfers.onFolderPicked(tree)
@@ -57,6 +62,8 @@ class MainActivity : ComponentActivity(), SetupActions {
 
     private val screens = object : SystemScreens {
         override fun pickFiles() = orExplain { pickFiles.launch(arrayOf("*/*")) }
+
+        override fun pickImages() = orExplain { pickImages.launch(arrayOf("image/*")) }
 
         override fun pickFolder() = orExplain { pickFolder.launch(null) }
 

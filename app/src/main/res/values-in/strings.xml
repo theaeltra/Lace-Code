@@ -546,4 +546,16 @@
     <string name="could_not_follow_agent">Gagal membaca percakapan. %1$s</string>
     <string name="solve_conflict_first">%1$s juga berubah di disk. Selesaikan dulu, lalu kirim lagi.</string>
     <string name="agent_says">Kata agent: %1$s</string>
+    <string name="ask_agent_about">Tanya agent</string>
+    <string name="add_context">Lampirkan</string>
+    <string name="context_file">File saat ini</string>
+    <string name="context_selection">Teks yang dipilih</string>
+    <string name="context_terminal">Output terminal yang dipilih</string>
+    <string name="context_image">Gambar</string>
+    <string name="remove_context">Hapus lampiran</string>
+    <string name="context_waits">Terlampir untuk pesan berikutnya. Pilih percakapan.</string>
+    <string name="terminal_output">Output terminal</string>
+    <string name="context_too_long">Pilihan ini terlalu panjang untuk dilampirkan. Lampirkan file-nya saja.</string>
+    <string name="agent_takes_no_images">Agent ini tidak menerima gambar. Hapus gambarnya, lalu kirim lagi.</string>
+    <string name="could_not_read_image">Gambar ini tidak bisa dibaca.</string>
 </resources>

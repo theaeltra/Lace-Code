@@ -2,4 +2,5 @@
 <resources>
     <item name="next_occurrence" type="id" />
     <item name="open_link" type="id"/>
+    <item name="ask_agent" type="id"/>
 </resources>

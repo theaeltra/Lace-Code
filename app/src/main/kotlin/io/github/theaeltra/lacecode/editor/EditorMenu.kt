@@ -42,6 +42,7 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
             android.R.id.paste to android.R.string.paste,
             android.R.id.selectAll to android.R.string.selectAll,
             R.id.next_occurrence to R.string.add_next_occurrence,
+            R.id.ask_agent to R.string.ask_agent_about,
         )
         items.forEachIndexed { order, (id, title) -> menu.add(Menu.NONE, id, order, title) }
         return true
@@ -52,6 +53,7 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
         menu.findItem(android.R.id.cut)?.isVisible = hasSelection
         menu.findItem(android.R.id.copy)?.isVisible = hasSelection
         menu.findItem(R.id.next_occurrence)?.isVisible = hasSelection
+        menu.findItem(R.id.ask_agent)?.isVisible = hasSelection && view.onAskAgent != null
         menu.findItem(android.R.id.paste)?.isVisible = view.canPaste
         return true
     }

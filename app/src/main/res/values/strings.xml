@@ -546,4 +546,16 @@
     <string name="could_not_follow_agent">Couldn\'t read the conversation. %1$s</string>
     <string name="solve_conflict_first">%1$s was also changed on disk. Solve that first, then send again.</string>
     <string name="agent_says">The agent says: %1$s</string>
+    <string name="ask_agent_about">Ask agent</string>
+    <string name="add_context">Attach</string>
+    <string name="context_file">Current file</string>
+    <string name="context_selection">Selected text</string>
+    <string name="context_terminal">Selected terminal output</string>
+    <string name="context_image">Image</string>
+    <string name="remove_context">Remove attachment</string>
+    <string name="context_waits">Attached to your next message. Choose a conversation.</string>
+    <string name="terminal_output">Terminal output</string>
+    <string name="context_too_long">This selection is too long to attach. Attach the file instead.</string>
+    <string name="agent_takes_no_images">This agent does not accept images. Remove the image, then send again.</string>
+    <string name="could_not_read_image">Couldn\'t read this image.</string>
 </resources>

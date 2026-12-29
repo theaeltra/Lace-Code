@@ -27,6 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -60,14 +61,20 @@ import io.github.theaeltra.lacecode.agent.AgentOption
 import io.github.theaeltra.lacecode.agent.AgentRequest
 import io.github.theaeltra.lacecode.agent.AgentState
 import io.github.theaeltra.lacecode.agent.AgentText
+import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.Note
 import io.github.theaeltra.lacecode.agent.Plan
 import io.github.theaeltra.lacecode.agent.ToolCall
 import io.github.theaeltra.lacecode.agent.TurnEnd
 import io.github.theaeltra.lacecode.agent.UserMessage
+import io.github.theaeltra.lacecode.agent.mentionAt
 import io.github.theaeltra.lacecode.agent.visible
 import io.github.theaeltra.lacecode.agent.visibleProse
+import io.github.theaeltra.lacecode.host.FoundFile
+import io.github.theaeltra.lacecode.host.HostException
+import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Conversations with coding agents in this project. */
@@ -164,6 +171,17 @@ private fun SessionList(agents: Agents) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
         item(key = "start") {
             Lead(R.string.agent_explained, R.string.new_session, !agents.isStarting) { agents.start() }
+        }
+        if (agents.context.isNotEmpty()) {
+            item(key = "context") {
+                Text(
+                    text = stringResource(R.string.context_waits),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = colors["descriptionForeground"],
+                    fontSize = 12.sp,
+                )
+                ContextChips(agents)
+            }
         }
         items(agents.sessions, key = { it.id }) { session ->
             Row(
@@ -269,7 +287,7 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
         }
     }
     StatusRow(agents, session)
-    Composer(agents, session) { list.requestScrollToItem(0) }
+    Composer(workbench, project, session) { list.requestScrollToItem(0) }
 }
 
 /** The settings that the agent offers, such as its model and mode. */
@@ -429,7 +447,8 @@ private fun StatusRow(agents: Agents, session: AgentSession) {
 }
 
 @Composable
-private fun Composer(agents: Agents, session: AgentSession, onSent: () -> Unit) {
+private fun Composer(workbench: Workbench, project: Project, session: AgentSession, onSent: () -> Unit) {
+    val agents = project.agents
     val colors = LaceTheme.colors
     val draft = session.draft
     val isBusy = session.isRunning || session.isSending
@@ -439,10 +458,13 @@ private fun Composer(agents: Agents, session: AgentSession, onSent: () -> Unit) 
         agents.send(session)
     }
     CommandList(session)
+    FileList(workbench, project, session)
+    ContextChips(agents)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
+        AddContext(workbench, session)
         BasicTextField(
             value = draft,
             onValueChange = { session.draft = it },
@@ -519,6 +541,114 @@ private fun CommandList(session: AgentSession) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** What goes with the next message. */
+@Composable
+private fun ContextChips(agents: Agents) {
+    if (agents.context.isEmpty()) return
+    val colors = LaceTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (item in agents.context) {
+            Row(
+                modifier = Modifier
+                    .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = visible(item.name),
+                    modifier = Modifier.widthIn(max = 200.dp),
+                    color = colors["foreground"],
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                )
+                IconAction(Codicon.Close, R.string.remove_context, width = 40.dp) { agents.detach(item) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddContext(workbench: Workbench, session: AgentSession) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconAction(Codicon.Add, R.string.add_context, width = 40.dp) { isOpen = true }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            val entry = @Composable { label: Int, isEnabled: Boolean, run: () -> Unit ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        isOpen = false
+                        run()
+                    },
+                    enabled = isEnabled,
+                )
+            }
+            entry(R.string.context_file, workbench.activeFile != null, workbench::askAgentAboutFile)
+            entry(R.string.context_selection, workbench.hasEditorSelection, workbench::askAgentAboutSelection)
+            entry(R.string.context_terminal, workbench.hasTerminalSelection, workbench::askAgentAboutTerminal)
+            entry(R.string.context_image, session.transcript.takesImages) {
+                workbench.transfers.system?.pickImages()
+            }
+        }
+    }
+}
+
+/** Files of the project, while a name is being typed after an `@`. */
+@Composable
+private fun FileList(workbench: Workbench, project: Project, session: AgentSession) {
+    val draft = session.draft
+    val mention = if (draft.selection.collapsed) mentionAt(draft.text, draft.selection.end) else null
+    if (mention == null) return
+    var found by remember { mutableStateOf(emptyList<FoundFile>()) }
+    var isListed by remember { mutableStateOf(false) }
+    LaunchedEffect(mention.query) {
+        delay(100)
+        try {
+            found = workbench.host.search.files(project.root, mention.query, 30, refresh = !isListed)
+            isListed = true
+        } catch (_: HostException) {
+            found = emptyList()
+        }
+    }
+    if (found.isEmpty()) return
+    val colors = LaceTheme.colors
+    LazyColumn(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .background(colors["editorWidget.background"], MaterialTheme.shapes.small)
+            .heightIn(max = 200.dp),
+    ) {
+        items(found) { file ->
+            val shown = HostText.display(file.path.relativeTo(project.root))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) {
+                        val before = draft.text.substring(0, mention.start) + "@$shown "
+                        val after = draft.text.substring(draft.selection.end)
+                        session.draft = TextFieldValue(before + after, TextRange(before.length))
+                        project.agents.attach(FileContext(file.path))
+                    }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = visible(shown),
+                    color = colors["foreground"],
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                )
             }
         }
     }

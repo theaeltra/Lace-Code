@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.net.URLDecoder
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -312,9 +313,16 @@ private fun textOf(block: JSONObject): String? = when (block.text("type")) {
 }
 
 /** Name of something that is not plain text, such as a file. */
+/** The percent signs of an address are resolved. */
+private fun decoded(text: String): String = try {
+    URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
+} catch (_: IllegalArgumentException) {
+    text
+}
+
 private fun nameOf(block: JSONObject): String {
     val resource = block.optJSONObject("resource") ?: block
-    val name = block.text("name") ?: resource.text("uri")?.trimEnd('/')?.substringAfterLast('/')
+    val name = block.text("name") ?: resource.text("uri")?.trimEnd('/')?.substringAfterLast('/')?.let(::decoded)
     return name?.takeIf { it.isNotBlank() } ?: block.text("type") ?: "?"
 }
 

@@ -85,6 +85,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     /** The mark of a changed line was tapped. */
     var onChangeTapped: (() -> Unit)? = null
 
+    /** The selection should go to the agent. */
+    var onAskAgent: (() -> Unit)? = null
+
     /** Called when there are new colors or symbols. */
     var onStyled: (() -> Unit)? = null
 
@@ -425,6 +428,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             android.R.id.undo -> run(KeyAction.Run(Command.Undo))
             android.R.id.redo -> run(KeyAction.Run(Command.Redo))
             R.id.next_occurrence -> run(KeyAction.Run(Command.AddNextOccurrence))
+            R.id.ask_agent -> onAskAgent?.invoke()
             else -> return false
         }
         return true

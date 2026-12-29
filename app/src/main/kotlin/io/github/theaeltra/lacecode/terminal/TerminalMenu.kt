@@ -39,6 +39,7 @@ internal class TerminalMenu(private val view: TerminalView) : ActionMode.Callbac
             android.R.id.paste to android.R.string.paste,
             android.R.id.selectAll to android.R.string.selectAll,
             R.id.open_link to R.string.open_link,
+            R.id.ask_agent to R.string.ask_agent_about,
         )
         items.forEachIndexed { order, (id, title) -> menu.add(Menu.NONE, id, order, title) }
         return true
@@ -48,6 +49,7 @@ internal class TerminalMenu(private val view: TerminalView) : ActionMode.Callbac
         menu.findItem(android.R.id.copy)?.isVisible = view.screen?.hasSelection == true
         menu.findItem(android.R.id.paste)?.isVisible = view.canPaste
         menu.findItem(R.id.open_link)?.isVisible = view.touchedLink != null
+        menu.findItem(R.id.ask_agent)?.isVisible = view.screen?.hasSelection == true && view.onAskAgent != null
         return true
     }
 

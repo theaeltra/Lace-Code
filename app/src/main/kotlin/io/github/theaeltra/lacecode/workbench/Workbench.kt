@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.Uri
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.StringRes
@@ -11,6 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.PromptContext
+import io.github.theaeltra.lacecode.agent.TextContext
+import io.github.theaeltra.lacecode.agent.fileUri
 import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorView
@@ -18,10 +23,11 @@ import io.github.theaeltra.lacecode.editor.KeyAction
 import io.github.theaeltra.lacecode.editor.Outline
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
+import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostMessages
 import io.github.theaeltra.lacecode.host.HostPath
-import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostState
+import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.terminal.TerminalLink
 import io.github.theaeltra.lacecode.terminal.TerminalScreen
 import io.github.theaeltra.lacecode.terminal.TerminalSession
@@ -510,6 +516,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             followCursor()
         }
         view.onChangeTapped = ::reviewShown
+        view.onAskAgent = ::askAgent
         view.onStyled = ::followCursor
         view.interceptText = keys::interceptText
         view.interceptEscape = { find.isOpen.also { if (it) find.close() } }
@@ -540,6 +547,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             view.onZoomed = { terminalFontSize = it }
             view.interceptText = keys::interceptText
             view.onLink = ::openLink
+            view.onAskAgent = ::askAgentAboutTerminal
             view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> isTerminalFocused = hasFocus }
         }
         if (view.session === session) return
@@ -574,6 +582,70 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         if (isTerminalFocused) hideKeyboard()
         project?.terminals?.height = PanelHeight.Closed
         view?.requestFocus()
+    }
+
+    val hasEditorSelection get() = document?.hasSelection == true
+
+    val hasTerminalSelection get() = terminalView?.screen?.hasSelection == true
+
+    /** Attaches the selection, or else the file, to the next message for the agent. Nothing is sent yet. */
+    fun askAgent() {
+        if (hasEditorSelection) askAgentAboutSelection() else askAgentAboutFile()
+    }
+
+    fun askAgentAboutFile() {
+        activeFile?.let { attachForAgent(FileContext(it.path)) }
+    }
+
+    fun askAgentAboutSelection() {
+        val file = activeFile ?: return
+        val document = document?.takeIf { it.hasSelection } ?: return
+        val text = document.selectedText()
+        var name = HostText.display(file.path.name)
+        var uri = fileUri(file.path)
+        if (document.cursorCount == 1) {
+            val breaks = text.count { it == '\n' }
+            val first = if (document.head > document.anchor) document.caretLine - breaks else document.caretLine
+            val last = first + if (text.endsWith('\n')) breaks - 1 else breaks
+            name += if (last > first) ":$first-$last" else ":$first"
+            uri += if (last > first) "#L$first-L$last" else "#L$first"
+        }
+        attachTextForAgent(name, uri, text)
+    }
+
+    fun askAgentAboutTerminal() {
+        val screen = terminalView?.screen?.takeIf { it.hasSelection } ?: return
+        attachTextForAgent(context.getString(R.string.terminal_output), "terminal:///output", screen.selectedText())
+    }
+
+    fun onImagesPicked(uris: List<Uri>) {
+        val agents = project?.agents ?: return
+        scope.launch {
+            for (uri in uris) {
+                try {
+                    agents.attach(withContext(Dispatchers.IO) { readImage(context.contentResolver, uri) })
+                } catch (_: IOException) {
+                    notices.show(Message(R.string.could_not_read_image))
+                }
+            }
+        }
+    }
+
+    private fun attachTextForAgent(name: String, uri: String, text: String) {
+        if (text.length > MAX_CONTEXT) {
+            notices.show(Message(R.string.context_too_long))
+        } else {
+            attachForAgent(TextContext(name, uri, text))
+        }
+    }
+
+    private fun attachForAgent(item: PromptContext) {
+        val agents = project?.agents ?: return
+        agents.attach(item)
+        if (agents.isOpen) return
+        closeDrawer()
+        hideKeyboard()
+        agents.isOpen = true
     }
 
     /** Shows the agent panel, or closes it. */
@@ -711,5 +783,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     private companion object {
         const val DOUBLE_TAP_MS = 250L
+
+        /** Characters of attached text. */
+        const val MAX_CONTEXT = 100_000
     }
 }

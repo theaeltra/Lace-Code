@@ -8,11 +8,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.ImageContext
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
+import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.Question
 import io.github.theaeltra.lacecode.agent.SignIn
 import io.github.theaeltra.lacecode.agent.Transcript
+import io.github.theaeltra.lacecode.agent.promptOf
 import io.github.theaeltra.lacecode.host.AgentEnd
 import io.github.theaeltra.lacecode.host.AgentEntry
 import io.github.theaeltra.lacecode.host.HostAgents
@@ -31,7 +34,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONArray
 import org.json.JSONObject
 
 /** The command of the agent panel. It has to speak the Agent Client Protocol. */
@@ -118,6 +120,17 @@ internal class Agents(
         private set
     val needsAnswer get() = sessions.any { it.isWaiting }
 
+    /** Goes with the next message, in whichever conversation that is. */
+    val context = mutableStateListOf<PromptContext>()
+
+    fun attach(item: PromptContext) {
+        if (item !in context) context += item
+    }
+
+    fun detach(item: PromptContext) {
+        context -= item
+    }
+
     /** Keeps a new session from being missed by a list that was asked for before. */
     private val turns = Mutex()
 
@@ -180,12 +193,17 @@ internal class Agents(
     fun send(session: AgentSession) {
         val text = session.draft.text.trim()
         if (text.isEmpty() || session.isSending || session.isRunning || !isTrusted()) return
+        val attached = context.toList()
         session.isSending = true
         session.sending = attempt(R.string.could_not_send) {
             try {
                 if (!saveAll() || !makeReady(session)) return@attempt
-                val prompt = JSONArray().put(JSONObject().put("type", "text").put("text", text))
-                agents.prompt(session.id, prompt)
+                if (attached.any { it is ImageContext } && !session.transcript.takesImages) {
+                    notices.show(Message(R.string.agent_takes_no_images))
+                    return@attempt
+                }
+                agents.prompt(session.id, promptOf(text, attached, session.transcript.takesFiles))
+                context.removeAll(attached)
                 if (session.draft.text.trim() == text) session.draft = TextFieldValue()
                 refresh()
             } finally {

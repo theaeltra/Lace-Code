@@ -33,6 +33,8 @@ import kotlinx.coroutines.withContext
 internal interface SystemScreens {
     fun pickFiles()
 
+    fun pickImages()
+
     fun pickFolder()
 
     fun createFile(name: String)

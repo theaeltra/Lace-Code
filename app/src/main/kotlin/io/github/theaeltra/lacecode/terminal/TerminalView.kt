@@ -68,6 +68,9 @@ internal class TerminalView(context: Context, colors: WorkbenchColors) : View(co
     /** Opens a link. The function is for a link that leads nowhere: the tap was only a tap then. */
     var onLink: ((TerminalLink, () -> Unit) -> Unit)? = null
 
+    /** The selection should go to the agent. */
+    var onAskAgent: (() -> Unit)? = null
+
     /** The link under the last long press, for the menu. */
     var touchedLink: TerminalLink? = null
         private set
@@ -354,6 +357,7 @@ internal class TerminalView(context: Context, colors: WorkbenchColors) : View(co
                 invalidate()
             }
             R.id.open_link -> touchedLink?.let { onLink?.invoke(it) {} }
+            R.id.ask_agent -> onAskAgent?.invoke()
             else -> return false
         }
         return true

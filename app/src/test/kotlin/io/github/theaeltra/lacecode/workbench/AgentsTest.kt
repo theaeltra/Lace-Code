@@ -3,6 +3,8 @@ package io.github.theaeltra.lacecode.workbench
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.ImageContext
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
 import io.github.theaeltra.lacecode.agent.SignIn
@@ -35,6 +37,7 @@ private class FakeAgents : HostAgents {
     val events = HashMap<String, MutableList<JSONObject>>()
     val calls = mutableListOf<String>()
     val prompts = mutableListOf<String>()
+    var lastPrompt: JSONArray? = null
     val attached = mutableListOf<Long>()
     var failure: HostException? = null
     var promptFailure: HostException? = null
@@ -96,6 +99,7 @@ private class FakeAgents : HostAgents {
     override suspend fun prompt(id: String, prompt: JSONArray) {
         promptFailure?.let { throw it }
         prompts += prompt.getJSONObject(0).getString("text")
+        lastPrompt = prompt
         event(id, JSONObject().put("kind", "prompt").put("prompt", prompt).toString())
     }
 
@@ -236,6 +240,38 @@ class AgentsTest {
         until { notices.current != null && !session.isSending }
         assertEquals(R.string.could_not_send, notices.current?.message?.id)
         assertEquals("hello", session.draft.text)
+    }
+
+    @Test
+    fun attachmentsGoWithOneMessage() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        val file = FileContext(HostPath("/p/a"))
+        agents.attach(file)
+        agents.attach(file)
+        assertEquals(1, agents.context.size)
+        host.promptFailure = HostException("disconnected", "")
+        type(session, "hello")
+        until { notices.current != null && !session.isSending }
+        assertEquals(1, agents.context.size)
+        host.promptFailure = null
+        agents.send(session)
+        until { host.prompts.isNotEmpty() && !session.isSending }
+        assertEquals("resource_link", host.lastPrompt?.getJSONObject(1)?.getString("type"))
+        assertEquals(0, agents.context.size)
+    }
+
+    @Test
+    fun imagesAreKeptBackFromAnAgentWithoutThem() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        agents.attach(ImageContext("a.png", "image/png", "AAAA"))
+        type(session, "hello")
+        until { notices.current != null && !session.isSending }
+        assertEquals(R.string.agent_takes_no_images, notices.current?.message?.id)
+        assertEquals("hello", session.draft.text)
+        assertEquals(1, agents.context.size)
+        assertEquals(emptyList<String>(), host.prompts)
     }
 
     @Test
