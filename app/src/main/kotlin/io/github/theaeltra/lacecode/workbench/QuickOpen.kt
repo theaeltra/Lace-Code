@@ -76,6 +76,8 @@ private class Choice(
     val detail: AnnotatedString? = null,
     val shortcut: String? = null,
     val icon: Codicon? = null,
+    /** Shown with the icon of this file instead. */
+    val file: HostPath? = null,
     val indent: Int = 0,
     val run: () -> Unit,
 )
@@ -243,6 +245,7 @@ private fun ChoiceRow(choice: Choice, isSelected: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         choice.icon?.let { Glyph(it) }
+        choice.file?.let { FileIcon(it.name, it.parent?.name) }
         Column(Modifier.weight(1f)) {
             Text(choice.title, color = colors["foreground"])
             choice.detail?.let {
@@ -309,7 +312,7 @@ private fun fileChoice(file: FoundFile, root: HostPath, onOpen: () -> Unit): Cho
         key = file.path.text,
         title = marked(path, start, path.length, file.matches, strong),
         detail = if (start > 1) marked(path, 0, start - 1, file.matches, strong) else null,
-        icon = fileIcon(file.path.name),
+        file = file.path,
         run = onOpen,
     )
 }

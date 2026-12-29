@@ -15,6 +15,7 @@ import io.github.theaeltra.lacecode.extension.Offer
 import io.github.theaeltra.lacecode.extension.OfferDetails
 import io.github.theaeltra.lacecode.extension.Registry
 import io.github.theaeltra.lacecode.extension.isNewer
+import io.github.theaeltra.lacecode.icons.IconTheme
 import io.github.theaeltra.lacecode.theme.ThemeKind
 import io.github.theaeltra.lacecode.theme.ThemeProblem
 import io.github.theaeltra.lacecode.theme.colorTheme
@@ -67,6 +68,7 @@ internal class Extensions(
     private val cache: File,
     private val notices: Notices,
     private val themes: Themes,
+    private val iconThemes: IconThemes,
 ) {
     var installed by mutableStateOf(emptyList<Installed>())
         private set
@@ -102,6 +104,7 @@ internal class Extensions(
     suspend fun start() {
         installed = turns.withLock { withContext(worker) { store.read() } }
         themes.offer(entries())
+        iconThemes.offer(iconEntries())
     }
 
     fun find(id: String) = installed.firstOrNull { it.id == id }
@@ -258,8 +261,11 @@ internal class Extensions(
         val isUpdate = before.any { it.id == new.id }
         updates = updates - new.id
         themes.offer(entries(), changed = new.id)
+        iconThemes.offer(iconEntries(), changed = new.id)
         notices.show(Message(R.string.installed_extension, new.manifest.title))
-        if (!isUpdate) themes.isOpen = true
+        if (!isUpdate) {
+            if (new.manifest.themes.isNotEmpty()) themes.isOpen = true else iconThemes.isOpen = true
+        }
     }
 
     fun remove(id: String) {
@@ -272,6 +278,7 @@ internal class Extensions(
                 }
                 updates = updates - id
                 themes.offer(entries(), changed = id)
+                iconThemes.offer(iconEntries(), changed = id)
                 notices.show(Message(R.string.removed_extension, title))
             }
         }
@@ -327,6 +334,18 @@ internal class Extensions(
             ThemeEntry(id, part.label, kind) {
                 try {
                     colorTheme(id, part.label, kind, readTheme(part.path, extension::text))
+                } catch (error: ExtensionProblem) {
+                    throw ThemeProblem(error.message ?: "cannot be read")
+                }
+            }
+        }
+    }.distinctBy { it.id }
+
+    private fun iconEntries() = installed.flatMap { extension ->
+        extension.manifest.iconThemes.map { part ->
+            IconThemeEntry("${extension.id}/${part.id}", part.label) {
+                try {
+                    IconSet(IconTheme.read(part.path, extension.text(part.path)), cache, extension::file)
                 } catch (error: ExtensionProblem) {
                     throw ThemeProblem(error.message ?: "cannot be read")
                 }

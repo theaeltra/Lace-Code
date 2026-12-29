@@ -9,6 +9,7 @@ import io.github.theaeltra.lacecode.extension.Offers
 import io.github.theaeltra.lacecode.extension.Registry
 import io.github.theaeltra.lacecode.extension.manifest
 import io.github.theaeltra.lacecode.extension.nightOwl
+import io.github.theaeltra.lacecode.extension.owlIcons
 import io.github.theaeltra.lacecode.extension.readManifest
 import java.io.File
 import java.io.IOException
@@ -35,6 +36,8 @@ private class FakeRegistry : Registry {
     @Volatile var isEndless = false
 
     @Volatile var wasStopped = false
+
+    @Volatile var hasOnlyIcons = false
     val asked = CopyOnWriteArrayList<String>()
 
     fun offer(name: String = "owl") = Offer("Night", name, version, "Night Owl", "", 10, false, false)
@@ -59,7 +62,7 @@ private class FakeRegistry : Registry {
             }
             Thread.sleep(5)
         }
-        nightOwl(file, details.offer.version)
+        if (hasOnlyIcons) owlIcons(file, details.offer.version) else nightOwl(file, details.offer.version)
         onProgress(file.length())
     }
 }
@@ -71,14 +74,16 @@ class ExtensionsTest {
     private val registry = FakeRegistry()
     private val notices = Notices()
     private lateinit var themes: Themes
+    private lateinit var iconThemes: IconThemes
 
     private fun run(test: suspend (Extensions) -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             themes = Themes(scope, Dispatchers.IO, notices, { throw IOException(it) }, isSystemDark = true) {}
+            iconThemes = IconThemes(scope, Dispatchers.IO, notices) {}
             val store = ExtensionStore(File(folder.root, "extensions"))
             val cache = folder.newFolder()
-            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes)
+            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes, iconThemes)
             extensions.start()
             test(extensions)
             until { extensions.installing == null }
@@ -107,6 +112,23 @@ class ExtensionsTest {
         assertEquals("lace-dark", themes.chosen)
         assertEquals(R.string.removed_extension, notices.current?.message?.id)
         assertTrue(themes.entries.none { it.id == id })
+    }
+
+    @Test
+    fun iconsCanBeChosenAndAreGoneAfterRemoving() = run { extensions ->
+        registry.hasOnlyIcons = true
+        extensions.installOwl()
+        assertTrue("the icons are offered at once", iconThemes.isOpen)
+        assertTrue(!themes.isOpen)
+        val id = "night.owl/owl-icons"
+        assertEquals(listOf(id), iconThemes.entries.map { it.id })
+        iconThemes.choose(id)
+        until { iconThemes.current != null }
+
+        extensions.remove("night.owl")
+        until { iconThemes.current == null }
+        assertNull(iconThemes.chosen)
+        assertEquals(R.string.removed_extension, notices.current?.message?.id)
     }
 
     @Test

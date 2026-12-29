@@ -59,12 +59,16 @@ internal fun Dialogs(workbench: Workbench) {
     if (question != null) ConflictDialog(question)
     workbench.transfers.question?.let { ExportDialog(workbench.transfers, it) }
     if (workbench.isStatusOpen) StatusSheet(workbench)
+    val showExtensions = {
+        workbench.themes.isOpen = false
+        workbench.iconThemes.isOpen = false
+        workbench.showSideBar(SideView.Extensions)
+    }
     if (workbench.themes.isOpen) {
-        val showExtensions = {
-            workbench.themes.isOpen = false
-            workbench.showSideBar(SideView.Extensions)
-        }
         ThemeSheet(workbench.themes, onMore = showExtensions.takeIf { project != null })
+    }
+    if (workbench.iconThemes.isOpen) {
+        IconThemeSheet(workbench.iconThemes, onMore = showExtensions.takeIf { project != null })
     }
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)

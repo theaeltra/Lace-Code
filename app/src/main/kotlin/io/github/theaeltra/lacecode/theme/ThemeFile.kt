@@ -62,7 +62,7 @@ internal fun parseColor(text: String): Color? {
 }
 
 /** Resolves [path] against [folder]. Both stay inside the extension. */
-private fun tidy(folder: String, path: String): String {
+internal fun tidy(folder: String, path: String): String {
     val parts = ArrayDeque(folder.split('/').filter { it.isNotEmpty() })
     for (part in path.replace('\\', '/').split('/')) {
         when (part) {

@@ -425,7 +425,7 @@ private fun FileRow(git: SourceControl, repository: GitState, change: Change, on
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(fileIcon(change.path.name))
+        FileIcon(change.path.name, change.path.parent?.name)
         Text(
             text = buildAnnotatedString {
                 val isGone = change.letter == 'D'

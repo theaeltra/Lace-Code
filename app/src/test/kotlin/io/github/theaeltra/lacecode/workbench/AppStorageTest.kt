@@ -28,6 +28,7 @@ class AppStorageTest {
             agent = "claude --continue",
             panelAgent = "other acp",
             themes = ThemeChoice("a", followsSystem = true, light = "b", dark = "c"),
+            iconTheme = "x/y",
             askedToNotify = true,
             accepted = setOf(root),
             trusted = setOf(root),

@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.extension
 
+import io.github.theaeltra.lacecode.icons.IconTheme
 import io.github.theaeltra.lacecode.theme.ThemeProblem
 import io.github.theaeltra.lacecode.theme.readTheme
 import java.io.File
@@ -10,14 +11,17 @@ import java.util.UUID
 internal class Installed(val manifest: Manifest, val folder: File) {
     val id get() = manifest.id
 
-    /** The content of a file of this extension. */
-    fun text(path: String): String {
+    /** A file of this extension. A path that leads outside is refused. */
+    fun file(path: String): File {
         val file = File(folder, path)
         if (!file.canonicalPath.startsWith(folder.canonicalPath + File.separator)) {
             throw ExtensionProblem(Flaw.Unsafe, path)
         }
-        return readText(file)
+        return file
     }
+
+    /** The content of a file of this extension. */
+    fun text(path: String): String = readText(file(path))
 }
 
 /** Keeps the installed extensions, each in a folder of its own. Blocking, one call at a time. */
@@ -51,7 +55,7 @@ internal class ExtensionStore(private val folder: File) {
         try {
             val manifest = unpack(archive, fresh)
             if (expected != null && manifest.id != expected.lowercase()) throw ExtensionProblem(Flaw.Broken)
-            if (!hasReadableTheme(Installed(manifest, fresh))) throw ExtensionProblem(Flaw.NothingUsable)
+            if (!isUsable(Installed(manifest, fresh))) throw ExtensionProblem(Flaw.NothingUsable)
             fresh.setLastModified(System.currentTimeMillis())
             val target = File(folder, "${manifest.id}-${manifest.version}")
             val old = File(folder, ".old-${UUID.randomUUID()}")
@@ -80,9 +84,16 @@ internal class ExtensionStore(private val folder: File) {
         .orEmpty()
         .filter { file -> runCatching { manifestIn(file).id == id }.getOrDefault(false) }
 
-    private fun hasReadableTheme(extension: Installed) = extension.manifest.themes.any { theme ->
+    /** Whether at least one theme can be read. */
+    private fun isUsable(extension: Installed) =
+        extension.manifest.themes.any { part -> canRead { readTheme(part.path, extension::text) } } ||
+            extension.manifest.iconThemes.any { part ->
+                canRead { IconTheme.read(part.path, extension.text(part.path)) }
+            }
+
+    private fun canRead(read: () -> Unit): Boolean =
         try {
-            readTheme(theme.path, extension::text)
+            read()
             true
         } catch (_: ThemeProblem) {
             false
@@ -91,5 +102,4 @@ internal class ExtensionStore(private val folder: File) {
         } catch (_: IOException) {
             false
         }
-    }
 }

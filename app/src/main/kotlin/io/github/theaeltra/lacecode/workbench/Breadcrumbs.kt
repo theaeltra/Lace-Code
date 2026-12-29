@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.editor.SymbolKind
+import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
@@ -65,7 +66,7 @@ internal fun Breadcrumbs(workbench: Workbench, project: Project) {
                 }
                 Glyph(Codicon.ChevronRight, size = 12.dp)
             }
-            Part(HostText.display(path.name), fileIcon(path.name), R.string.go_to_symbol, symbols.isEmpty()) {
+            Part(HostText.display(path.name), null, R.string.go_to_symbol, symbols.isEmpty(), path) {
                 workbench.openQuick("@")
             }
             symbols.forEachIndexed { index, symbol ->
@@ -84,6 +85,7 @@ private fun Part(
     icon: Codicon?,
     @StringRes action: Int,
     isLast: Boolean = false,
+    file: HostPath? = null,
     onClick: () -> Unit,
 ) {
     val color = LaceTheme.colors[if (isLast) "breadcrumb.focusForeground" else "breadcrumb.foreground"]
@@ -96,6 +98,7 @@ private fun Part(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { Glyph(it, size = 14.dp) }
+        file?.let { FileIcon(it.name, it.parent?.name) }
         Text(name, color = color, fontSize = 12.sp, maxLines = 1, softWrap = false)
     }
 }

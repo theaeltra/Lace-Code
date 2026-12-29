@@ -129,7 +129,7 @@ private fun Entries(browser: FolderBrowser) {
                 }
                 items(contents.entries, key = { it.name }) { entry ->
                     Entry(
-                        icon = if (entry.isFolder) Codicon.Folder else fileIcon(entry.name),
+                        icon = null,
                         name = HostText.display(entry.name),
                         isFolder = entry.isFolder,
                     ) { browser.go(browser.path.child(entry.name)) }
@@ -158,7 +158,7 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Entry(icon: Codicon, name: String, isFolder: Boolean, onOpen: () -> Unit) {
+private fun Entry(icon: Codicon?, name: String, isFolder: Boolean, onOpen: () -> Unit) {
     val alpha = if (isFolder) 1f else 0.5f
     Row(
         modifier = Modifier
@@ -169,7 +169,11 @@ private fun Entry(icon: Codicon, name: String, isFolder: Boolean, onOpen: () -> 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(icon, color = LaceTheme.colors["icon.foreground"].copy(alpha = alpha))
+        if (icon == null) {
+            FileIcon(name, isFolder = isFolder, alpha = alpha)
+        } else {
+            Glyph(icon, color = LaceTheme.colors["icon.foreground"].copy(alpha = alpha))
+        }
         Text(
             text = name,
             color = LaceTheme.colors["foreground"].copy(alpha = alpha),

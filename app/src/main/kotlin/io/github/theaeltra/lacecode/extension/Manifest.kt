@@ -13,6 +13,9 @@ internal class ExtensionProblem(val flaw: Flaw, detail: String? = null) : Except
 /** A color theme of an extension. [path] is relative to its folder. */
 internal data class ThemePart(val id: String, val label: String, val uiTheme: String?, val path: String)
 
+/** An icon theme of an extension. [path] is relative to its folder. */
+internal data class IconPart(val id: String, val label: String, val path: String)
+
 /** What Lace can use of an extension. */
 internal enum class Support { Works, Partly, None }
 
@@ -25,6 +28,7 @@ internal data class Manifest(
     val description: String,
     val license: String?,
     val themes: List<ThemePart>,
+    val iconThemes: List<IconPart>,
     /** Has parts that VS Code uses and Lace does not. */
     val hasMore: Boolean,
     /** Contains a program. Lace never runs it. */
@@ -32,13 +36,19 @@ internal data class Manifest(
 ) {
     val id get() = "$publisher.$name".lowercase()
 
+    /** Has something that Lace can show. */
+    val isUsable get() = themes.isNotEmpty() || iconThemes.isNotEmpty()
+
     val support
         get() = when {
-            themes.isEmpty() -> Support.None
+            !isUsable -> Support.None
             hasMore || hasCode -> Support.Partly
             else -> Support.Works
         }
 }
+
+/** The parts that Lace uses. */
+private val USED = setOf("themes", "iconThemes")
 
 private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 private val VERSION = Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
@@ -64,7 +74,8 @@ internal fun readManifest(text: String, names: String?): Manifest = try {
         description = translated(json.string("description"), texts).orEmpty(),
         license = json.string("license"),
         themes = themesOf(parts, texts),
-        hasMore = parts.keys().asSequence().any { it != "themes" && hasContent(parts.opt(it)) },
+        iconThemes = iconThemesOf(parts, texts),
+        hasMore = parts.keys().asSequence().any { it !in USED && hasContent(parts.opt(it)) },
         hasCode = json.string("main") != null || json.string("browser") != null,
     )
 } catch (_: JSONException) {
@@ -80,6 +91,17 @@ private fun themesOf(parts: JSONObject, texts: JSONObject?): List<ThemePart> {
             val path = theme?.string("path") ?: return@mapNotNull null
             val label = translated(theme.string("label"), texts) ?: path.substringAfterLast('/')
             ThemePart(theme.string("id") ?: label, label, theme.string("uiTheme"), path)
+        }
+        .distinctBy { it.id }
+}
+
+private fun iconThemesOf(parts: JSONObject, texts: JSONObject?): List<IconPart> {
+    val themes = parts.optJSONArray("iconThemes") ?: return emptyList()
+    return List(themes.length()) { themes.optJSONObject(it) }
+        .mapNotNull { theme ->
+            val path = theme?.string("path") ?: return@mapNotNull null
+            val label = translated(theme.string("label"), texts) ?: path.substringAfterLast('/')
+            IconPart(theme.string("id") ?: label, label, path)
         }
         .distinctBy { it.id }
 }

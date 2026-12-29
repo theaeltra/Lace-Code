@@ -120,6 +120,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             Configuration.UI_MODE_NIGHT_YES,
         onChosen = { update { copy(themes = it) } },
     )
+    val iconThemes = IconThemes(scope, Dispatchers.IO, notices) { update { copy(iconTheme = it) } }
     val extensions = Extensions(
         scope = scope,
         worker = Dispatchers.IO,
@@ -128,6 +129,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         cache = context.cacheDir,
         notices = notices,
         themes = themes,
+        iconThemes = iconThemes,
     )
 
     var isTrustOpen by mutableStateOf(false)
@@ -195,6 +197,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             state = withContext(disk) { storage.load() }
             extensions.start()
             themes.start(state.themes)
+            iconThemes.start(state.iconTheme)
             state.last?.let { open(it) }
             isLoaded = true
             var connection: Connection? = null

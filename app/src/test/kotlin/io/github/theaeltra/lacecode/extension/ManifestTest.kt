@@ -66,4 +66,11 @@ class ManifestTest {
         val nonsense = assertThrows(ExtensionProblem::class.java) { offers("<html>") }
         assertEquals(Flaw.Unreachable, nonsense.flaw)
     }
+
+    @Test
+    fun iconsAloneAreEnough() {
+        val icons = readManifest(manifest(contributes = ICONS), null)
+        assertEquals(Support.Works, icons.support)
+        assertEquals(listOf(IconPart("owl-icons", "Owl Icons", "./icons/owl.json")), icons.iconThemes)
+    }
 }

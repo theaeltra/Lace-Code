@@ -87,7 +87,11 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf("workbench.extensions.action.installVSIX", "workbench.action.selectTheme"),
+                ids = listOf(
+                    "workbench.extensions.action.installVSIX",
+                    "workbench.action.selectTheme",
+                    "workbench.action.selectIconTheme",
+                ),
             )
         }
     }
@@ -245,11 +249,16 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
         if (offer != null && (installed == null || hasUpdate)) {
             PanelButton(
                 label = if (installed == null) R.string.install else R.string.update,
-                enabled = !isBusy && (hasUpdate || details?.manifest?.themes?.isNotEmpty() == true),
+                enabled = !isBusy && (hasUpdate || details?.manifest?.isUsable == true),
             ) { extensions.install(offer) }
         }
         if (installed != null) {
-            PanelButton(R.string.choose_theme) { workbench.themes.isOpen = true }
+            if (installed.manifest.themes.isNotEmpty()) {
+                PanelButton(R.string.choose_theme) { workbench.themes.isOpen = true }
+            }
+            if (installed.manifest.iconThemes.isNotEmpty()) {
+                PanelButton(R.string.choose_icon_theme) { workbench.iconThemes.isOpen = true }
+            }
             TextAction(R.string.remove, enabled = !isBusy) { extensions.remove(installed.id) }
         }
         page.problem?.let {
@@ -269,6 +278,8 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
         val labels = (installed?.manifest ?: manifest)?.themes.orEmpty()
             .map { visibleProse(it.label) }
         if (labels.isNotEmpty()) Fact(R.string.color_theme, labels.joinToString())
+        val iconLabels = (installed?.manifest ?: manifest)?.iconThemes.orEmpty().map { visibleProse(it.label) }
+        if (iconLabels.isNotEmpty()) Fact(R.string.file_icon_theme, iconLabels.joinToString())
         val address = details?.page?.takeIf { it.startsWith("https://") }
         if (address != null) {
             Text(visibleProse(address), color = colors["descriptionForeground"], fontSize = 12.sp)

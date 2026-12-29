@@ -148,6 +148,7 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
             "workbench.action.showCommands",
             "workbench.trust.manage",
             "workbench.action.selectTheme",
+            "workbench.action.selectIconTheme",
             "lace.keyRow",
             "lace.chooseAgent",
             "lace.apiKeys",
@@ -427,13 +428,7 @@ private fun ItemRow(
                     else -> Glyph(Codicon.ChevronRight, stringResource(R.string.folder_collapsed))
                 }
             }
-            Glyph(
-                when {
-                    !row.isFolder -> fileIcon(row.name)
-                    row.isExpanded -> Codicon.FolderOpened
-                    else -> Codicon.Folder
-                },
-            )
+            FileIcon(row.name, row.path.parent?.name, row.isFolder, row.isExpanded)
             Text(
                 text = HostText.display(row.name),
                 modifier = Modifier.weight(1f).padding(start = 6.dp),

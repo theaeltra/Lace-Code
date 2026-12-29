@@ -25,6 +25,17 @@ internal fun manifest(version: String = "1.0.0", contributes: String = THEMES, m
 internal const val THEMES =
     """{"themes": [{"label": "Night Owl", "uiTheme": "vs-dark", "path": "./themes/owl.json"}]}"""
 
+internal const val ICONS =
+    """{"iconThemes": [{"id": "owl-icons", "label": "Owl Icons", "path": "./icons/owl.json"}]}"""
+
+/** A package that has only icons. */
+internal fun owlIcons(file: File, version: String = "1.0.0") = archive(
+    file,
+    "extension/package.json" to manifest(version, ICONS),
+    "extension/icons/owl.json" to """{"iconDefinitions": {"f": {"iconPath": "f.svg"}}, "file": "f"}""",
+    "extension/icons/f.svg" to "<svg/>",
+)
+
 internal fun nightOwl(file: File, version: String = "1.0.0", theme: String = THEME) = archive(
     file,
     "extension.vsixmanifest" to "<xml/>",

@@ -634,7 +634,7 @@
     <string name="install_vsix">Install from VSIX…</string>
     <string name="more_themes">More color themes</string>
     <string name="check_updates">Check for updates</string>
-    <string name="search_themes">Search color themes on Open VSX</string>
+    <string name="search_themes">Search color and icon themes on Open VSX</string>
     <string name="installed_extensions">Installed</string>
     <string name="popular_themes">Popular themes</string>
     <string name="search_results">Results</string>
@@ -656,8 +656,8 @@
     <string name="size">Size</string>
     <string name="open_in_browser">Open in browser</string>
     <string name="extension_works">Works in Lace Code.</string>
-    <string name="extension_works_partly">Its color themes work. Its other parts are not used, and its program code is never run.</string>
-    <string name="extension_does_not_work">This extension has no color theme. Lace Code cannot use it yet.</string>
+    <string name="extension_works_partly">Its themes work. Its other parts are not used, and its program code is never run.</string>
+    <string name="extension_does_not_work">This extension has no color or icon theme. Lace Code cannot use it yet.</string>
     <string name="installing_extension">Installing %1$s (%2$s)</string>
     <string name="install_is_running">Another extension is being installed. Wait until it is done.</string>
     <string name="could_not_install">Couldn\'t install %1$s. %2$s</string>
@@ -669,6 +669,11 @@
     <string name="extension_is_unsafe">The package tries to write outside its folder, or uses an insecure address.</string>
     <string name="extension_is_too_large">The package is too large.</string>
     <string name="extension_has_wrong_checksum">The download doesn\'t match its checksum.</string>
-    <string name="extension_has_nothing_usable">It has no color theme that Lace Code can read.</string>
+    <string name="extension_has_nothing_usable">It has no color or icon theme that Lace Code can read.</string>
     <string name="registry_is_unreachable">Open VSX could not be reached. Check the internet connection.</string>
+    <string name="file_icon_theme">File Icon Theme</string>
+    <string name="own_icons">Lace icons</string>
+    <string name="more_icon_themes">More icon themes</string>
+    <string name="choose_icon_theme">Choose icon theme</string>
+    <string name="icon_theme_failed">Couldn\'t load the icon theme %1$s. Lace\'s own icons are used instead.</string>
 </resources>

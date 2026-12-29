@@ -6,7 +6,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 6, appearance and settings. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 5:** built, and the owner reports that everything works, last in dev-53. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
-- **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. They were not seen on a phone yet.
+- **Done in Phase 6:** the reader for VS Code theme files (JSONC, `include`, `.tmTheme`), rules for code, colors for the whole app, and the built-in themes Lace Dark, Lace Light, and two with high contrast. Color themes and icon themes from Open VSX or a `.vsix`, with an own reader for SVG and WOFF icons. None of it was seen on a phone yet.
 - **Next task:** a build for the owner with color themes and Open VSX (list below), then icon themes, snippets, and language configuration.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
 - **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
@@ -78,6 +78,7 @@ Phase 6, first build after dev-53:
 4. A theme with a light and a dark variant, for example GitHub Theme, and one with program code, for example Catppuccin ("Its color themes work").
 5. Without internet, the list says so, and installed themes still work.
 6. "Install from VSIX…" with a file that is no extension: a clear message, and nothing changes.
+7. Install an icon theme (Material Icon Theme, vscode-icons, Seti). Its icons show in the explorer, tabs, search, Quick Open, and Source Control, also after a restart. Scrolling a large folder stays smooth. "File Icon Theme" in the gear menu goes back to Lace's own icons.
 
 From earlier phases:
 

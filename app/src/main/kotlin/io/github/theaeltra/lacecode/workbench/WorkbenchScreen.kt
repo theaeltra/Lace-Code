@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +71,13 @@ private const val SLIDE_MS = 200
 
 @Composable
 internal fun WorkbenchScreen(workbench: Workbench) {
+    val kind = workbench.themes.current.kind
+    val icons = remember(workbench, kind) { FileIcons(workbench.iconThemes, kind) }
+    CompositionLocalProvider(LocalFileIcons provides icons) { Screen(workbench) }
+}
+
+@Composable
+private fun Screen(workbench: Workbench) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -362,7 +370,7 @@ private fun Tab(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Glyph(fileIcon(file.path.name))
+            FileIcon(file.path.name, file.path.parent?.name)
             Text(
                 text = name,
                 modifier = Modifier.widthIn(max = 180.dp),

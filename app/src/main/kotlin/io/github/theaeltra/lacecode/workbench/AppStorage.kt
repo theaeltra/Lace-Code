@@ -28,6 +28,8 @@ internal data class AppState(
     /** The command of the agent in the panel, or null for the usual one. */
     val panelAgent: String? = null,
     val themes: ThemeChoice = ThemeChoice(),
+    /** Null = Lace's own icons. */
+    val iconTheme: String? = null,
     /** Android's question about notifications was shown. It is only asked once. */
     val askedToNotify: Boolean = false,
     /** Projects on shared storage whose limits the user has seen. */
@@ -86,6 +88,7 @@ internal class AppStorage(private val folder: File) {
             agent = if (json.has("agent")) json.getString("agent") else null,
             panelAgent = if (json.has("panelAgent")) json.getString("panelAgent") else null,
             themes = themes(json),
+            iconTheme = if (json.has("iconTheme")) json.getString("iconTheme") else null,
             askedToNotify = json.optBoolean("askedToNotify"),
             accepted = json.paths("accepted").toSet(),
             trusted = json.paths("trusted").toSet(),
@@ -105,6 +108,7 @@ internal class AppStorage(private val folder: File) {
             .putOpt("agent", state.agent)
             .putOpt("panelAgent", state.panelAgent)
             .put("theme", state.themes.theme)
+            .putOpt("iconTheme", state.iconTheme)
             .put("followsSystem", state.themes.followsSystem)
             .put("lightTheme", state.themes.light)
             .put("darkTheme", state.themes.dark)

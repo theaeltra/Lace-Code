@@ -177,7 +177,7 @@ private fun FileRow(search: ProjectSearch, project: Project, row: SearchRow.File
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph(if (row.isCollapsed) Codicon.ChevronRight else Codicon.ChevronDown)
-        Glyph(fileIcon(path.name))
+        FileIcon(path.name, path.parent?.name)
         Text(
             text = buildAnnotatedString {
                 append(HostText.display(path.name))
