@@ -19,4 +19,15 @@ class HostAgentsTest {
         assertEquals(listOf(first, second), agentEntries(answer))
         assertEquals(emptyList<AgentEntry>(), agentEntries(JSONObject()))
     }
+
+    @Test
+    fun revertedFilesHaveTheirPlaceAndTrashId() {
+        val answer = JSONObject(
+            """{"reverted": [{"path": "a/b", "id": "7"}, {"path": "c"}],
+            "failed": [{"path": "d", "error": {"code": "conflict", "message": "changed"}}]}""",
+        )
+        val reverted = reverted(HostPath("/p"), answer)
+        assertEquals(listOf(Discarded(HostPath("/p/a/b"), "7"), Discarded(HostPath("/p/c"), null)), reverted.files)
+        assertEquals("conflict", reverted.failed.single().code)
+    }
 }

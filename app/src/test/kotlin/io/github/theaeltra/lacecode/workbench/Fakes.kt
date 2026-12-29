@@ -61,6 +61,7 @@ internal class FakeText(content: ByteArray) : EditedText {
     }
 
     override fun reload(content: ByteArray, saved: Boolean): Boolean {
+        before = text
         text = String(content)
         version++
         if (saved) this.saved = version

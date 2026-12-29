@@ -61,6 +61,7 @@ internal class Project(
         scope,
         hostAgents,
         root,
+        files,
         editors,
         notices,
         isTrusted,

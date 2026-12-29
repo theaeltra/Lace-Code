@@ -7,7 +7,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
 - **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images. The panel has never been seen on a phone.
-- **Next task:** the app part of baselines and review (AGT-6; the host records, lists, and reverts the changes of a turn, tested in Termux), then background turns with notifications (AGT-7).
+- **Next task:** background turns with notifications (AGT-7), then the setup of a second agent (AGT-10).
 - **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -77,6 +77,7 @@ Phase 5, first build after dev-40:
 6. Change the model and the mode, open an older session, delete one.
 7. The terminal way still works, from the panel's menu.
 8. Select text in the editor, then "Ask agent". Attach a file with `@`, selected terminal output, and an image. Only what the chips show is sent.
+9. After a turn that changed files, open one from "Changed during this turn". Revert one change, undo it, revert the file. Back in the list, revert everything and use Undo.
 
 From earlier phases:
 

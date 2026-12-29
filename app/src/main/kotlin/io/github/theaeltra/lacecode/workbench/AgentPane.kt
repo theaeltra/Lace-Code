@@ -61,11 +61,13 @@ import io.github.theaeltra.lacecode.agent.AgentOption
 import io.github.theaeltra.lacecode.agent.AgentRequest
 import io.github.theaeltra.lacecode.agent.AgentState
 import io.github.theaeltra.lacecode.agent.AgentText
+import io.github.theaeltra.lacecode.agent.Changes
 import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.Note
 import io.github.theaeltra.lacecode.agent.Plan
 import io.github.theaeltra.lacecode.agent.ToolCall
 import io.github.theaeltra.lacecode.agent.TurnEnd
+import io.github.theaeltra.lacecode.agent.Unrecorded
 import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.mentionAt
 import io.github.theaeltra.lacecode.agent.visible
@@ -258,6 +260,10 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
                         is AgentRequest -> RequestRow(agents, session, item, place)
                         is Note -> NoteRow(item)
                         is TurnEnd -> TurnEndRow(item)
+                        is Unrecorded -> UnrecordedRow(item)
+                        is Changes -> ChangesRow(agents, session, item) { file ->
+                            workbench.reviewTurn(session, item.turn, file)
+                        }
                     }
                 }
             }

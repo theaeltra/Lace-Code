@@ -558,4 +558,26 @@
     <string name="context_too_long">Pilihan ini terlalu panjang untuk dilampirkan. Lampirkan file-nya saja.</string>
     <string name="agent_takes_no_images">Agent ini tidak menerima gambar. Hapus gambarnya, lalu kirim lagi.</string>
     <string name="could_not_read_image">Gambar ini tidak bisa dibaca.</string>
+    <string name="changed_during_turn">Berubah selama giliran ini: %1$d</string>
+    <string name="changes_by_anyone">Perubahan dari Anda atau program lain juga bisa ada di daftar ini.</string>
+    <string name="changes_incomplete">Folder ini terlalu besar untuk diperiksa semua, jadi sebagian perubahan bisa tidak tercantum.</string>
+    <string name="changes_late">Dibandingkan setelah dimulai ulang, jadi perubahan sesudahnya bisa ikut tercantum.</string>
+    <string name="changes_cut">%1$d file lain juga berubah dan tidak tercantum.</string>
+    <string name="turn_not_recorded">Perubahan giliran ini tidak bisa ditampilkan atau dikembalikan.</string>
+    <string name="show_all_files">Tampilkan semua</string>
+    <string name="revert">Kembalikan</string>
+    <string name="revert_file">Kembalikan file</string>
+    <string name="revert_all">Kembalikan semua</string>
+    <string name="keep_file">Pertahankan file</string>
+    <string name="kept">Dipertahankan</string>
+    <string name="reverted">Dikembalikan</string>
+    <string name="cannot_revert">Tidak bisa dikembalikan</string>
+    <string name="side_before_turn">Sebelum giliran</string>
+    <string name="side_now">Sekarang</string>
+    <string name="original_not_kept">Isi sebelum giliran ini tidak disimpan, jadi tidak bisa dibandingkan atau dikembalikan.</string>
+    <string name="reverted_one">%1$s dikembalikan</string>
+    <string name="reverted_many">%1$d file dikembalikan</string>
+    <string name="reverted_some">Dikembalikan: %1$d. Dibiarkan: %2$d, karena berubah lagi setelah giliran.</string>
+    <string name="not_reverted">Tidak ada yang dikembalikan, karena sudah berubah lagi setelah giliran. Buka perubahannya untuk mengembalikan sebagian.</string>
+    <string name="could_not_revert">Tidak bisa mengembalikan. %1$s</string>
 </resources>

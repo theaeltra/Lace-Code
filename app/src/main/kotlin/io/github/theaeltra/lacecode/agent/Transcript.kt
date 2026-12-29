@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.theaeltra.lacecode.host.HostText
 import java.net.URLDecoder
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,6 +83,8 @@ internal class Transcript {
             "request" -> onRequest(number, event)
             "answered" -> onAnswered(event)
             "turn_end" -> onTurnEnd(number, event)
+            "changes" -> add(changesOf(number, event))
+            "baseline" -> add(Unrecorded(number, event.optJSONObject("error")?.text("message").orEmpty()))
             "fault" -> add(Note(number, NoteLevel.Error, null, event.text("message").orEmpty()))
         }
     }
@@ -398,4 +401,28 @@ private fun choicesOf(schema: JSONObject): List<Choice> {
     return schema.optJSONArray("enum").items<String>().mapIndexed { index, value ->
         Choice(value, names.getOrNull(index) ?: value)
     }
+}
+
+private fun changesOf(number: Long, event: JSONObject): Changes {
+    val files = event.objects("files").mapNotNull { file ->
+        ChangedFile(
+            path = HostText.fromJson(file.opt("path") ?: return@mapNotNull null),
+            kind = when (file.text("change")) {
+                "created" -> ChangeKind.Created
+                "deleted" -> ChangeKind.Deleted
+                else -> ChangeKind.Changed
+            },
+            added = (file.opt("added") as? Number)?.toInt(),
+            removed = (file.opt("removed") as? Number)?.toInt(),
+            canRevert = file.optBoolean("can_revert"),
+        )
+    }
+    return Changes(
+        key = number,
+        turn = event.optLong("turn"),
+        files = files,
+        count = event.optInt("count", files.size),
+        isIncomplete = event.optBoolean("incomplete"),
+        isLate = event.optBoolean("late"),
+    )
 }

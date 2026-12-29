@@ -78,7 +78,7 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
             modifier = Modifier.fillMaxWidth().background(LaceTheme.colors["tab.activeBackground"]),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconAction(Codicon.Close, R.string.close) { workbench.closeReview() }
+            IconAction(Codicon.Close, R.string.close) { workbench.leaveReview() }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = HostText.display(review.path.name),
@@ -155,7 +155,7 @@ internal fun ReviewPane(workbench: Workbench, review: Review, modifier: Modifier
             for (action in review.fileActions) {
                 val run = {
                     action.run()
-                    if (action.closes) workbench.closeReview()
+                    if (action.closes) workbench.leaveReview()
                 }
                 if (action.isMain) {
                     PanelButton(action.label, enabled = diff != null, onClick = run)

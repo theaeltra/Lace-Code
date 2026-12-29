@@ -558,4 +558,26 @@
     <string name="context_too_long">This selection is too long to attach. Attach the file instead.</string>
     <string name="agent_takes_no_images">This agent does not accept images. Remove the image, then send again.</string>
     <string name="could_not_read_image">Couldn\'t read this image.</string>
+    <string name="changed_during_turn">Changed during this turn: %1$d</string>
+    <string name="changes_by_anyone">Changes by you or other programs can be in this list too.</string>
+    <string name="changes_incomplete">This folder is too large to check every file, so some changes can be missing.</string>
+    <string name="changes_late">Compared after a restart, so later changes can be in this list.</string>
+    <string name="changes_cut">%1$d more files changed and are not listed.</string>
+    <string name="turn_not_recorded">The changes of this turn can\'t be shown or reverted.</string>
+    <string name="show_all_files">Show All</string>
+    <string name="revert">Revert</string>
+    <string name="revert_file">Revert file</string>
+    <string name="revert_all">Revert All</string>
+    <string name="keep_file">Keep file</string>
+    <string name="kept">Kept</string>
+    <string name="reverted">Reverted</string>
+    <string name="cannot_revert">Can\'t be reverted</string>
+    <string name="side_before_turn">Before the turn</string>
+    <string name="side_now">Now</string>
+    <string name="original_not_kept">The content from before this turn was not kept, so it can\'t be compared or reverted.</string>
+    <string name="reverted_one">Reverted %1$s</string>
+    <string name="reverted_many">Reverted %1$d files</string>
+    <string name="reverted_some">Reverted: %1$d. Left alone: %2$d, because they changed again after the turn.</string>
+    <string name="not_reverted">Nothing was reverted, because it changed again after the turn. Open the changes to revert parts.</string>
+    <string name="could_not_revert">Couldn\'t revert. %1$s</string>
 </resources>

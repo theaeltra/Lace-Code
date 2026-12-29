@@ -124,7 +124,7 @@ private fun Shell(
     LaunchedEffect(active) {
         if (workbench.reviewedFrom !== active) workbench.closeReview()
     }
-    BackHandler(enabled = review != null) { workbench.closeReview() }
+    BackHandler(enabled = review != null) { workbench.leaveReview() }
     BackHandler(enabled = isPanelOpen) { workbench.closePanel() }
 
     Column(Modifier.fillMaxSize()) {

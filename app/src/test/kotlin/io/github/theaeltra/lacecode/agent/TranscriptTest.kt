@@ -215,4 +215,27 @@ class TranscriptTest {
         assertEquals("auth_required", transcript.code)
         assertEquals(listOf(null, listOf("login")), transcript.signIns.map { it.args })
     }
+
+    @Test
+    fun changesOfATurnAreListed() {
+        val transcript = Transcript()
+        transcript.apply(
+            listOf(
+                JSONObject(
+                    """{"n": 5, "kind": "changes", "turn": 2, "count": 3, "late": true, "files": [
+                    {"path": "a/b.rs", "change": "changed", "added": 2, "removed": 1, "can_revert": true},
+                    {"path": {"raw": "61ff"}, "change": "created", "can_revert": false}]}""",
+                ),
+                JSONObject("""{"n": 6, "kind": "baseline", "turn": 7, "error": {"code": "no_space", "message": "full"}}"""),
+            ),
+        )
+        val changes = transcript.items[0] as Changes
+        assertEquals(2L, changes.turn)
+        assertEquals(3, changes.count)
+        assertEquals(true, changes.isLate)
+        assertEquals(false, changes.isIncomplete)
+        assertEquals(ChangedFile("a/b.rs", ChangeKind.Changed, 2, 1, true), changes.files[0])
+        assertEquals(ChangedFile("a\uDCFF", ChangeKind.Created, null, null, false), changes.files[1])
+        assertEquals(Unrecorded(6, "full"), transcript.items[1])
+    }
 }

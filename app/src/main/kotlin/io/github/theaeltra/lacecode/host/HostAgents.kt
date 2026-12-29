@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.host
 
+import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,9 +60,21 @@ internal interface HostAgents {
 
     suspend fun delete(id: String)
 
+    /**
+     * The content of a file from before the turn that began with event [turn]. Null when it did not
+     * exist or was not kept. [path] is relative to the folder of the session.
+     */
+    suspend fun original(id: String, turn: Long, path: String): ByteArray?
+
+    /** Puts files of [folder] back that are still as the turn left them. What they have now goes to the trash. */
+    suspend fun revert(id: String, folder: HostPath, turn: Long, paths: List<String>): Reverted
+
     /** The sessions of [folder], newest first. */
     suspend fun list(folder: HostPath): List<AgentEntry>
 }
+
+/** The id of [Discarded] is null when there was no file to put into the trash. */
+internal class Reverted(val files: List<Discarded>, val failed: List<HostException>)
 
 internal class RemoteAgents(private val connection: () -> HostConnection?) : HostAgents {
     override suspend fun open(folder: HostPath, command: List<String>): String =
@@ -100,6 +113,29 @@ internal class RemoteAgents(private val connection: () -> HostConnection?) : Hos
 
     override suspend fun delete(id: String) = send("agent.delete", id)
 
+    override suspend fun original(id: String, turn: Long, path: String): ByteArray? {
+        val content = ByteArrayOutputStream()
+        try {
+            host().read(
+                "agent.original",
+                JSONObject().put("id", id).put("turn", turn).put("path", HostText.json(path)),
+                content::write,
+            )
+        } catch (error: HostException) {
+            if (error.code == "not_found") return null
+            throw error
+        }
+        return content.toByteArray()
+    }
+
+    override suspend fun revert(id: String, folder: HostPath, turn: Long, paths: List<String>): Reverted {
+        val names = JSONArray(paths.map(HostText::json))
+        return reverted(
+            folder,
+            host().request("agent.revert", JSONObject().put("id", id).put("turn", turn).put("paths", names)),
+        )
+    }
+
     override suspend fun list(folder: HostPath): List<AgentEntry> =
         agentEntries(host().request("agent.list", JSONObject().put("folder", folder.json())))
 
@@ -126,4 +162,22 @@ internal fun agentEntries(answer: JSONObject): List<AgentEntry> {
             updated = entry.optLong("updated"),
         )
     }
+}
+
+internal fun reverted(folder: HostPath, answer: JSONObject): Reverted {
+    val files = answer.optJSONArray("reverted") ?: JSONArray()
+    val failed = answer.optJSONArray("failed") ?: JSONArray()
+    return Reverted(
+        files = List(files.length()) { index ->
+            val file = files.getJSONObject(index)
+            Discarded(
+                path = folder.child(HostText.fromJson(file.get("path"))),
+                id = if (file.isNull("id")) null else file.getString("id"),
+            )
+        },
+        failed = List(failed.length()) { index ->
+            val error = failed.getJSONObject(index).getJSONObject("error")
+            HostException(error.getString("code"), error.optString("message"))
+        },
+    )
 }

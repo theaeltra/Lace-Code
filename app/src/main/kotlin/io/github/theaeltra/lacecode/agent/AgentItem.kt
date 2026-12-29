@@ -118,6 +118,33 @@ internal data class Note(
     val text: String,
 ) : AgentItem
 
+internal enum class ChangeKind { Created, Changed, Deleted }
+
+/** [path] is relative to the project. The line counts are null when it is no text or too large. */
+internal data class ChangedFile(
+    val path: String,
+    val kind: ChangeKind,
+    val added: Int?,
+    val removed: Int?,
+    val canRevert: Boolean,
+)
+
+/** The files that differ from before a turn. Anyone may have changed them, not only the agent. */
+internal data class Changes(
+    override val key: Long,
+    val turn: Long,
+    val files: List<ChangedFile>,
+    /** Can be more than are listed. */
+    val count: Int,
+    /** The folder was too large to know every file. */
+    val isIncomplete: Boolean,
+    /** Compared only after a restart of the host, so later changes can be in it. */
+    val isLate: Boolean,
+) : AgentItem
+
+/** The changes of a turn cannot be shown or reverted. */
+internal data class Unrecorded(override val key: Long, val reason: String) : AgentItem
+
 /** A turn that ended in another way than by being finished. */
 internal data class TurnEnd(
     override val key: Long,

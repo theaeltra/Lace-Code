@@ -1,18 +1,13 @@
 package io.github.theaeltra.lacecode.workbench
 
-import androidx.compose.runtime.mutableStateListOf
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.editor.DiffChange
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.compareTexts
-import io.github.theaeltra.lacecode.host.Expected
-import io.github.theaeltra.lacecode.host.FileVersion
-import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Lines of [source] that take the place of the lines from [first] to [end], which is not included. */
@@ -49,12 +44,12 @@ internal class GitReview(
     scope: CoroutineScope,
     private val control: SourceControl,
     private val change: Change,
-    private val files: HostFiles,
-    private val editors: Editors,
-    private val notices: Notices,
+    files: HostFiles,
+    editors: Editors,
+    notices: Notices,
     compare: Compare = ::compareTexts,
-    private val splice: Splicer = ::spliceText,
-) : Review(scope, compare) {
+    splice: Splicer = ::spliceText,
+) : WorkingReview(scope, files, editors, notices, compare, splice) {
     override val path get() = change.path
     override val oldSide = if (change.group == ChangeGroup.Changes) R.string.side_index else R.string.side_head
     override val newSide = if (change.group == ChangeGroup.Staged) R.string.side_index else R.string.side_working
@@ -65,14 +60,8 @@ internal class GitReview(
     /** What the index had when it was read, so that only exactly that is replaced. */
     private var staged: String? = null
 
-    /** The version of the open text, or of the file when it is not open. */
-    private var textVersion: Long? = null
-    private var fileVersion: FileVersion? = null
-
-    private val undos = mutableStateListOf<suspend () -> Boolean>()
-    override val canUndo get() = undos.isNotEmpty()
-
-    private val openFile get() = editors.open.firstOrNull { it.path == path && it.text != null }
+    /** Null for what is staged. */
+    private var working: Working? = null
 
     override suspend fun compareNow() {
         if (change.isSubmodule) return fail(Message(R.string.submodule_changed))
@@ -80,8 +69,7 @@ internal class GitReview(
         val old: ByteArray?
         val new: ByteArray?
         var staged: String? = null
-        var textVersion: Long? = null
-        var fileVersion: FileVersion? = null
+        var working: Working? = null
         if (change.group == ChangeGroup.Staged) {
             old = control.git.content(root, change.original ?: path, fromHead = true)?.bytes
             val index = control.git.content(root, path, fromHead = false)
@@ -91,27 +79,14 @@ internal class GitReview(
             val base = control.git.content(root, path, fromHead = change.group == ChangeGroup.Merge)
             if (change.group == ChangeGroup.Changes) staged = base?.id
             old = base?.bytes
-            val text = openFile?.text
-            if (text != null) {
-                textVersion = text.version
-                new = text.snapshot()?.bytes ?: return
-            } else {
-                val content = try {
-                    files.read(path, MAX_SIZE)
-                } catch (error: HostException) {
-                    if (error.code != "not_found") throw error
-                    null
-                }
-                fileVersion = content?.version
-                new = content?.bytes
-            }
+            working = readWorking() ?: return
+            new = working.bytes
         }
         if (!show(old ?: ByteArray(0), new ?: ByteArray(0), notText = R.string.file_is_binary)) return
         this.old = old
         this.new = new
         this.staged = staged
-        this.textVersion = textVersion
-        this.fileVersion = fileVersion
+        this.working = working
     }
 
     override fun actions(change: DiffChange): List<ReviewAction> {
@@ -169,62 +144,8 @@ internal class GitReview(
 
     /** Puts the staged lines back into the open text, or else into the file. */
     fun discard(change: DiffChange) {
-        val index = old ?: return
-        val content = new ?: return
-        val part = Splice(change.newStart, change.newEnd, index, change.oldStart, change.oldEnd)
-        val file = openFile
-        scope.launch {
-            try {
-                if (file != null) discardInText(file, part) else discardInFile(content, part)
-            } catch (error: HostException) {
-                notices.show(Message.reason(error))
-            }
-            load()
-            control.refresh()
-        }
+        takeBack(change, old ?: return, working ?: return)
     }
 
-    private suspend fun discardInText(file: OpenFile, part: Splice) {
-        val text = file.text ?: return
-        val version = textVersion ?: return
-        val wasSaved = !file.isDirty
-        if (!text.takeLines(version, part.first, part.end, part.source, part.sourceFirst, part.sourceEnd)) return
-        val after = text.version
-        undos.add {
-            val isSame = file.text === text && text.version == after
-            if (isSame) {
-                text.undo()
-                editors.onReplaced(file)
-                if (wasSaved) editors.save(file)
-            }
-            isSame
-        }
-        editors.onReplaced(file)
-        if (wasSaved) editors.save(file)
-    }
-
-    private suspend fun discardInFile(content: ByteArray, part: Splice) {
-        val version = fileVersion ?: return
-        val changed = splice(content, part) ?: return
-        val after = files.write(path, changed, Expected.Version(version))
-        undos.add {
-            files.write(path, content, Expected.Version(after))
-            true
-        }
-    }
-
-    override fun undo() {
-        val last = undos.removeLastOrNull() ?: return
-        scope.launch {
-            try {
-                // Older steps do not fit any more either.
-                if (!last()) undos.clear()
-            } catch (error: HostException) {
-                undos.clear()
-                notices.show(Message.reason(error))
-            }
-            load()
-            control.refresh()
-        }
-    }
+    override fun onReplaced() = control.refresh()
 }

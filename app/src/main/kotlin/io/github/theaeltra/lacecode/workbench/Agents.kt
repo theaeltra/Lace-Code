@@ -3,11 +3,14 @@ package io.github.theaeltra.lacecode.workbench
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.ChangeKind
+import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.ImageContext
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
@@ -20,6 +23,7 @@ import io.github.theaeltra.lacecode.host.AgentEnd
 import io.github.theaeltra.lacecode.host.AgentEntry
 import io.github.theaeltra.lacecode.host.HostAgents
 import io.github.theaeltra.lacecode.host.HostException
+import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -67,6 +71,8 @@ internal fun words(line: String): List<String> {
     return words
 }
 
+internal enum class Decision { Kept, Reverted }
+
 internal class AgentSession(entry: AgentEntry) {
     val id = entry.id
     val transcript = Transcript()
@@ -81,6 +87,9 @@ internal class AgentSession(entry: AgentEntry) {
     /** The request whose answer is on its way. */
     var answering by mutableStateOf<Long?>(null)
         internal set
+
+    /** What the user decided about changed files, by the turn and the path. Only remembered while the app runs. */
+    val decisions = mutableStateMapOf<Pair<Long, String>, Decision>()
 
     internal var following: Job? = null
     internal var sending: Job? = null
@@ -103,6 +112,7 @@ internal class Agents(
     private val scope: CoroutineScope,
     private val agents: HostAgents,
     private val root: HostPath,
+    private val files: HostFiles,
     private val editors: Editors,
     private val notices: Notices,
     private val isTrusted: () -> Boolean,
@@ -298,6 +308,57 @@ internal class Agents(
             // The terminal would open behind the panel on a phone.
             isOpen = false
             openTerminal((session.entry.command + args).joinToString(" ", transform = ::quote))
+        }
+    }
+
+    /** The place of a file that a list of changes names. */
+    fun pathOf(path: String) = root.child(path)
+
+    suspend fun original(session: AgentSession, turn: Long, path: String) = agents.original(session.id, turn, path)
+
+    fun keep(session: AgentSession, turn: Long, path: String) {
+        session.decisions[turn to path] = Decision.Kept
+    }
+
+    /** Files that changed again after the turn are left alone, also when that is only unsaved text. */
+    fun revert(session: AgentSession, turn: Long, changed: List<ChangedFile>) {
+        attempt(R.string.could_not_revert) {
+            val (unsaved, ready) = changed.partition { file ->
+                editors.open.any { it.path == pathOf(file.path) && it.isDirty }
+            }
+            val created = ready.filter { it.kind == ChangeKind.Created }.map { pathOf(it.path) }.toSet()
+            val result = editors.whileIdle(ready.map { pathOf(it.path) }) {
+                val paths = ready.map { it.path }
+                val result = if (paths.isEmpty()) null else agents.revert(session.id, root, turn, paths)
+                result?.files?.forEach { if (it.path in created) editors.onDeleted(it.path) }
+                result
+            }
+            editors.check(null)
+            val files = result?.files.orEmpty()
+            val paths = files.map { it.path }.toSet()
+            val keys = ready.filter { pathOf(it.path) in paths }.map { turn to it.path }
+            for (key in keys) session.decisions[key] = Decision.Reverted
+            val failed = result?.failed.orEmpty()
+            val left = unsaved.size + failed.size
+            val other = failed.firstOrNull { it.code != "conflict" }
+            val message = when {
+                files.isEmpty() && other != null -> Message(R.string.could_not_revert, explain(other))
+                files.isEmpty() -> Message(R.string.not_reverted)
+                left > 0 -> Message(R.string.reverted_some, files.size, left)
+                files.size == 1 -> Message(R.string.reverted_one, HostText.display(files.single().path.name))
+                else -> Message(R.string.reverted_many, files.size)
+            }
+            if (files.isEmpty()) return@attempt notices.show(message)
+            notices.show(
+                message,
+                NoticeAction(R.string.undo) {
+                    attempt(R.string.could_not_undo) {
+                        putBack(this.files, editors, files)
+                        for (key in keys) session.decisions -= key
+                        editors.check(null)
+                    }
+                },
+            )
         }
     }
 

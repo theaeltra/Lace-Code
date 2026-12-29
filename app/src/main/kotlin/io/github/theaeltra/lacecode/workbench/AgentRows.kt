@@ -57,6 +57,7 @@ import io.github.theaeltra.lacecode.agent.ToolContent
 import io.github.theaeltra.lacecode.agent.ToolKind
 import io.github.theaeltra.lacecode.agent.ToolStatus
 import io.github.theaeltra.lacecode.agent.TurnEnd
+import io.github.theaeltra.lacecode.agent.Unrecorded
 import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.absolute
 import io.github.theaeltra.lacecode.agent.linkTarget
@@ -275,7 +276,7 @@ internal fun ToolRow(tool: ToolCall, place: AgentPlace) {
 }
 
 @Composable
-private fun FoldRow(
+internal fun FoldRow(
     icon: Codicon,
     status: String?,
     title: AnnotatedString,
@@ -537,6 +538,14 @@ internal fun TurnEndRow(end: TurnEnd) {
         text = end.message.orEmpty(),
     )
 }
+
+@Composable
+internal fun UnrecordedRow(item: Unrecorded) = Mention(
+    icon = Codicon.Warning,
+    color = "editorWarning.foreground",
+    title = stringResource(R.string.turn_not_recorded),
+    text = item.reason,
+)
 
 @Composable
 private fun Mention(icon: Codicon, color: String, title: String, text: String) {

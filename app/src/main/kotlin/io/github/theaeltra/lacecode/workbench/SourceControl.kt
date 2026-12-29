@@ -360,16 +360,7 @@ internal class SourceControl(
 
     private fun bringBack(discarded: List<Discarded>) {
         act(R.string.git_working, changesFiles = true) {
-            editors.whileIdle(discarded.map { it.path }) {
-                for (item in discarded) {
-                    try {
-                        files.trash(item.path)
-                    } catch (error: HostException) {
-                        if (error.code != "not_found") throw error
-                    }
-                    if (item.id != null) files.restore(item.id)
-                }
-            }
+            putBack(files, editors, discarded)
         }
     }
 
@@ -506,3 +497,17 @@ internal fun repositoryName(address: String): String? = address
     .substringAfterLast(':')
     .removeSuffix(".git")
     .takeIf { it.isNotBlank() && it != "." && it != ".." }
+
+/** Undoes discarding or reverting. What took the place of the files meanwhile goes to the trash. */
+internal suspend fun putBack(files: HostFiles, editors: Editors, discarded: List<Discarded>) {
+    editors.whileIdle(discarded.map { it.path }) {
+        for (item in discarded) {
+            try {
+                files.trash(item.path)
+            } catch (error: HostException) {
+                if (error.code != "not_found") throw error
+            }
+            if (item.id != null) files.restore(item.id)
+        }
+    }
+}

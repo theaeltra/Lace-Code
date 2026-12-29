@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
@@ -86,6 +87,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** The active file when [review] opened. The review ends when another one becomes active. */
     var reviewedFrom: OpenFile? = null
         private set
+
+    /** On a phone the agent panel is hidden while a review that came from it is open. */
+    private var returnsToAgents = false
+
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
@@ -424,6 +429,19 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
     }
 
+    /** Shows what changed in a file during a turn of an agent. */
+    fun reviewTurn(session: AgentSession, turn: Long, file: ChangedFile) {
+        val project = project ?: return
+        hideKeyboard()
+        closeReview()
+        if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
+        returnsToAgents = !hasRoom
+        makeRoom()
+        reviewedFrom = activeFile
+        review = TurnReview(scope, project.agents, session, turn, file, host.files, project.editors, notices)
+            .also { it.load() }
+    }
+
     /** Compares the visible file with what Git has staged. */
     fun reviewShown() {
         val file = activeFile ?: return
@@ -433,7 +451,15 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         review(known ?: Change(file.path, null, 'M', ChangeGroup.Changes))
     }
 
+    /** Closes the review and goes back to where it was opened. */
+    fun leaveReview() {
+        val returns = returnsToAgents
+        closeReview()
+        if (returns) project?.agents?.isOpen = true
+    }
+
     fun closeReview() {
+        returnsToAgents = false
         review?.stop()
         review = null
         reviewedFrom = null

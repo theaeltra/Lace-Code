@@ -3,16 +3,22 @@ package io.github.theaeltra.lacecode.workbench
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.ChangeKind
+import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.ImageContext
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
 import io.github.theaeltra.lacecode.agent.SignIn
+import io.github.theaeltra.lacecode.editor.DiffChange
+import io.github.theaeltra.lacecode.editor.TextDiff
 import io.github.theaeltra.lacecode.host.AgentEnd
 import io.github.theaeltra.lacecode.host.AgentEntry
+import io.github.theaeltra.lacecode.host.Discarded
 import io.github.theaeltra.lacecode.host.HostAgents
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.host.Reverted
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +51,8 @@ private class FakeAgents : HostAgents {
     /** Ends the attachments once. */
     var end: AgentEnd? = null
     var isConnected = true
+    val originals = HashMap<String, String>()
+    var onRevert: suspend (List<String>) -> Reverted = { Reverted(emptyList(), emptyList()) }
 
     fun add(id: String, vararg states: String) {
         entries += AgentEntry(id, HostPath("/p"), listOf("agent"), null, "stopped", false, 0, 0)
@@ -127,6 +135,13 @@ private class FakeAgents : HostAgents {
         events -= id
     }
 
+    override suspend fun original(id: String, turn: Long, path: String) = originals[path]?.toByteArray()
+
+    override suspend fun revert(id: String, folder: HostPath, turn: Long, paths: List<String>): Reverted {
+        calls += "revert $turn $paths"
+        return onRevert(paths)
+    }
+
     override suspend fun list(folder: HostPath): List<AgentEntry> {
         check()
         return entries.toList()
@@ -146,7 +161,7 @@ class AgentsTest {
     private val opened = mutableListOf<String>()
     private var isTrusted = true
 
-    private class Setup(val agents: Agents, val editors: Editors)
+    private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
     @After
     fun stop() = disk.close()
@@ -154,10 +169,10 @@ class AgentsTest {
     private fun run(test: suspend Setup.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val editors = Editors(scope, files, storage, notices, disk) { bytes, _ -> FakeText(bytes) }
-        val agents = Agents(scope, host, root, editors, notices, { isTrusted }, { "my agent 'a b'" }, { opened += it })
+        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { "my agent 'a b'" }, { opened += it })
         try {
             editors.restore(storage.session())
-            Setup(agents, editors).test()
+            Setup(scope, agents, editors).test()
         } finally {
             scope.cancel()
         }
@@ -386,5 +401,134 @@ class AgentsTest {
         val always = PermissionOption("2", "Always", isAllowing = true, isLasting = true)
         val reject = PermissionOption("3", "Reject", isAllowing = false, isLasting = false)
         assertEquals(listOf(reject, always, once), inOrder(listOf(once, always, reject)))
+    }
+
+    private fun changed(path: String, kind: ChangeKind = ChangeKind.Changed) = ChangedFile(path, kind, 1, 1, canRevert = true)
+
+    @Test
+    fun revertingCanBeUndone() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        files["/p/a"] = "of the turn"
+        host.onRevert = {
+            val id = files.trash(HostPath("/p/a"))
+            files["/p/a"] = "before"
+            Reverted(listOf(Discarded(HostPath("/p/a"), id)), emptyList())
+        }
+        agents.revert(session, 2, listOf(changed("a")))
+        until { notices.current != null }
+        assertEquals(R.string.reverted_one, notices.current?.message?.id)
+        assertEquals(Decision.Reverted, session.decisions[2L to "a"])
+        notices.current!!.action!!.run()
+        until { files["/p/a"] == "of the turn" && session.decisions.isEmpty() }
+    }
+
+    @Test
+    fun unsavedTextIsNotReverted() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        files["/p/a"] = "old"
+        edit("/p/a", "mine")
+        agents.revert(session, 2, listOf(changed("a")))
+        until { notices.current != null }
+        assertEquals(R.string.not_reverted, notices.current?.message?.id)
+        assertTrue(host.calls.none { it.startsWith("revert") })
+        assertEquals("oldmine", (editors.active!!.text as FakeText).text)
+    }
+
+    @Test
+    fun filesThatChangedAgainAreCounted() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        files["/p/a"] = "x"
+        host.onRevert = {
+            Reverted(listOf(Discarded(HostPath("/p/a"), null)), listOf(HostException("conflict", "")))
+        }
+        agents.revert(session, 2, listOf(changed("a"), changed("b")))
+        until { notices.current != null }
+        assertEquals(R.string.reverted_some, notices.current?.message?.id)
+        assertEquals(listOf<Any>(1, 1), notices.current?.message?.args)
+        assertNull(session.decisions[2L to "b"])
+    }
+
+    /** Every line that differs is a change of its own. Both sides need the same number of lines. */
+    private fun byLine(old: String, new: String): TextDiff {
+        val pairs = old.lines().zip(new.lines())
+        val changes = pairs.indices.filter { pairs[it].first != pairs[it].second }
+        return TextDiff(changes.map { DiffChange(it, it + 1, it, it + 1) }, emptyList())
+    }
+
+    private suspend fun Setup.review(session: AgentSession, file: ChangedFile): TurnReview {
+        val review = TurnReview(
+            scope,
+            agents,
+            session,
+            2,
+            file,
+            files,
+            editors,
+            notices,
+            compare = { old, new, _ -> byLine(String(old), String(new)) },
+            splice = { base, part ->
+                val lines = String(base).lines()
+                val source = String(part.source).lines().subList(part.sourceFirst, part.sourceEnd)
+                (lines.take(part.first) + source + lines.drop(part.end)).joinToString("\n").toByteArray()
+            },
+        )
+        review.load()
+        until { review.diff != null || review.problem != null }
+        return review
+    }
+
+    @Test
+    fun oneChangeOfATurnIsReverted() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        host.originals["a"] = "a\nb\nc"
+        files["/p/a"] = "A\nb\nC"
+        val review = review(session, changed("a"))
+        review.revert(review.diff!!.changes[1])
+        until { files["/p/a"] == "A\nb\nc" && review.diff?.changes?.size == 1 && review.canUndo }
+        review.undo()
+        until { files["/p/a"] == "A\nb\nC" && review.diff?.changes?.size == 2 }
+        review.revertFile()
+        until { files["/p/a"] == "a\nb\nc" && review.diff?.changes?.isEmpty() == true }
+        assertTrue(host.calls.none { it.startsWith("revert") })
+    }
+
+    @Test
+    fun revertingAnOpenFileChangesItsText() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        host.originals["a"] = "a\nb"
+        files["/p/a"] = "A\nB"
+        editors.open(HostPath("/p/a"), keep = true)
+        until { editors.active?.text != null }
+        val review = review(session, changed("a"))
+        review.revertFile()
+        until { files["/p/a"] == "a\nb" && editors.active?.isDirty == false }
+        assertEquals("a\nb", (editors.active!!.text as FakeText).text)
+        until { review.canUndo }
+        review.undo()
+        until { files["/p/a"] == "A\nB" }
+    }
+
+    @Test
+    fun aCreatedFileIsRevertedAsAWhole() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        files["/p/new"] = "x"
+        val review = review(session, changed("new", ChangeKind.Created))
+        assertTrue(review.actions(review.diff!!.changes.single()).isEmpty())
+        review.revertFile()
+        until { "revert 2 [new]" in host.calls }
+    }
+
+    @Test
+    fun contentThatWasNotKeptIsNamed() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        files["/p/a"] = "x"
+        assertEquals(R.string.original_not_kept, review(session, changed("a")).problem?.id)
     }
 }
