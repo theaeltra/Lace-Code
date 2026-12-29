@@ -19,6 +19,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Waits for work that other coroutines do. */
 internal suspend fun until(condition: () -> Boolean) = withTimeout(5_000) {
@@ -115,6 +117,48 @@ internal class FakeText(content: ByteArray) : EditedText {
 
     override suspend fun showChanges(base: ByteArray?) {
         comparisons += base?.decodeToString()
+    }
+
+    private var told: String? = null
+
+    /** As five numbers each. */
+    var marks = IntArray(0)
+
+    /** One change that replaces the whole text stands for all edits. */
+    override fun takeChanges(): JSONObject? {
+        val before = told
+        told = text
+        val answer = JSONObject().put("version", version)
+        if (before == null) return answer.put("text", text)
+        val changes = JSONArray()
+        if (before != text) changes.put(JSONObject().put("range", JSONObject()).put("text", text))
+        return answer.put("changes", changes)
+    }
+
+    override fun forgetChanges() {
+        told = null
+    }
+
+    override fun showProblems(version: Long, problems: IntArray): Boolean {
+        if (version != this.version) return false
+        marks = problems
+        return true
+    }
+
+    override fun problems() = IntArray(marks.size) { if (it % 5 == 0) it / 5 else marks[it - 1] }
+
+    /** Knows edits in the first line only. */
+    override fun applyEdits(version: Long, edits: JSONArray): Boolean {
+        if (version != this.version) return false
+        before = text
+        for (index in edits.length() - 1 downTo 0) {
+            val edit = edits.getJSONObject(index)
+            val range = edit.getJSONObject("range")
+            val start = range.getJSONObject("start").getInt("character")
+            text = text.replaceRange(start, range.getJSONObject("end").getInt("character"), edit.getString("newText"))
+        }
+        this.version++
+        return true
     }
 
     override fun close() {

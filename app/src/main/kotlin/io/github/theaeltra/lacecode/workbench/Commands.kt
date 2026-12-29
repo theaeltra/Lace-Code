@@ -513,6 +513,49 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
         WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
         WorkbenchCommand("lace.apiKeys", R.string.api_keys) { workbench.isKeysOpen = true },
+        WorkbenchCommand(
+            "editor.action.triggerSuggest",
+            R.string.trigger_suggest,
+            Shortcut("Space", KeyEvent.KEYCODE_SPACE, ctrl = true),
+            isEnabled = hasText,
+        ) { workbench.suggestions.trigger() },
+        WorkbenchCommand(
+            "editor.action.revealDefinition",
+            R.string.go_to_definition,
+            Shortcut("F12", KeyEvent.KEYCODE_F12),
+            isEnabled = hasText,
+        ) { workbench.tools.goToDefinition() },
+        WorkbenchCommand(
+            "editor.action.goToReferences",
+            R.string.go_to_references,
+            Shortcut("F12", KeyEvent.KEYCODE_F12, shift = true),
+            isEnabled = hasText,
+        ) { workbench.tools.goToReferences() },
+        WorkbenchCommand("editor.action.showHover", R.string.show_info, isEnabled = hasText) { workbench.tools.showInfo() },
+        WorkbenchCommand(
+            "editor.action.rename",
+            R.string.rename_symbol,
+            Shortcut("F2", KeyEvent.KEYCODE_F2),
+            isEnabled = hasText,
+        ) { workbench.tools.startRename() },
+        WorkbenchCommand(
+            "editor.action.formatDocument",
+            R.string.format_document,
+            Shortcut("F", KeyEvent.KEYCODE_F, shift = true, alt = true),
+            isEnabled = hasText,
+        ) { workbench.tools.format() },
+        WorkbenchCommand(
+            "editor.action.quickFix",
+            R.string.quick_fix,
+            Shortcut(".", KeyEvent.KEYCODE_PERIOD, ctrl = true),
+            isEnabled = hasText,
+        ) { workbench.tools.showFixes() },
+        WorkbenchCommand(
+            "workbench.actions.view.problems",
+            R.string.problems,
+            Shortcut("M", KeyEvent.KEYCODE_M, ctrl = true, shift = true),
+            isEnabled = hasProject,
+        ) { workbench.tools.isProblemsOpen = true },
         WorkbenchCommand("editor.action.insertSnippet", R.string.insert_snippet, isEnabled = hasText) {
             workbench.isSnippetsOpen = true
         },

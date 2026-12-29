@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.editor
 
+import io.github.theaeltra.lacecode.language.Point
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,6 +47,24 @@ internal interface EditedText : AutoCloseable {
 
     /** Marks the lines that differ from [base] unless the text changes meanwhile. Null removes the marks. */
     suspend fun showChanges(base: ByteArray?)
+
+    /**
+     * What changed since the last call: `version` with `changes` as the protocol of language
+     * servers has them, or with the whole `text`, which comes first. Null once closed.
+     */
+    fun takeChanges(): JSONObject?
+
+    /** The next [takeChanges] gives the whole text again. */
+    fun forgetChanges()
+
+    /** Marks problems, see [NativeEditor.setProblems]. False when the text has changed since [version]. */
+    fun showProblems(version: Long, problems: IntArray): Boolean
+
+    /** Where the marked problems are now, see [NativeEditor.problems]. */
+    fun problems(): IntArray
+
+    /** Edits of a language server as one undo step. False when the text has changed since [version]. */
+    fun applyEdits(version: Long, edits: JSONArray): Boolean
 }
 
 /** An open text. Only for the main thread, except [open]. */
@@ -242,6 +261,39 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
         change { NativeEditor.insertSnippet(handle, body, prefix, variables) }
 
     fun toggleFold(line: Int) = change { NativeEditor.toggleFold(handle, line) }
+
+    override fun takeChanges(): JSONObject? =
+        NativeEditor.takeChanges(handle).takeIf { it.isNotEmpty() }?.let(::JSONObject)
+
+    override fun forgetChanges() = NativeEditor.forgetChanges(handle)
+
+    override fun showProblems(version: Long, problems: IntArray): Boolean {
+        var shown = false
+        change { shown = NativeEditor.setProblems(handle, version, problems) }
+        return shown
+    }
+
+    override fun problems(): IntArray = NativeEditor.problems(handle)
+
+    override fun applyEdits(version: Long, edits: JSONArray): Boolean {
+        var applied = false
+        change { applied = NativeEditor.applyEdits(handle, version, edits.toString()) }
+        return applied
+    }
+
+    /** Puts a suggestion in place of the text from [start] to [end], with [edits] elsewhere, as one undo step. */
+    fun complete(start: Int, end: Int, text: String, isSnippet: Boolean, edits: JSONArray?, variables: JSONObject) =
+        change {
+            val more = (edits ?: JSONArray()).toString()
+            NativeEditor.complete(handle, start, end, text, isSnippet, more, variables.toString())
+        }
+
+    fun pointOf(position: Int): Point {
+        val point = NativeEditor.pointOf(handle, position)
+        return Point((point shr 32).toInt(), point.toInt())
+    }
+
+    fun atPoint(point: Point) = NativeEditor.atPoint(handle, point.line, point.character)
 
     fun setOptions(options: EditorOptions) = change {
         NativeEditor.setOptions(handle, options.tab, options.spaces, options.detect, options.autoClose)

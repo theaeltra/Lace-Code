@@ -56,6 +56,14 @@ internal class Editors(
     /** Called when the tabs or their paths changed. */
     var onTabsChanged: () -> Unit = {}
 
+    /** Called when the text of a file is there. */
+    var onLoaded: () -> Unit = {}
+
+    /** Called after every change of a text or its selection. */
+    var onEdited: (OpenFile) -> Unit = {}
+
+    var onSaved: (OpenFile) -> Unit = {}
+
     /** Stores the scroll position of the visible file in its tab. */
     var capturePlace: () -> Unit = {}
 
@@ -206,6 +214,7 @@ internal class Editors(
     private fun ready(file: OpenFile, text: EditedText) {
         text.select(file.anchor, file.head)
         file.content = Content.Ready(text)
+        onLoaded()
     }
 
     // Changes
@@ -223,6 +232,7 @@ internal class Editors(
             scheduleBackup(file)
         }
         saveSession()
+        onEdited(file)
     }
 
     /** The text was changed without its view. */
@@ -346,6 +356,7 @@ internal class Editors(
             file.onDisk = null
             text.markSaved(snapshot.state)
             onChanged(file)
+            onSaved(file)
             return true
         } catch (error: HostException) {
             val name = HostText.display(file.path.name)

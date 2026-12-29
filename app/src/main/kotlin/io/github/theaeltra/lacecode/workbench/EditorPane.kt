@@ -64,6 +64,7 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
                     },
                 )
             }
+            SuggestionLayer(workbench.suggestions)
             when (content) {
                 Content.Waiting, Content.Loading -> Cover { Loading() }
                 is Content.Problem -> Cover {

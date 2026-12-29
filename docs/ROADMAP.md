@@ -127,10 +127,10 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 7: language servers
 
-- [ ] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2). The host part is done, the app part is missing.
-- [ ] Document sync, diagnostics, completion, hover, definition, references (LSP-1)
-- [ ] Rename, format, code actions, signature help
-- [ ] First servers: `typescript-language-server`, `clangd`, `rust-analyzer`, and one for Python
+- [ ] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2). Built, waiting for the phone test.
+- [ ] Document sync, diagnostics, completion, hover, definition, references (LSP-1). Built, waiting for the phone test.
+- [ ] Rename, format, code actions, signature help. Built, waiting for the phone test.
+- [ ] First servers: `typescript-language-server`, `clangd`, `rust-analyzer`, and one for Python (Pyright). Built, waiting for the phone test. `rust-analyzer` was never run, because it is not installed on the phone.
 
 **Done when** those servers work on real projects, and memory stays acceptable with an agent running at the same time.
 

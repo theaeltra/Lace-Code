@@ -203,12 +203,14 @@ class MainActivity : ComponentActivity(), SetupActions {
         super.onStart()
         host.visible = true
         workbench.agentWork.onVisible(true)
+        workbench.onVisible(true)
     }
 
     override fun onStop() {
         workbench.flush()
         host.visible = false
         workbench.agentWork.onVisible(false)
+        workbench.onVisible(false)
         super.onStop()
     }
 

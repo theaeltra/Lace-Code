@@ -38,6 +38,7 @@ import io.github.theaeltra.lacecode.host.HostMessages
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostState
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.language.Diagnostic
 import io.github.theaeltra.lacecode.settings.SettingValues
 import io.github.theaeltra.lacecode.settings.Settings
 import io.github.theaeltra.lacecode.terminal.TerminalLink
@@ -184,6 +185,27 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     val find = Find(scope, notices) { view }
     private val gutter = Gutter(scope, staged = { project?.git?.staged(it) }, redraw = { view?.invalidate() })
     val caret = Caret(scope)
+    val tools = LanguageTools(
+        scope = scope,
+        view = { view },
+        file = { shown },
+        project = { project },
+        notices = notices,
+        insertsSpaces = { settings.values[Settings.InsertSpaces] },
+        openAt = { path, line, column ->
+            hideKeyboard()
+            openAt(path, line, column)
+        },
+    )
+    val suggestions = Suggestions(
+        scope = scope,
+        view = { view },
+        file = { shown },
+        servers = { project?.servers },
+        snippets = { snippets },
+        isAutomatic = { settings.values[Settings.QuickSuggestions] },
+        variables = ::variablesFor,
+    )
     val rowKeys by derivedStateOf { parseRowKeys(settings.values[Settings.RowKeys]) }
     val shortcuts = UserShortcuts(scope, disk, File(context.filesDir, "keybindings.json"), notices)
     private val usualCommands: List<WorkbenchCommand> = commands(this)
@@ -312,6 +334,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             panelCommand = command
             project?.agents?.onAgentChosen()
         }
+        project?.servers?.update()
     }
 
     private fun optionsOf(values: SettingValues) = EditorOptions(
@@ -354,9 +377,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.textSearch,
             host.git,
             host.agents,
+            host.languages,
             panelAgent = { settings.values[Settings.AgentCommand] },
             agentKeys = services::secret,
             isTrusted = { state.trusts(root) },
+            usesServers = { isConnected && settings.values[Settings.LanguageServers] },
+            processOfHost = { (hostState.connection as? Connection.Connected)?.info?.pid },
+            languageOf = languages::languageOf,
             storage = files,
             notices = notices,
             disk = disk,
@@ -367,6 +394,12 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         ).also {
             it.editors.capturePlace = ::capture
             it.git.onRefreshed = gutter::onRefreshed
+            it.servers.onMarked = { file ->
+                if (file === shown) {
+                    view?.invalidate()
+                    followCursor()
+                }
+            }
             it.start()
             if (isConnected) it.onConnected()
         }
@@ -390,6 +423,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             return false
         }
         find.close()
+        tools.close()
+        suggestions.hide()
         closeReview()
         quick?.stop()
         quick = null
@@ -437,12 +472,14 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun trust(folder: HostPath) {
         update { copy(trusted = trusted.filterNot { it.isIn(folder) }.toSet() + folder) }
         project?.git?.refresh()
+        project?.servers?.update()
     }
 
     fun distrust(root: HostPath) {
         update { copy(trusted = trusted.filterNot { root.isIn(it) }.toSet(), restricted = restricted + root) }
         if (review is GitReview) closeReview()
         project?.git?.refresh()
+        project?.servers?.update()
     }
 
     /** Hides the question about trust for this project. */
@@ -646,6 +683,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             shown = file
             shownRevision = file?.revision ?: 0
             view.show(text, file?.place)
+            suggestions.hide()
             find.onChanged()
             gutter.onChanged(file)
             readLanguage()
@@ -692,9 +730,18 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     private fun insert(snippet: Snippet, prefix: String) {
         val view = view ?: return
-        val file = shown ?: return
-        val text = view.document?.takeIf { it === file.text } ?: return
-        val root = project?.root ?: return
+        val text = view.document?.takeIf { it === shown?.text } ?: return
+        val variables = variablesFor(snippet.body, prefix)
+        view.edit(follow = true) {
+            text.insertSnippet(snippet.body, prefix.codePointCount(0, prefix.length), variables.toString())
+        }
+    }
+
+    /** What the variables of a snippet stand for here. [prefix] before the cursor goes away. */
+    private fun variablesFor(body: String, prefix: String): JSONObject {
+        val file = shown ?: return JSONObject()
+        val text = view?.document?.takeIf { it === file.text } ?: return JSONObject()
+        val root = project?.root ?: return JSONObject()
         val place = SnippetPlace(
             root = root,
             file = file.path,
@@ -706,10 +753,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             rules = rules,
         )
         val variables = JSONObject(snippetVariables(place, ZonedDateTime.now()))
-        if ("CLIPBOARD" in snippet.body) variables.put("CLIPBOARD", clipboardText())
-        view.edit(follow = true) {
-            text.insertSnippet(snippet.body, prefix.codePointCount(0, prefix.length), variables.toString())
-        }
+        if ("CLIPBOARD" in body) variables.put("CLIPBOARD", clipboardText())
+        return variables
     }
 
     private fun clipboardText() = context.getSystemService(ClipboardManager::class.java).primaryClip
@@ -719,6 +764,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         val file = shown
         val document = view?.document?.takeIf { it === file?.text }
         caret.update(document)
+        tools.follow()
         // While another file is on its way, the old one is still shown.
         if (file == null || document == null || file !== activeFile || file.target != null) return
         project?.editors?.places?.visit(Place(file.path, document.caretLine, document.caretCharacter))
@@ -742,17 +788,24 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             find.onChanged()
             gutter.onChanged(shown)
             followCursor()
+            suggestions.onChanged()
         }
         view.onChangeTapped = ::reviewShown
         view.fontSize = settings.values[Settings.FontSize]
         view.onZoomed = { settings.set(Settings.FontSize, it) }
         view.onAskAgent = ::askAgent
         view.onStyled = ::followCursor
-        view.interceptText = keys::interceptText
+        view.interceptText = { keys.interceptText(it) || suggestions.onText(it) }
+        view.interceptKey = suggestions::onKey
+        view.onMoved = suggestions::place
+        view.onLanguageItem = tools::onMenuItem
         view.interceptEscape = { find.isOpen.also { if (it) find.close() } }
         view.addsCursor = keys::takeAlt
         view.expandSnippet = ::expandSnippet
-        view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> isEditorFocused = hasFocus }
+        view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
+            isEditorFocused = hasFocus
+            if (!hasFocus) suggestions.hide()
+        }
     }
 
     /** Remembers where the visible file is scrolled to. */
@@ -765,6 +818,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun release(view: EditorView) {
         if (this.view !== view) return
         capture()
+        suggestions.hide()
         this.view = null
         shown = null
         isEditorFocused = false
@@ -842,6 +896,19 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             uri += if (last > first) "#L$first-L$last" else "#L$first"
         }
         attachTextForAgent(name, uri, text)
+    }
+
+    fun askAgentAboutProblem(path: HostPath, problem: Diagnostic) {
+        val line = problem.span.start.line + 1
+        val source = listOfNotNull(problem.source, problem.code).joinToString(" ")
+        val text = "${problem.severity}: ${problem.message}" + if (source.isEmpty()) "" else " ($source)"
+        attachTextForAgent("${HostText.display(path.name)}:$line", "${fileUri(path)}#L$line", text)
+    }
+
+    /** The app came to the screen or left it. */
+    fun onVisible(isVisible: Boolean) {
+        val servers = project?.servers ?: return
+        if (isVisible) servers.onBack() else servers.onAway()
     }
 
     fun askAgentAboutTerminal() {

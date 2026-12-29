@@ -99,6 +99,37 @@ internal object NativeEditor {
     /** Replaces [prefix] characters before the cursor by a snippet. [variables] is a JSON object of texts. */
     external fun insertSnippet(handle: Long, body: String, prefix: Int, variables: String)
 
+    /** The edits since the last call as JSON for a language server, or the whole text. Empty once closed. */
+    external fun takeChanges(handle: Long): String
+
+    /** The next [takeChanges] gives the whole text again. */
+    external fun forgetChanges(handle: Long)
+
+    /** Five numbers each: start line and column, end line and column, kind. False for another version. */
+    external fun setProblems(handle: Long, version: Long, problems: IntArray): Boolean
+
+    /** Five numbers each: index in [setProblems], then where it is now. From the top down. */
+    external fun problems(handle: Long): IntArray
+
+    /** Edits of a language server as one undo step. False for another version. */
+    external fun applyEdits(handle: Long, version: Long, edits: String): Boolean
+
+    /** Puts a suggestion in place of the text from [start] to [end]. */
+    external fun complete(
+        handle: Long,
+        start: Int,
+        end: Int,
+        text: String,
+        isSnippet: Boolean,
+        edits: String,
+        variables: String,
+    )
+
+    /** The line, shifted by 32 bits, and the column of [position]. Both start at 0. */
+    external fun pointOf(handle: Long, position: Int): Long
+
+    external fun atPoint(handle: Long, line: Int, character: Int): Int
+
     /** The definitions in the text, as a JSON array. For a worker thread. */
     external fun symbols(handle: Long): String
 

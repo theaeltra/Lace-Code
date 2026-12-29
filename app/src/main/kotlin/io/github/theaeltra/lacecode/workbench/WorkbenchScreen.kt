@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,8 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.visibleProse
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.host.HostText
+import io.github.theaeltra.lacecode.language.Severity
 import io.github.theaeltra.lacecode.settings.Settings
 import io.github.theaeltra.lacecode.theme.LaceTheme
 
@@ -454,17 +457,35 @@ private fun StatusBar(workbench: Workbench, project: Project) {
             }
         }
         if (file == null) return@Row
+        val problem = workbench.tools.problem
+        if (problem != null) {
+            SeverityGlyph(problem.severity)
+        } else {
+            val errors = project.servers.errors
+            val warnings = project.servers.warnings
+            if (errors > 0) ProblemCount(Severity.Error, errors, color)
+            if (warnings > 0) ProblemCount(Severity.Warning, warnings, color)
+        }
         Text(
-            text = workbench.caret.place?.let { stringResource(R.string.line_and_column, it.line, it.column) }
+            text = problem?.let { visibleProse(it.message.lineSequence().first()) }
+                ?: workbench.caret.place?.let { stringResource(R.string.line_and_column, it.line, it.column) }
                 ?: HostText.display(file.path.relativeTo(project.root)),
             modifier = Modifier.weight(1f),
             color = color,
             fontSize = 12.sp,
             maxLines = 1,
-            overflow = TextOverflow.StartEllipsis,
+            overflow = if (problem == null) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
         )
         if (file.isSaving) Text(stringResource(R.string.saving), color = color, fontSize = 12.sp, maxLines = 1)
         Text(languageOf(file), color = color, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ProblemCount(severity: Severity, count: Int, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        SeverityGlyph(severity)
+        Text(count.toString(), color = color, fontSize = 12.sp)
     }
 }
 

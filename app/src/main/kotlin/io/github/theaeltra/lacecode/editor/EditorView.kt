@@ -104,6 +104,16 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     /** Asked by the Tab key. True when the text before the cursor became a snippet. */
     var expandSnippet: (() -> Boolean)? = null
 
+    /** Gets every key first. True when it was used. */
+    var interceptKey: ((KeyEvent) -> Boolean)? = null
+
+    /** Called when the text moved below the view without a change. */
+    var onMoved: (() -> Unit)? = null
+
+    /** The items of the menu that need a language server and work now. */
+    var languageItems: Set<Int> = emptySet()
+    var onLanguageItem: ((Int) -> Unit)? = null
+
     /** Whether a tap adds a cursor. */
     var addsCursor: (() -> Boolean)? = null
 
@@ -258,6 +268,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         removeCallbacks(hideScrollbar)
         postDelayed(hideScrollbar, SCROLLBAR_MS + 20)
         menu.hideWhileScrolling()
+        onMoved?.invoke()
     }
 
     fun fling(velocityX: Int, velocityY: Int) {
@@ -307,6 +318,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         val keepCaret = oldHeight == 0 || (isFocused && isCaretVisible(oldHeight))
         relayout()
         if (wantedPlace != null) applyPlace() else if (keepCaret) showCaret()
+        onMoved?.invoke()
     }
 
     // Zoom: the text grows at once, wrapping follows when the fingers leave.
@@ -460,6 +472,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             android.R.id.redo -> run(KeyAction.Run(Command.Redo))
             R.id.next_occurrence -> run(KeyAction.Run(Command.AddNextOccurrence))
             R.id.ask_agent -> onAskAgent?.invoke()
+            in LANGUAGE_ITEMS -> onLanguageItem?.invoke(id)
             else -> return false
         }
         return true
@@ -566,6 +579,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val document = document ?: return super.onKeyDown(keyCode, event)
+        if (interceptKey?.invoke(event) == true) return true
         val action = keyAction(keyCode, event.isCtrlPressed, event.isShiftPressed, event.isAltPressed)
         if (action != null) {
             run(action)

@@ -73,6 +73,7 @@ internal fun Dialogs(workbench: Workbench) {
     }
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isSnippetsOpen) SnippetDialog(workbench)
+    project?.let { LanguageSheets(workbench, it) }
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isKeysOpen) ServicesDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
@@ -407,6 +408,11 @@ private fun StatusSheet(workbench: Workbench) {
             workbench.document?.let {
                 Fact(R.string.line_endings, if (it.hasWindowsLineEndings) "CRLF" else "LF")
                 Fact(R.string.encoding, "UTF-8")
+            }
+            ServerRow(workbench, project, file)
+            TextAction(R.string.problems, Modifier.padding(horizontal = 4.dp)) {
+                workbench.isStatusOpen = false
+                workbench.tools.isProblemsOpen = true
             }
             Row(
                 modifier = Modifier

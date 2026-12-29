@@ -3,4 +3,7 @@
     <item name="next_occurrence" type="id" />
     <item name="open_link" type="id"/>
     <item name="ask_agent" type="id"/>
+    <item name="go_to_definition" type="id"/>
+    <item name="show_info" type="id"/>
+    <item name="quick_fix" type="id"/>
 </resources>

@@ -5,6 +5,7 @@ import io.github.theaeltra.lacecode.host.Changes
 import io.github.theaeltra.lacecode.host.HostAgents
 import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostGit
+import io.github.theaeltra.lacecode.host.HostLanguages
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
 import io.github.theaeltra.lacecode.host.HostText
@@ -23,15 +24,20 @@ import org.json.JSONObject
 internal class Project(
     parent: CoroutineScope,
     val root: HostPath,
-    files: HostFiles,
+    val files: HostFiles,
     hostTerminals: HostTerminals,
     textSearch: HostTextSearch,
     hostGit: HostGit,
     hostAgents: HostAgents,
+    hostLanguages: HostLanguages,
     /** The command of the agent in the panel. */
     panelAgent: () -> String,
     agentKeys: suspend () -> JSONObject?,
     isTrusted: () -> Boolean,
+    /** Connected, and the user wants language servers. */
+    usesServers: () -> Boolean,
+    processOfHost: () -> Long?,
+    languageOf: (fileName: String) -> String?,
     private val storage: ProjectStorage,
     notices: Notices,
     private val disk: CoroutineContext,
@@ -71,12 +77,29 @@ internal class Project(
         openTerminal = terminals::openWith,
         secret = agentKeys,
     )
+    val servers = LanguageServers(
+        scope,
+        hostLanguages,
+        root,
+        editors,
+        isAllowed = { isTrusted() && usesServers() },
+        processOfHost = processOfHost,
+        languageOf = languageOf,
+    )
+    val edits = LanguageEdits(scope, root, files, editors, notices, servers::told)
 
     /** Only settings that start no program are taken from here. */
     val settingsFile = root.child(".vscode").child("settings.json")
 
     init {
-        editors.onTabsChanged = explorer::follow
+        editors.onTabsChanged = {
+            explorer.follow()
+            servers.update()
+        }
+        editors.onLoaded = servers::update
+        editors.onEdited = servers::onEdited
+        editors.onSaved = servers::onSaved
+        servers.onEdit = edits::apply
         editors.expanded = { explorer.expanded }
         explorer.alsoWatched = { git.watched() + listOfNotNull(settingsFile.parent) }
         git.onRepositoryMoved = explorer::follow
@@ -96,6 +119,7 @@ internal class Project(
         editors.onConnected()
         terminals.onConnected()
         agents.onConnected()
+        servers.update()
         git.refresh()
     }
 

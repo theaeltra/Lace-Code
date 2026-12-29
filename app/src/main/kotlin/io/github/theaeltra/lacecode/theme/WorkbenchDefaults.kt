@@ -39,6 +39,7 @@ editorGutter.deletedBackground: editorError.foreground
 editorGutter.foldingControlForeground: icon.foreground
 editorError.foreground: #F14C4C | #E51400 | #F48771 | #B5200D
 editorWarning.foreground: #CCA700 | #BF8803 | #FFD370 | #895503
+editorInfo.foreground: #3794FF | #1A85FF | #3794FF | #1A85FF
 editorUnicodeHighlight.border: #BD9B03 | #CEA33D | #BD9B03 | #CEA33D
 editorCursor.foreground: #AEAFAD | #000000 | #FFFFFF | #0F4A85
 editorLineNumber.foreground: #858585 | #237893 | #FFFFFF | #292929

@@ -206,6 +206,15 @@ After a move or delete, show Undo for 8 seconds.
 - Word wrap is on by default on phones and off on wide screens.
 - The key row's Ctrl and Alt apply to the next key. Double tap locks them. Holding an arrow repeats. The user can change its keys or hide it.
 
+### Language help
+
+- Suggestions appear in a list below the cursor's line, or above it when there is no room. It shows up to five rows and never covers the line being typed. A tap, Enter, or Tab takes one. Enter only takes a suggestion that changes the text, so a finished word still gets its new line.
+- A line above the cursor shows the call being typed, with the current parameter marked.
+- Problems are wavy underlines in the severity's color. The status bar shows the message at the cursor, and otherwise the counts. The Problems sheet lists all of them, with an icon per severity.
+- Info, Go to Definition, and Quick Fix are in the long press menu, because there is no hover.
+- The status sheet has a row for the language server: its state, its own words when it failed, Restart, and Install in a terminal. Nothing is installed without a tap.
+- A rename across files leaves open files unsaved and writes closed ones. The notice gives the counts and Undo.
+
 ## Visual system
 
 Every color comes from a VS Code color id, such as `editor.background`. Installed themes then apply to the whole app. Compose code never contains a literal color.

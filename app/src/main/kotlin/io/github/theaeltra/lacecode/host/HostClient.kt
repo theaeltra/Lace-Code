@@ -48,6 +48,7 @@ class HostClient(private val context: Context) {
     internal val search: HostSearch = RemoteSearch(::ready)
     internal val git: HostGit = RemoteGit(::ready)
     internal val agents: HostAgents = RemoteAgents(::ready)
+    internal val languages: HostLanguages = RemoteLanguages(::ready)
     internal val textSearch: HostTextSearch = RemoteTextSearch(::ready)
 
     private var connection: HostConnection? = null

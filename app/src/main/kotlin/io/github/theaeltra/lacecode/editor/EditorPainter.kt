@@ -35,6 +35,15 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private val changed = colors["editorGutter.modifiedBackground"].toArgb()
     private val removed = colors["editorGutter.deletedBackground"].toArgb()
     private val handle = colors["focusBorder"].toArgb()
+    private val problems = intArrayOf(
+        colors["editorError.foreground"].toArgb(),
+        colors["editorWarning.foreground"].toArgb(),
+        colors["editorInfo.foreground"].toArgb(),
+        colors["descriptionForeground"].toArgb(),
+    )
+
+    /** Lies over text that is not used. */
+    private val veil = (background and 0xFFFFFF) or (0x66 shl 24)
     private val scrollbar = colors["scrollbarSlider.background"].toArgb()
 
     private val density = context.resources.displayMetrics.density
@@ -53,6 +62,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val digits = CharArray(10)
     private val wedge = Path()
+    private val wave = Path()
     private var baseline = 0f
 
     /** Width of one cell. */
@@ -122,6 +132,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
             val marks = data[i + MARKS]
             val runs = data[i + RUNS]
             i += ROW
+            val firstMark = i
             repeat(marks) {
                 val from = textLeft + data[i] * cell
                 val to = textLeft + data[i + 1] * cell
@@ -143,6 +154,17 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
                 drawRun(canvas, document.text, data, i, textLeft, y + baseline)
                 end = textLeft + (data[i] + data[i + 1]) * cell
                 i += RUN
+            }
+            for (mark in firstMark until firstMark + marks * MARK step MARK) {
+                val kind = data[mark + 2]
+                if (kind < ERROR) continue
+                val from = textLeft + data[mark] * cell
+                val to = textLeft + data[mark + 1] * cell
+                if (kind == UNUSED) {
+                    fill(canvas, veil, from, y, to, y + rowHeight)
+                } else {
+                    drawWave(canvas, problems[kind - ERROR], from, to, y + rowHeight - density)
+                }
             }
             if (flags and FOLDED != 0 && flags and LAST != 0) drawFolded(canvas, end + cell / 2, y)
             if (composedFrom >= 0) {
@@ -318,6 +340,26 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
     fun drawScrollbar(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) =
         fill(canvas, scrollbar, left, top, right, bottom)
 
+    private fun drawWave(canvas: Canvas, color: Int, from: Float, to: Float, bottom: Float) {
+        val step = 2.5f * density
+        val height = 2 * density
+        wave.rewind()
+        wave.moveTo(from, bottom)
+        var x = from
+        var isUp = true
+        while (x < to) {
+            x += step
+            wave.lineTo(x, if (isUp) bottom - height else bottom)
+            isUp = !isUp
+        }
+        stroke.color = color
+        stroke.strokeWidth = density
+        canvas.save()
+        canvas.clipRect(from, bottom - height - density, to, bottom + density)
+        canvas.drawPath(wave, stroke)
+        canvas.restore()
+    }
+
     private fun fill(canvas: Canvas, color: Int, left: Float, top: Float, right: Float, bottom: Float) {
         fill.color = color
         canvas.drawRect(left, top, right, bottom, fill)
@@ -343,6 +385,8 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         const val MATCH = 1
         const val BRACKET = 2
         const val CURSOR = 3
+        const val ERROR = 4
+        const val UNUSED = 8
         const val SINGLE = 2
         const val SHAPED = 3
 

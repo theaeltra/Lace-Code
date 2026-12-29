@@ -7,6 +7,9 @@ import android.view.MenuItem
 import android.view.View
 import io.github.theaeltra.lacecode.R
 
+/** The items that a language server answers. */
+internal val LANGUAGE_ITEMS = setOf(R.id.go_to_definition, R.id.show_info, R.id.quick_fix)
+
 /** The floating menu next to the selection or the cursor. */
 internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2() {
     private var mode: ActionMode? = null
@@ -43,6 +46,9 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
             android.R.id.selectAll to android.R.string.selectAll,
             R.id.next_occurrence to R.string.add_next_occurrence,
             R.id.ask_agent to R.string.ask_agent_about,
+            R.id.go_to_definition to R.string.go_to_definition,
+            R.id.show_info to R.string.show_info,
+            R.id.quick_fix to R.string.quick_fix,
         )
         items.forEachIndexed { order, (id, title) -> menu.add(Menu.NONE, id, order, title) }
         return true
@@ -54,6 +60,7 @@ internal class EditorMenu(private val view: EditorView) : ActionMode.Callback2()
         menu.findItem(android.R.id.copy)?.isVisible = hasSelection
         menu.findItem(R.id.next_occurrence)?.isVisible = hasSelection
         menu.findItem(R.id.ask_agent)?.isVisible = hasSelection && view.onAskAgent != null
+        for (id in LANGUAGE_ITEMS) menu.findItem(id)?.isVisible = id in view.languageItems
         menu.findItem(android.R.id.paste)?.isVisible = view.canPaste
         return true
     }

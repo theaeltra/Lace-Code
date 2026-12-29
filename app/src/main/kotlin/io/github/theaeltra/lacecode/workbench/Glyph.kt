@@ -91,6 +91,8 @@ internal enum class Codicon(val code: Int) {
     Send(0xEC0F),
     Stop(0xEAD7),
     Error(0xEA87),
+    Info(0xEA74),
+    Snippet(0xEB66),
     Warning(0xEA6C),
     Blocked(0xEABD),
     Dot(0xEB8A),

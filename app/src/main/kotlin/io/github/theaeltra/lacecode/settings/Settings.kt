@@ -58,6 +58,14 @@ internal object Settings {
         "editor.insertSpaces", true, SettingGroup.Editor, Control.Switch,
         R.string.setting_insert_spaces, R.string.setting_insert_spaces_help, countsInProjects = true,
     ) { it as? Boolean }
+    val QuickSuggestions = Setting(
+        "editor.quickSuggestions", true, SettingGroup.Editor, Control.Switch,
+        R.string.setting_quick_suggestions, R.string.setting_quick_suggestions_help, countsInProjects = true,
+    ) { it as? Boolean }
+    val LanguageServers = Setting(
+        "lace.languageServers.enabled", true, SettingGroup.Editor, Control.Switch,
+        R.string.setting_language_servers, R.string.setting_language_servers_help,
+    ) { it as? Boolean }
     val DetectIndentation = Setting(
         "editor.detectIndentation", true, SettingGroup.Editor, Control.Switch,
         R.string.setting_detect_indentation, R.string.setting_detect_indentation_help, countsInProjects = true,
@@ -129,6 +137,8 @@ internal object Settings {
         WordWrap,
         AutoClosingBrackets,
         TabCompletion,
+        QuickSuggestions,
+        LanguageServers,
         ColorTheme,
         FollowsSystem,
         LightTheme,
