@@ -528,6 +528,35 @@ mod tests {
     }
 
     #[test]
+    fn the_snippets_that_come_with_the_app_can_be_read() {
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../app/src/main/assets/snippets"
+        );
+        for file in std::fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            let content = std::fs::read_to_string(&path).unwrap();
+            let snippets: serde_json::Value = serde_json::from_str(&content).unwrap();
+            for (name, snippet) in snippets.as_object().unwrap() {
+                let body = match &snippet["body"] {
+                    serde_json::Value::String(line) => line.clone(),
+                    lines => {
+                        let lines = lines.as_array().unwrap().iter();
+                        let lines: Vec<_> = lines.map(|line| line.as_str().unwrap()).collect();
+                        lines.join("\n")
+                    }
+                };
+                let chars: Vec<char> = body.chars().collect();
+                let mut reader = Reader {
+                    body: &chars,
+                    pos: 0,
+                };
+                assert!(reader.nodes(0).is_ok(), "{name} in {}", path.display());
+            }
+        }
+    }
+
+    #[test]
     fn broken_and_endless_bodies_stay_plain() {
         for body in ["${1:open", "${1|a,b", "${1/a/b", "a ${1:${2:x}"] {
             assert_eq!(text(body), body);

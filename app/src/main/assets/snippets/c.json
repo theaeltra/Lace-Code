@@ -1,0 +1,152 @@
+{
+	"Main": {
+		"prefix": "main",
+		"body": [
+			"int main(int argc, char *argv[]) {",
+			"\t$0",
+			"\treturn 0;",
+			"}"
+		]
+	},
+	"Include": {
+		"prefix": "inc",
+		"body": [
+			"#include <${1:stdio.h}>$0"
+		]
+	},
+	"Include an own file": {
+		"prefix": "incl",
+		"body": [
+			"#include \"${1:file.h}\"$0"
+		]
+	},
+	"Define": {
+		"prefix": "def",
+		"body": [
+			"#define ${1:NAME} $0"
+		]
+	},
+	"Header guard": {
+		"prefix": "guard",
+		"body": [
+			"#ifndef ${1:NAME_H}",
+			"#define ${1:NAME_H}",
+			"",
+			"$0",
+			"",
+			"#endif"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$2",
+			"} else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Else": {
+		"prefix": "else",
+		"body": [
+			"else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For": {
+		"prefix": "for",
+		"body": [
+			"for (int ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Do while": {
+		"prefix": "do",
+		"body": [
+			"do {",
+			"\t$0",
+			"} while (${1:condition});"
+		]
+	},
+	"Switch": {
+		"prefix": "switch",
+		"body": [
+			"switch (${1:value}) {",
+			"\tcase ${2:0}:",
+			"\t\t$0",
+			"\t\tbreak;",
+			"\tdefault:",
+			"\t\tbreak;",
+			"}"
+		]
+	},
+	"Struct": {
+		"prefix": "struct",
+		"body": [
+			"struct ${1:Name} {",
+			"\t$0",
+			"};"
+		]
+	},
+	"Enum": {
+		"prefix": "enum",
+		"body": [
+			"enum ${1:Name} {",
+			"\t$0",
+			"};"
+		]
+	},
+	"Function": {
+		"prefix": "fun",
+		"body": [
+			"${1:void} ${2:name}(${3}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Print": {
+		"prefix": "printf",
+		"body": [
+			"printf(\"${1:%s}\\\\n\"$2);$0"
+		]
+	},
+	"Type of a struct": {
+		"prefix": "typedef",
+		"body": [
+			"typedef struct {",
+			"\t$0",
+			"} ${1:Name};"
+		]
+	},
+	"Region start": {
+		"prefix": "#region",
+		"body": [
+			"#pragma region $0"
+		]
+	},
+	"Region end": {
+		"prefix": "#endregion",
+		"body": [
+			"#pragma endregion"
+		]
+	}
+}

@@ -1,0 +1,155 @@
+{
+	"Main program": {
+		"prefix": "pmain",
+		"body": [
+			"package main",
+			"",
+			"import \"fmt\"",
+			"",
+			"func main() {",
+			"\tfmt.Println($0)",
+			"}"
+		]
+	},
+	"Main": {
+		"prefix": "main",
+		"body": [
+			"func main() {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Function": {
+		"prefix": "func",
+		"body": [
+			"func ${1:name}(${2}) ${3:error} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Method": {
+		"prefix": "meth",
+		"body": [
+			"func (${1:r} ${2:*Type}) ${3:Name}(${4}) ${5:error} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if ${1:condition} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If error": {
+		"prefix": "iferr",
+		"body": [
+			"if err != nil {",
+			"\treturn ${0:err}",
+			"}"
+		]
+	},
+	"For": {
+		"prefix": "for",
+		"body": [
+			"for ${1:i} := 0; ${1:i} < ${2:count}; ${1:i}++ {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For range": {
+		"prefix": [
+			"forr",
+			"range"
+		],
+		"body": [
+			"for ${1:_}, ${2:item} := range ${3:items} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Switch": {
+		"prefix": "switch",
+		"body": [
+			"switch ${1:value} {",
+			"case ${2:first}:",
+			"\t$0",
+			"}"
+		]
+	},
+	"Select": {
+		"prefix": "select",
+		"body": [
+			"select {",
+			"case ${1:value} := <-${2:channel}:",
+			"\t$0",
+			"}"
+		]
+	},
+	"Struct": {
+		"prefix": "struct",
+		"body": [
+			"type ${1:Name} struct {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Interface": {
+		"prefix": "interface",
+		"body": [
+			"type ${1:Name} interface {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Print a line": {
+		"prefix": "fp",
+		"body": [
+			"fmt.Println($0)"
+		]
+	},
+	"Print formatted": {
+		"prefix": "ff",
+		"body": [
+			"fmt.Printf(\"${1:%v}\\\\n\", $0)"
+		]
+	},
+	"Go function": {
+		"prefix": "go",
+		"body": [
+			"go func() {",
+			"\t$0",
+			"}()"
+		]
+	},
+	"Defer": {
+		"prefix": "defer",
+		"body": [
+			"defer ${0:close()}"
+		]
+	},
+	"Import": {
+		"prefix": "import",
+		"body": [
+			"import \"${1:fmt}\"$0"
+		]
+	},
+	"Imports": {
+		"prefix": "imports",
+		"body": [
+			"import (",
+			"\t\"${1:fmt}\"",
+			")$0"
+		]
+	},
+	"Test": {
+		"prefix": "test",
+		"body": [
+			"func Test${1:Name}(t *testing.T) {",
+			"\t$0",
+			"}"
+		]
+	}
+}

@@ -695,6 +695,7 @@ dependencies = [
  "fastrand",
  "lace-find",
  "ropey",
+ "serde_json",
  "similar",
  "tree-sitter",
  "tree-sitter-bash",

@@ -41,6 +41,11 @@ internal fun snippetAtEnd(line: String, snippets: List<Snippet>): Pair<Snippet, 
     .flatMap { snippet -> snippet.prefixes.map { snippet to it } }
     .filter { (_, prefix) -> line.endsWith(prefix) && startsWord(line, line.length - prefix.length) }
     .maxByOrNull { (_, prefix) -> prefix.length }
+    ?.let { (snippet, prefix) -> snippet.after(line.dropLast(prefix.length)) to prefix }
+
+/** The tag of a snippet can follow a `<` that was typed already. */
+internal fun Snippet.after(before: String) =
+    if (body.startsWith('<') && before.endsWith('<')) copy(body = body.drop(1)) else this
 
 /** The `for` at the end of `xfor` is not a prefix. */
 private fun startsWord(line: String, start: Int) =

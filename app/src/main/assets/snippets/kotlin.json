@@ -1,0 +1,211 @@
+{
+	"Function": {
+		"prefix": "fun",
+		"body": [
+			"fun ${1:name}(${2}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Function with a value": {
+		"prefix": "funr",
+		"body": [
+			"fun ${1:name}(${2}): ${3:Int} {",
+			"\treturn $0",
+			"}"
+		]
+	},
+	"Suspend function": {
+		"prefix": "suspend",
+		"body": [
+			"suspend fun ${1:name}(${2}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Main": {
+		"prefix": "main",
+		"body": [
+			"fun main() {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Class": {
+		"prefix": "class",
+		"body": [
+			"class ${1:Name}(${2}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Data class": {
+		"prefix": "data",
+		"body": [
+			"data class ${1:Name}(val ${2:name}: ${3:String})$0"
+		]
+	},
+	"Interface": {
+		"prefix": "interface",
+		"body": [
+			"interface ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Object": {
+		"prefix": "object",
+		"body": [
+			"object ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Companion object": {
+		"prefix": "companion",
+		"body": [
+			"companion object {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Enum class": {
+		"prefix": "enum",
+		"body": [
+			"enum class ${1:Name} { ${2:First} }$0"
+		]
+	},
+	"Sealed interface": {
+		"prefix": "sealed",
+		"body": [
+			"sealed interface ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$2",
+			"} else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"When": {
+		"prefix": "when",
+		"body": [
+			"when (${1:value}) {",
+			"\t${2:case} -> $0",
+			"\telse -> {}",
+			"}"
+		]
+	},
+	"For": {
+		"prefix": "for",
+		"body": [
+			"for (${1:item} in ${2:items}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For with a counter": {
+		"prefix": "fori",
+		"body": [
+			"for (${1:i} in 0 until ${2:count}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Try": {
+		"prefix": "try",
+		"body": [
+			"try {",
+			"\t$1",
+			"} catch (${2:error}: ${3:Exception}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Print": {
+		"prefix": "println",
+		"body": [
+			"println($0)"
+		]
+	},
+	"Value": {
+		"prefix": "val",
+		"body": [
+			"val ${1:name} = $0"
+		]
+	},
+	"Variable": {
+		"prefix": "var",
+		"body": [
+			"var ${1:name} = $0"
+		]
+	},
+	"Lazy value": {
+		"prefix": "lazy",
+		"body": [
+			"val ${1:name} by lazy { $0 }"
+		]
+	},
+	"Composable": {
+		"prefix": "composable",
+		"body": [
+			"@Composable",
+			"fun ${1:Name}(modifier: Modifier = Modifier) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Remember state": {
+		"prefix": "remember",
+		"body": [
+			"var ${1:name} by remember { mutableStateOf(${2:\"\"}) }$0"
+		]
+	},
+	"Launched effect": {
+		"prefix": "launchedeffect",
+		"body": [
+			"LaunchedEffect(${1:Unit}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Launch": {
+		"prefix": "launch",
+		"body": [
+			"${1:scope}.launch {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Test": {
+		"prefix": "test",
+		"body": [
+			"@Test",
+			"fun ${1:name}() {",
+			"\t$0",
+			"}"
+		]
+	}
+}

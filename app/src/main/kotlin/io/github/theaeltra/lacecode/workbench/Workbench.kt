@@ -30,6 +30,7 @@ import io.github.theaeltra.lacecode.extension.ExtensionStore
 import io.github.theaeltra.lacecode.extension.LanguageRules
 import io.github.theaeltra.lacecode.extension.OpenVsx
 import io.github.theaeltra.lacecode.extension.Snippet
+import io.github.theaeltra.lacecode.extension.builtInSnippets
 import io.github.theaeltra.lacecode.extension.snippetAtEnd
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
@@ -135,7 +136,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         onChosen = { settings.set(settingsOf(it)) },
     )
     val iconThemes = IconThemes(scope, Dispatchers.IO, notices) { settings.set(Settings.IconTheme, it.orEmpty()) }
-    val languages = Languages(Dispatchers.IO) { readLanguage() }
+    val languages = Languages(
+        worker = Dispatchers.IO,
+        builtIn = { language ->
+            builtInSnippets(language) { context.assets.open(it).use { file -> file.readBytes().decodeToString() } }
+        },
+        onChanged = { readLanguage() },
+    )
     val extensions = Extensions(
         scope = scope,
         worker = Dispatchers.IO,
@@ -202,6 +209,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view = { view },
         file = { shown },
         servers = { project?.servers },
+        language = { language },
         snippets = { snippets },
         isAutomatic = { settings.values[Settings.QuickSuggestions] },
         variables = ::variablesFor,
@@ -384,6 +392,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             usesServers = { isConnected && settings.values[Settings.LanguageServers] },
             processOfHost = { (hostState.connection as? Connection.Connected)?.info?.pid },
             languageOf = languages::languageOf,
+            home = { state.home },
             storage = files,
             notices = notices,
             disk = disk,

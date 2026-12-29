@@ -1,0 +1,124 @@
+{
+	"Main": {
+		"prefix": "main",
+		"body": [
+			"void main() {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Class": {
+		"prefix": "class",
+		"body": [
+			"class ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Function": {
+		"prefix": "fun",
+		"body": [
+			"${1:void} ${2:name}(${3}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$2",
+			"} else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For": {
+		"prefix": "for",
+		"body": [
+			"for (var ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For in": {
+		"prefix": "forin",
+		"body": [
+			"for (final ${1:item} in ${2:items}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Switch": {
+		"prefix": "switch",
+		"body": [
+			"switch (${1:value}) {",
+			"\tcase ${2:first}:",
+			"\t\t$0",
+			"}"
+		]
+	},
+	"Try": {
+		"prefix": "try",
+		"body": [
+			"try {",
+			"\t$1",
+			"} catch (${2:error}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Print": {
+		"prefix": "print",
+		"body": [
+			"print($0);"
+		]
+	},
+	"Stateless widget": {
+		"prefix": "stless",
+		"body": [
+			"class ${1:Name} extends StatelessWidget {",
+			"\tconst ${1:Name}({super.key});",
+			"",
+			"\t@override",
+			"\tWidget build(BuildContext context) {",
+			"\t\treturn ${0:const Placeholder()};",
+			"\t}",
+			"}"
+		]
+	},
+	"Stateful widget": {
+		"prefix": "stful",
+		"body": [
+			"class ${1:Name} extends StatefulWidget {",
+			"\tconst ${1:Name}({super.key});",
+			"",
+			"\t@override",
+			"\tState<${1:Name}> createState() => _${1:Name}State();",
+			"}",
+			"",
+			"class _${1:Name}State extends State<${1:Name}> {",
+			"\t@override",
+			"\tWidget build(BuildContext context) {",
+			"\t\treturn ${0:const Placeholder()};",
+			"\t}",
+			"}"
+		]
+	}
+}

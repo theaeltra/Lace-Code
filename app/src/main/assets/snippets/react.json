@@ -1,0 +1,194 @@
+{
+	"Arrow component with export default": {
+		"prefix": "rafce",
+		"body": [
+			"const ${1:${TM_FILENAME_BASE}} = () => {",
+			"\treturn (",
+			"\t\t<div>$0</div>",
+			"\t)",
+			"}",
+			"",
+			"export default ${1:${TM_FILENAME_BASE}}"
+		]
+	},
+	"Arrow component": {
+		"prefix": "rafc",
+		"body": [
+			"export const ${1:${TM_FILENAME_BASE}} = () => {",
+			"\treturn (",
+			"\t\t<div>$0</div>",
+			"\t)",
+			"}"
+		]
+	},
+	"Function component with export default": {
+		"prefix": "rfce",
+		"body": [
+			"function ${1:${TM_FILENAME_BASE}}() {",
+			"\treturn (",
+			"\t\t<div>$0</div>",
+			"\t)",
+			"}",
+			"",
+			"export default ${1:${TM_FILENAME_BASE}}"
+		]
+	},
+	"Function component": {
+		"prefix": "rfc",
+		"body": [
+			"export default function ${1:${TM_FILENAME_BASE}}() {",
+			"\treturn (",
+			"\t\t<div>$0</div>",
+			"\t)",
+			"}"
+		]
+	},
+	"State": {
+		"prefix": [
+			"useState",
+			"ust"
+		],
+		"body": [
+			"const [${1:state}, set${2:State}] = useState(${3:null})$0"
+		]
+	},
+	"Effect": {
+		"prefix": [
+			"useEffect",
+			"uef"
+		],
+		"body": [
+			"useEffect(() => {",
+			"\t$0",
+			"}, [$1])"
+		]
+	},
+	"Effect with a clean-up": {
+		"prefix": "useEffectReturn",
+		"body": [
+			"useEffect(() => {",
+			"\t$0",
+			"",
+			"\treturn () => {",
+			"\t\t$2",
+			"\t}",
+			"}, [$1])"
+		]
+	},
+	"Reference": {
+		"prefix": [
+			"useRef",
+			"urf"
+		],
+		"body": [
+			"const ${1:ref} = useRef(${2:null})$0"
+		]
+	},
+	"Memo": {
+		"prefix": [
+			"useMemo",
+			"ume"
+		],
+		"body": [
+			"const ${1:value} = useMemo(() => $0, [$2])"
+		]
+	},
+	"Callback": {
+		"prefix": [
+			"useCallback",
+			"ucb"
+		],
+		"body": [
+			"const ${1:name} = useCallback(($2) => {",
+			"\t$0",
+			"}, [$3])"
+		]
+	},
+	"Context": {
+		"prefix": [
+			"useContext",
+			"uct"
+		],
+		"body": [
+			"const ${1:value} = useContext(${0:Context})"
+		]
+	},
+	"Reducer": {
+		"prefix": "useReducer",
+		"body": [
+			"const [${1:state}, ${2:dispatch}] = useReducer(${3:reducer}, ${4:initial})$0"
+		]
+	},
+	"Import React": {
+		"prefix": "imr",
+		"body": [
+			"import React from 'react'$0"
+		]
+	},
+	"Import from React": {
+		"prefix": "imrs",
+		"body": [
+			"import { ${1:useState} } from 'react'$0"
+		]
+	},
+	"Map to elements": {
+		"prefix": "mapel",
+		"body": [
+			"{${1:items}.map((${2:item}) => (",
+			"\t<${3:div} key={${2:item}.${4:id}}>$0</${3:div}>",
+			"))}"
+		]
+	},
+	"Shown on a condition": {
+		"prefix": "condel",
+		"body": [
+			"{${1:condition} && ($0)}"
+		]
+	},
+	"div": {
+		"prefix": "div",
+		"body": [
+			"<div className=\"$1\">$0</div>"
+		]
+	},
+	"span": {
+		"prefix": "span",
+		"body": [
+			"<span className=\"$1\">$0</span>"
+		]
+	},
+	"button": {
+		"prefix": "button",
+		"body": [
+			"<button onClick={$1}>$0</button>"
+		]
+	},
+	"img": {
+		"prefix": "img",
+		"body": [
+			"<img src={$1} alt=\"$2\" />$0"
+		]
+	},
+	"input": {
+		"prefix": "input",
+		"body": [
+			"<input value={$1} onChange={$2} />$0"
+		]
+	},
+	"section": {
+		"prefix": "section",
+		"body": [
+			"<section className=\"$1\">",
+			"\t$0",
+			"</section>"
+		]
+	},
+	"form": {
+		"prefix": "form",
+		"body": [
+			"<form onSubmit={$1}>",
+			"\t$0",
+			"</form>"
+		]
+	}
+}

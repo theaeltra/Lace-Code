@@ -105,6 +105,9 @@ internal object NativeEditor {
     /** The next [takeChanges] gives the whole text again. */
     external fun forgetChanges(handle: Long)
 
+    /** Whether the text right before the cursor is in a string or a comment. */
+    external fun isInQuotes(handle: Long): Boolean
+
     /** Five numbers each: start line and column, end line and column, kind. False for another version. */
     external fun setProblems(handle: Long, version: Long, problems: IntArray): Boolean
 

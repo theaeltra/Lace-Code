@@ -39,7 +39,10 @@ internal data class ScrollPlace(val position: Int, val hidden: Int, val x: Int)
  * The document keeps the text and the grid, this view keeps the scroll position.
  */
 @SuppressLint("ViewConstructor")
-internal class EditorView(context: Context, colors: WorkbenchColors, tokens: TokenColors) : View(context), KeyTarget {
+internal class EditorView(context: Context, colors: WorkbenchColors, tokens: TokenColors) :
+    View(context),
+    KeyTarget,
+    SuggestionHost {
     private val painter = EditorPainter(context, colors, tokens)
     private val inputMethods = context.getSystemService(InputMethodManager::class.java)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -201,7 +204,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         }
     }
 
-    val rowHeight get() = painter.rowHeight
+    override val rowHeight get() = painter.rowHeight
+    override val shownHeight get() = height
+    override val typedText get() = document
     val hasScrollbar get() = maxOffsetY > 0 && SystemClock.uptimeMillis() < scrollbarUntil
 
     init {
@@ -402,9 +407,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
         return true
     }
 
-    fun xOf(column: Int) = textLeft + column * painter.cell
+    override fun xOf(column: Int) = textLeft + column * painter.cell
 
-    fun topOf(row: Int) = (row * rowHeight - offsetY).toFloat()
+    override fun topOf(row: Int) = (row * rowHeight - offsetY).toFloat()
 
     fun scrollToFraction(fraction: Float) {
         moveBy(0, (maxOffsetY * fraction.coerceIn(0f, 1f)).toInt() - offsetY)
@@ -419,7 +424,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     // Changes
 
     /** Every change of the text or the selection goes through here. */
-    fun edit(follow: Boolean, action: () -> Unit) {
+    override fun edit(follow: Boolean, action: () -> Unit) {
         val document = document ?: return
         val start = System.nanoTime()
         val version = document.version

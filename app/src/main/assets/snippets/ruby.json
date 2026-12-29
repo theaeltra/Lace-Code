@@ -1,0 +1,115 @@
+{
+	"Method": {
+		"prefix": "def",
+		"body": [
+			"def ${1:name}",
+			"\t$0",
+			"end"
+		]
+	},
+	"Class": {
+		"prefix": "class",
+		"body": [
+			"class ${1:Name}",
+			"\tdef initialize(${2})",
+			"\t\t$0",
+			"\tend",
+			"end"
+		]
+	},
+	"Module": {
+		"prefix": "module",
+		"body": [
+			"module ${1:Name}",
+			"\t$0",
+			"end"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if ${1:condition}",
+			"\t$0",
+			"end"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if ${1:condition}",
+			"\t$2",
+			"else",
+			"\t$0",
+			"end"
+		]
+	},
+	"Unless": {
+		"prefix": "unless",
+		"body": [
+			"unless ${1:condition}",
+			"\t$0",
+			"end"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while ${1:condition}",
+			"\t$0",
+			"end"
+		]
+	},
+	"Each": {
+		"prefix": "each",
+		"body": [
+			"${1:items}.each do |${2:item}|",
+			"\t$0",
+			"end"
+		]
+	},
+	"Case": {
+		"prefix": "case",
+		"body": [
+			"case ${1:value}",
+			"when ${2:first}",
+			"\t$0",
+			"end"
+		]
+	},
+	"Begin": {
+		"prefix": "begin",
+		"body": [
+			"begin",
+			"\t$1",
+			"rescue ${2:StandardError} => ${3:error}",
+			"\t$0",
+			"end"
+		]
+	},
+	"Block": {
+		"prefix": "do",
+		"body": [
+			"do |${1:item}|",
+			"\t$0",
+			"end"
+		]
+	},
+	"Accessor": {
+		"prefix": "attr",
+		"body": [
+			"attr_accessor :${0:name}"
+		]
+	},
+	"Print": {
+		"prefix": "puts",
+		"body": [
+			"puts $0"
+		]
+	},
+	"Require": {
+		"prefix": "req",
+		"body": [
+			"require \"${0:name}\""
+		]
+	}
+}

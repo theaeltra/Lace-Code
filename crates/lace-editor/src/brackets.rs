@@ -23,6 +23,13 @@ impl Document {
         Some(span.style)
     }
 
+    /// Whether the text right before the cursor is in a string or a comment.
+    pub fn is_in_quotes(&self) -> bool {
+        let head = self.selection.head;
+        let line = self.buffer.line_start(self.buffer.line_of(head));
+        head > line && self.is_quoted(CharPos(head.0 - 1))
+    }
+
     pub(crate) fn is_quoted(&self, pos: CharPos) -> bool {
         matches!(
             self.style_at(pos),

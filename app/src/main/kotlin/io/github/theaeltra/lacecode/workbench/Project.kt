@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.host.Changes
 import io.github.theaeltra.lacecode.host.HostAgents
+import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostGit
 import io.github.theaeltra.lacecode.host.HostLanguages
@@ -38,6 +39,8 @@ internal class Project(
     usesServers: () -> Boolean,
     processOfHost: () -> Long?,
     languageOf: (fileName: String) -> String?,
+    /** The home folder of Termux, once it is known. */
+    private val home: () -> HostPath?,
     private val storage: ProjectStorage,
     notices: Notices,
     private val disk: CoroutineContext,
@@ -85,8 +88,20 @@ internal class Project(
         isAllowed = { isTrusted() && usesServers() },
         processOfHost = processOfHost,
         languageOf = languageOf,
+        findPackage = { names -> findPackage(names) },
     )
     val edits = LanguageEdits(scope, root, files, editors, notices, servers::told)
+
+    private suspend fun findPackage(names: List<String>): HostPath? {
+        val packages = home()?.parent?.let { HostPath("${it.text}/usr/lib/node_modules") } ?: return null
+        return names.map { HostPath("${packages.text}/$it") }.firstOrNull {
+            try {
+                files.isFile(it)
+            } catch (_: HostException) {
+                false
+            }
+        }
+    }
 
     /** Only settings that start no program are taken from here. */
     val settingsFile = root.child(".vscode").child("settings.json")

@@ -1,0 +1,182 @@
+{
+	"Main": {
+		"prefix": "main",
+		"body": [
+			"public static void main(String[] args) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Main (psvm)": {
+		"prefix": "psvm",
+		"body": [
+			"public static void main(String[] args) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Class": {
+		"prefix": "class",
+		"body": [
+			"public class ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Interface": {
+		"prefix": "interface",
+		"body": [
+			"public interface ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Enum": {
+		"prefix": "enum",
+		"body": [
+			"public enum ${1:Name} {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Record": {
+		"prefix": "record",
+		"body": [
+			"public record ${1:Name}(${2:String name}) {}$0"
+		]
+	},
+	"Method": {
+		"prefix": "method",
+		"body": [
+			"${1:public} ${2:void} ${3:name}(${4}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Constructor": {
+		"prefix": "ctor",
+		"body": [
+			"public ${1:Name}(${2}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Print a line": {
+		"prefix": [
+			"sout",
+			"sysout"
+		],
+		"body": [
+			"System.out.println($0);"
+		]
+	},
+	"Print an error": {
+		"prefix": "serr",
+		"body": [
+			"System.err.println($0);"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if (${1:condition}) {",
+			"\t$2",
+			"} else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Else": {
+		"prefix": "else",
+		"body": [
+			"else {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For": {
+		"prefix": "fori",
+		"body": [
+			"for (int ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"For each": {
+		"prefix": [
+			"foreach",
+			"for"
+		],
+		"body": [
+			"for (${1:String} ${2:item} : ${3:items}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while (${1:condition}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Do while": {
+		"prefix": "dowhile",
+		"body": [
+			"do {",
+			"\t$0",
+			"} while (${1:condition});"
+		]
+	},
+	"Switch": {
+		"prefix": "switch",
+		"body": [
+			"switch (${1:value}) {",
+			"\tcase ${2:first} -> $0;",
+			"\tdefault -> {}",
+			"}"
+		]
+	},
+	"Try": {
+		"prefix": "trycatch",
+		"body": [
+			"try {",
+			"\t$1",
+			"} catch (${2:Exception} ${3:error}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Try with a resource": {
+		"prefix": "tryresource",
+		"body": [
+			"try (${1:resource}) {",
+			"\t$0",
+			"}"
+		]
+	},
+	"New": {
+		"prefix": "new",
+		"body": [
+			"${1:Object} ${2:name} = new ${1:Object}($3);$0"
+		]
+	},
+	"Test": {
+		"prefix": "test",
+		"body": [
+			"@Test",
+			"void ${1:name}() {",
+			"\t$0",
+			"}"
+		]
+	}
+}

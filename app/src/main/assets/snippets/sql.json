@@ -1,0 +1,92 @@
+{
+	"Select": {
+		"prefix": [
+			"select",
+			"SELECT"
+		],
+		"body": [
+			"SELECT ${1:*}",
+			"FROM ${2:table}",
+			"WHERE ${3:condition};$0"
+		]
+	},
+	"Insert": {
+		"prefix": [
+			"insert",
+			"INSERT"
+		],
+		"body": [
+			"INSERT INTO ${1:table} (${2:columns})",
+			"VALUES (${3:values});$0"
+		]
+	},
+	"Update": {
+		"prefix": [
+			"update",
+			"UPDATE"
+		],
+		"body": [
+			"UPDATE ${1:table}",
+			"SET ${2:column} = ${3:value}",
+			"WHERE ${4:condition};$0"
+		]
+	},
+	"Delete": {
+		"prefix": [
+			"delete",
+			"DELETE"
+		],
+		"body": [
+			"DELETE FROM ${1:table}",
+			"WHERE ${2:condition};$0"
+		]
+	},
+	"Create a table": {
+		"prefix": [
+			"create",
+			"CREATE"
+		],
+		"body": [
+			"CREATE TABLE ${1:name} (",
+			"\tid INTEGER PRIMARY KEY,",
+			"\t${2:column} ${3:TEXT} NOT NULL",
+			");$0"
+		]
+	},
+	"Add a column": {
+		"prefix": [
+			"alter",
+			"ALTER"
+		],
+		"body": [
+			"ALTER TABLE ${1:table} ADD COLUMN ${2:column} ${3:TEXT};$0"
+		]
+	},
+	"Join": {
+		"prefix": [
+			"join",
+			"JOIN"
+		],
+		"body": [
+			"JOIN ${1:table} ON ${2:a.id} = ${3:b.a_id}$0"
+		]
+	},
+	"Left join": {
+		"prefix": [
+			"leftjoin",
+			"LEFT"
+		],
+		"body": [
+			"LEFT JOIN ${1:table} ON ${2:a.id} = ${3:b.a_id}$0"
+		]
+	},
+	"Create an index": {
+		"prefix": [
+			"index",
+			"INDEX"
+		],
+		"body": [
+			"CREATE INDEX ${1:name} ON ${2:table} (${3:column});$0"
+		]
+	}
+}

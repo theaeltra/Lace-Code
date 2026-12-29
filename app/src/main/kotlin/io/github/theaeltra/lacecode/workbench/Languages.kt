@@ -16,11 +16,16 @@ import kotlinx.coroutines.withContext
 
 internal const val PLAIN_TEXT = "plaintext"
 
-/** What the installed extensions say about one language. */
+/** What Lace and the installed extensions know about one language. */
 internal class LanguageParts(val rules: LanguageRules = LanguageRules(), val snippets: List<Snippet> = emptyList())
 
 /** Languages, snippets, comments, and pairs of the installed extensions. Only for the main thread. */
-internal class Languages(private val worker: CoroutineContext, private val onChanged: () -> Unit) {
+internal class Languages(
+    private val worker: CoroutineContext,
+    /** The snippets that come with Lace. */
+    private val builtIn: (language: String) -> List<Snippet> = { emptyList() },
+    private val onChanged: () -> Unit,
+) {
     /** Changes with the extensions, so that names can be looked up again. */
     var names by mutableStateOf(FileNames(emptyList()))
         private set
@@ -56,10 +61,10 @@ internal class Languages(private val worker: CoroutineContext, private val onCha
                 .distinctBy { it.path }
                 .flatMap { attempt { readSnippets(extension.text(it.path)) }.orEmpty() }
         }
-        return LanguageParts(
-            rules = rules ?: LanguageRules(),
-            snippets = snippets.filter { it.languages.isEmpty() || language in it.languages },
-        )
+        // Those of extensions come first, and hide the same ones of Lace.
+        val all = snippets.filter { it.languages.isEmpty() || language in it.languages } +
+            attempt { builtIn(language) }.orEmpty()
+        return LanguageParts(rules = rules ?: LanguageRules(), snippets = all.distinctBy { it.prefixes to it.body })
     }
 
     /** One broken file does not take the others along. */

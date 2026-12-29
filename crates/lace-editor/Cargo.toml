@@ -27,3 +27,4 @@ unicode-width = "0.2.3"
 
 [dev-dependencies]
 fastrand = "2.5.0"
+serde_json = "1"

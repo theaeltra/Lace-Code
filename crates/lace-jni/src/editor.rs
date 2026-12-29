@@ -949,6 +949,19 @@ fn take_changes<'local>(
 
 const _: NativeMethod = native_method! {
     java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn is_in_quotes(handle: jlong) -> jboolean,
+};
+
+fn is_in_quotes<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> Result<jboolean> {
+    Ok(with(handle, |document| document.is_in_quotes()))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
     extern fn forget_changes(handle: jlong),
 };
 

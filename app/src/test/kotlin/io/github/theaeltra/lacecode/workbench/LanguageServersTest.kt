@@ -49,6 +49,9 @@ private class FakeLanguages : HostLanguages {
     /** What it answers to `initialize` instead of its abilities. */
     var refusal: String? = null
 
+    /** Whether it answers once it is told about another TypeScript. */
+    var takesSpare = false
+
     override suspend fun find(programs: List<String>) = programs.toSet()
 
     override suspend fun run(
@@ -80,7 +83,8 @@ private class FakeLanguages : HostLanguages {
         if (method == "exit") run.end.complete(ServerEnd())
         if (!message.has("id")) return
         val answer = JSONObject().put("id", message.get("id"))
-        val refusal = refusal
+        val hasSpare = message.optJSONObject("params")?.optJSONObject("initializationOptions")?.has("tsserver") == true
+        val refusal = refusal.takeUnless { takesSpare && hasSpare }
         when {
             method != "initialize" -> answer.put("result", JSONObject().put("method", method))
             refusal != null -> answer.put("error", JSONObject().put("code", -32603).put("message", refusal))
@@ -106,6 +110,7 @@ class LanguageServersTest {
     private val host = FakeLanguages()
     private val storage by lazy { AppStorage(folder.root).project(HostPath("/p")) }
     private var isAllowed = true
+    private var spare: HostPath? = null
 
     @After
     fun stop() = disk.close()
@@ -136,6 +141,7 @@ class LanguageServersTest {
             isAllowed = { isAllowed },
             processOfHost = { 7 },
             languageOf = { if (it.endsWith(".rs")) "rust" else null },
+            findPackage = { spare },
         )
         try {
             editors.restore(storage.session())
@@ -163,6 +169,17 @@ class LanguageServersTest {
         val change = run.sent[3].getJSONObject("params")
         assertEquals("one two three", change.getJSONArray("contentChanges").getJSONObject(0).getString("text"))
         assertEquals(text.version, change.getJSONObject("textDocument").getLong("version"))
+    }
+
+    @Test
+    fun anotherTypeScriptIsUsedWhenTheUsualOneIsMissing() = run {
+        host.refusal = "no TypeScript"
+        host.takesSpare = true
+        spare = HostPath("/usr/tsserver.js")
+        ready()
+        assertEquals(1, host.runs.size)
+        val options = host.runs.single().sent[1].getJSONObject("params").getJSONObject("initializationOptions")
+        assertEquals("/usr/tsserver.js", options.getJSONObject("tsserver").getString("path"))
     }
 
     @Test

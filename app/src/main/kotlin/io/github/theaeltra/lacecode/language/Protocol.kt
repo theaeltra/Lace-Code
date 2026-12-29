@@ -106,7 +106,7 @@ internal data class Suggestion(
     val span: Span? = null,
     val edits: JSONArray? = null,
     val isPreselected: Boolean = false,
-    /** As the server sent it. Null for a snippet of an extension. */
+    /** As the server sent it. Null for one of Lace or an extension. */
     val raw: JSONObject? = null,
 )
 

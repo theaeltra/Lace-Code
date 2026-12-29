@@ -12,6 +12,8 @@ internal class KnownServer(
     val install: String,
     /** The `initializationOptions`, as JSON. */
     private val options: String? = null,
+    /** Older TypeScript programs that other servers bring along, below the folder of the global Node packages. */
+    val spares: List<String> = emptyList(),
 ) {
     val id get() = command.first()
 
@@ -27,6 +29,8 @@ internal val KNOWN_SERVERS = listOf(
         languages = setOf("javascript", "javascriptreact", "typescript", "typescriptreact"),
         // Version 7 has no program for Android, and the server needs an older one.
         install = "$NODE typescript@6 typescript-language-server",
+        spares = listOf("vscode-langservers-extracted", "typescript-language-server")
+            .map { "$it/node_modules/typescript/lib/tsserver.js" },
     ),
     KnownServer(
         name = "clangd",

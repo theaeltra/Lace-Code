@@ -209,6 +209,7 @@ After a move or delete, show Undo for 8 seconds.
 ### Language help
 
 - Suggestions appear in a list below the cursor's line, or above it when there is no room. It shows up to five rows and never covers the line being typed. A tap, Enter, or Tab takes one. Enter only takes a suggestion that changes the text, so a finished word still gets its new line.
+- The list also works without a language server and in folders that are not trusted: Lace brings snippets for the common languages, keywords, and the words of the file. Keywords and words leave the list when a server answers. Strings, comments, and Markdown stay quiet unless the list is asked for with Ctrl+Space.
 - A line above the cursor shows the call being typed, with the current parameter marked.
 - Problems are wavy underlines in the severity's color. The status bar shows the message at the cursor, and otherwise the counts. The Problems sheet lists all of them, with an icon per severity.
 - Info, Go to Definition, and Quick Fix are in the long press menu, because there is no hover.

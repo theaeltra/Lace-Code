@@ -81,6 +81,8 @@ internal class LanguageServers(
     private val isAllowed: () -> Boolean,
     private val processOfHost: () -> Long?,
     private val languageOf: (fileName: String) -> String?,
+    /** The first of these paths below the global Node packages that is there. */
+    private val findPackage: suspend (List<String>) -> HostPath? = { null },
 ) {
     private val servers = mutableStateMapOf<String, LanguageServer>()
 
@@ -243,7 +245,16 @@ internal class LanguageServers(
             .put("capabilities", clientCapabilities())
             .putOpt("initializationOptions", server.known.options())
         val answer = try {
-            rpc.request("initialize", params)
+            try {
+                rpc.request("initialize", params)
+            } catch (error: RpcFailure) {
+                val spare = error.takeIf { it.code != RpcFailure.GONE }?.let { findPackage(server.known.spares) }
+                    ?: throw error
+                // The project and Termux have no TypeScript that works, but another server brought one.
+                val options = server.known.options() ?: JSONObject()
+                options.put("tsserver", JSONObject().put("path", spare.text))
+                rpc.request("initialize", params.put("initializationOptions", options))
+            }
         } catch (error: RpcFailure) {
             if (error.code != RpcFailure.GONE) {
                 fail(server, error.message)

@@ -1,0 +1,130 @@
+{
+	"Bash script": {
+		"prefix": [
+			"bash",
+			"shebang"
+		],
+		"body": [
+			"#!/usr/bin/env bash",
+			"set -euo pipefail",
+			"",
+			"$0"
+		]
+	},
+	"If": {
+		"prefix": "if",
+		"body": [
+			"if [[ ${1:condition} ]]; then",
+			"\t$0",
+			"fi"
+		]
+	},
+	"If else": {
+		"prefix": "ifelse",
+		"body": [
+			"if [[ ${1:condition} ]]; then",
+			"\t$2",
+			"else",
+			"\t$0",
+			"fi"
+		]
+	},
+	"Else if": {
+		"prefix": "elif",
+		"body": [
+			"elif [[ ${1:condition} ]]; then",
+			"\t$0"
+		]
+	},
+	"For": {
+		"prefix": "for",
+		"body": [
+			"for ${1:item} in ${2:list}; do",
+			"\t$0",
+			"done"
+		]
+	},
+	"For with a counter": {
+		"prefix": "fori",
+		"body": [
+			"for ((${1:i} = 0; ${1:i} < ${2:10}; ${1:i}++)); do",
+			"\t$0",
+			"done"
+		]
+	},
+	"While": {
+		"prefix": "while",
+		"body": [
+			"while [[ ${1:condition} ]]; do",
+			"\t$0",
+			"done"
+		]
+	},
+	"Until": {
+		"prefix": "until",
+		"body": [
+			"until [[ ${1:condition} ]]; do",
+			"\t$0",
+			"done"
+		]
+	},
+	"Read lines": {
+		"prefix": "readlines",
+		"body": [
+			"while IFS= read -r ${1:line}; do",
+			"\t$0",
+			"done < ${2:file}"
+		]
+	},
+	"Function": {
+		"prefix": [
+			"function",
+			"fun"
+		],
+		"body": [
+			"${1:name}() {",
+			"\t$0",
+			"}"
+		]
+	},
+	"Case": {
+		"prefix": "case",
+		"body": [
+			"case ${1:\"\\$1\"} in",
+			"\t${2:start})",
+			"\t\t$0",
+			"\t\t;;",
+			"\t*)",
+			"\t\t;;",
+			"esac"
+		]
+	},
+	"Print": {
+		"prefix": "echo",
+		"body": [
+			"echo \"$0\""
+		]
+	},
+	"Exists a file": {
+		"prefix": "iffile",
+		"body": [
+			"if [[ -f ${1:file} ]]; then",
+			"\t$0",
+			"fi"
+		]
+	},
+	"Exists a folder": {
+		"prefix": "ifdir",
+		"body": [
+			"if [[ -d ${1:folder} ]]; then",
+			"\t$0",
+			"fi"
+		]
+	},
+	"Output of a command": {
+		"prefix": "sub",
+		"body": [
+			"\\$(${0:command})"
+		]
+	}
+}

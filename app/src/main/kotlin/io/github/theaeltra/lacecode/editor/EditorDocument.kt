@@ -68,7 +68,7 @@ internal interface EditedText : AutoCloseable {
 }
 
 /** An open text. Only for the main thread, except [open]. */
-internal class EditorDocument private constructor(private val handle: Long) : EditedText {
+internal class EditorDocument private constructor(private val handle: Long) : TypedText {
     private val state = LongArray(24)
     private val place = IntArray(2)
     private val rowText = arrayOfNulls<String>(1)
@@ -95,7 +95,7 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
     override val head get() = state[3].toInt()
     val selectionStart get() = minOf(anchor, head)
     val selectionEnd get() = maxOf(anchor, head)
-    val hasSelection get() = anchor != head
+    override val hasSelection get() = anchor != head
 
     /** -1 when nothing is being composed. */
     val composingStart get() = state[4].toInt()
@@ -103,8 +103,8 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
     val rowCount get() = state[6].toInt()
     val width get() = state[7].toInt()
     val lineCount get() = state[8].toInt()
-    val caretRow get() = state[9].toInt()
-    val caretColumn get() = state[10].toInt()
+    override val caretRow get() = state[9].toInt()
+    override val caretColumn get() = state[10].toInt()
     override val isSaved get() = state[11] != 0L
     val canUndo get() = state[12] != 0L
     val canRedo get() = state[13] != 0L
@@ -112,7 +112,7 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     /** Cells of one indentation step. */
     val indentWidth get() = state[15].toInt()
-    val cursorCount get() = state[16].toInt()
+    override val cursorCount get() = state[16].toInt()
     val matchCount get() = state[17].toInt()
 
     /** The selected match, or -1. */
@@ -238,7 +238,9 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     fun selectedText() = NativeEditor.selectedText(handle)
 
-    fun textBefore(length: Int) = NativeEditor.textBefore(handle, length)
+    override fun textBefore(length: Int): String = NativeEditor.textBefore(handle, length)
+
+    override val isInQuotes get() = NativeEditor.isInQuotes(handle)
 
     fun textAfter(length: Int) = NativeEditor.textAfter(handle, length)
 
@@ -282,18 +284,25 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
     }
 
     /** Puts a suggestion in place of the text from [start] to [end], with [edits] elsewhere, as one undo step. */
-    fun complete(start: Int, end: Int, text: String, isSnippet: Boolean, edits: JSONArray?, variables: JSONObject) =
+    override fun complete(
+        start: Int,
+        end: Int,
+        text: String,
+        isSnippet: Boolean,
+        edits: JSONArray?,
+        variables: JSONObject,
+    ) =
         change {
             val more = (edits ?: JSONArray()).toString()
             NativeEditor.complete(handle, start, end, text, isSnippet, more, variables.toString())
         }
 
-    fun pointOf(position: Int): Point {
+    override fun pointOf(position: Int): Point {
         val point = NativeEditor.pointOf(handle, position)
         return Point((point shr 32).toInt(), point.toInt())
     }
 
-    fun atPoint(point: Point) = NativeEditor.atPoint(handle, point.line, point.character)
+    override fun atPoint(point: Point) = NativeEditor.atPoint(handle, point.line, point.character)
 
     fun setOptions(options: EditorOptions) = change {
         NativeEditor.setOptions(handle, options.tab, options.spaces, options.detect, options.autoClose)
