@@ -69,6 +69,7 @@ private val ItemMenu = listOf(
     "explorer.download",
     "lace.copySelectedPath",
     "lace.copySelectedRelativePath",
+    "lace.extensionActionsForFile",
 )
 
 private val SideViews = listOf(
@@ -76,6 +77,7 @@ private val SideViews = listOf(
     Triple(SideView.Search, Codicon.Search, R.string.search),
     Triple(SideView.SourceControl, Codicon.SourceControl, R.string.source_control),
     Triple(SideView.Extensions, Codicon.Extensions, R.string.extensions),
+    Triple(SideView.Panels, Codicon.Panels, R.string.extension_views),
 )
 
 @Composable
@@ -94,6 +96,8 @@ internal fun ActivityBar(workbench: Workbench) {
             },
     ) {
         for ((view, icon, label) in SideViews) {
+            // Only there while an extension has panels.
+            if (view == SideView.Panels && workbench.project?.extensionHost?.trees?.views.isNullOrEmpty()) continue
             val isShown = isSideBarShown && workbench.sideView == view
             Box {
                 IconAction(

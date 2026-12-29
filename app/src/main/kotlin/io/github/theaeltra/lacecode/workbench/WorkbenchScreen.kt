@@ -288,6 +288,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                     "editor.action.startFindReplaceAction",
                     "editor.action.toggleWordWrap",
                     "git.openChange",
+                    "lace.extensionActions",
                     "copyFilePath",
                     "lace.shareFile",
                     "workbench.action.closeActiveEditor",
@@ -503,6 +504,7 @@ private class SideLists {
     val search = LazyListState()
     val sourceControl = LazyListState()
     val extensions = LazyListState()
+    val panels = LazyListState()
 }
 
 @Composable
@@ -512,5 +514,6 @@ private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, mo
         SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
         SideView.SourceControl -> SourceControlPane(workbench, project, lists.sourceControl, modifier)
         SideView.Extensions -> ExtensionsPane(workbench, lists.extensions, modifier)
+        SideView.Panels -> ExtensionViewsPane(project.extensionHost, lists.panels, modifier)
     }
 }

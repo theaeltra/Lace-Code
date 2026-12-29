@@ -823,4 +823,11 @@
     <string name="setting_format_on_save_help">Memakai formatter utama, atau satu-satunya yang ada.</string>
     <string name="setting_fix_on_save">Perbaiki saat menyimpan</string>
     <string name="setting_fix_on_save_help">Linter seperti ESLint memperbaiki yang bisa diperbaiki.</string>
+    <string name="extension_views">Panel extension</string>
+    <string name="no_extension_views">Tidak ada extension berjalan yang punya panel di sini.</string>
+    <string name="nothing_here">Tidak ada yang ditampilkan.</string>
+    <string name="loading">Memuat…</string>
+    <string name="refresh_view">Muat ulang panel</string>
+    <string name="extension_actions">Aksi extension…</string>
+    <string name="extension_menu_empty">Tidak ada extension yang menawarkan aksi di sini.</string>
 </resources>

@@ -109,6 +109,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         width: Float,
         height: Float,
         cursors: Boolean,
+        notes: Map<Int, List<LineNote>>,
     ) {
         canvas.drawColor(background)
         val data = document.rows
@@ -124,7 +125,8 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         var y = top
         var i = 0
         while (i + ROW <= data.size) {
-            if (data[i] == caretLine) fill(canvas, currentLine, gutter - caretWidth, y, width, y + rowHeight)
+            val line = data[i]
+            if (line == caretLine) fill(canvas, currentLine, gutter - caretWidth, y, width, y + rowHeight)
             val flags = data[i + 1]
             val composedFrom = data[i + 2]
             val composedTo = data[i + 3]
@@ -167,6 +169,7 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
                 }
             }
             if (flags and FOLDED != 0 && flags and LAST != 0) drawFolded(canvas, end + cell / 2, y)
+            if (flags and LAST != 0 && notes.isNotEmpty()) notes[line]?.let { drawNotes(canvas, it, end + 4 * cell, y + baseline) }
             if (composedFrom >= 0) {
                 val bottom = y + rowHeight - density
                 fill(canvas, foreground, textLeft + composedFrom * cell, bottom - density, textLeft + composedTo * cell, bottom)
@@ -310,6 +313,18 @@ internal class EditorPainter(context: Context, colors: WorkbenchColors, tokens: 
         outline(canvas, x, middle - cell / 2, x + 2 * cell, middle + cell / 2)
         fill.color = foldArrow
         for (dot in 1..3) canvas.drawCircle(x + dot * cell / 2, middle, density, fill)
+    }
+
+    private fun drawNotes(canvas: Canvas, notes: List<LineNote>, from: Float, y: Float) {
+        textPaint.isFakeBoldText = false
+        textPaint.isUnderlineText = false
+        var x = from
+        for (note in notes) {
+            textPaint.color = note.color ?: problems.last()
+            textPaint.textSkewX = if (note.isItalic) ITALIC else 0f
+            canvas.drawText(note.text, x, y, textPaint)
+            x += textPaint.measureText(note.text) + cell
+        }
     }
 
     private fun outline(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {

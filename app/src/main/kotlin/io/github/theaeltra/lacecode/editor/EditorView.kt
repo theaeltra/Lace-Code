@@ -117,6 +117,13 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     var languageItems: Set<Int> = emptySet()
     var onLanguageItem: ((Int) -> Unit)? = null
 
+    /** By line, from 0. */
+    var notes: Map<Int, List<LineNote>> = emptyMap()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** Whether a tap adds a cursor. */
     var addsCursor: (() -> Boolean)? = null
 
@@ -671,6 +678,7 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             width.toFloat(),
             height.toFloat(),
             cursors = isFocused && caretOn,
+            notes = notes,
         )
         if (isFocused && caretOn && xOf(document.caretColumn) >= gutter - 1) {
             painter.drawCaret(canvas, xOf(document.caretColumn), topOf(document.caretRow))

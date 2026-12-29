@@ -575,6 +575,17 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("workbench.action.openGlobalKeybindings", R.string.keyboard_shortcuts) {
             workbench.openPage(Page.Shortcuts)
         },
+        WorkbenchCommand(
+            "lace.extensionActions",
+            R.string.extension_actions,
+            isEnabled = { workbench.project?.extensionHost != null && workbench.activeFile != null },
+        ) { workbench.openExtensionMenu(isInExplorer = false) },
+        WorkbenchCommand(
+            "lace.extensionActionsForFile",
+            R.string.extension_actions,
+            isEnabled = { workbench.project?.extensionHost != null },
+            isInPalette = false,
+        ) { workbench.openExtensionMenu(isInExplorer = true) },
         WorkbenchCommand("lace.linkExtension", R.string.link_extension, isEnabled = { workbench.isConnected }) {
             workbench.linkExtension()
         },

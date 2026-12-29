@@ -54,6 +54,11 @@ internal data class LineText(val text: String, val color: String?, val isItalic:
 /** Text without a file, such as the output of an extension. */
 internal class ShownText(val title: String, val text: String)
 
+internal class MenuEntry(val title: String, val command: JSONObject)
+
+/** What extensions offer for one thing. */
+internal class ShownMenu(val title: String, val entries: List<MenuEntry>)
+
 /** Something that an extension wants to know. It stays until it is answered or taken back. */
 internal sealed interface ExtensionQuestion
 
@@ -197,6 +202,10 @@ internal class ExtensionHost(
     val lines = mutableStateMapOf<HostPath, Map<Int, List<LineText>>>()
     val questions = mutableStateListOf<ExtensionQuestion>()
     var text by mutableStateOf<ShownText?>(null)
+    var menu by mutableStateOf<ShownMenu?>(null)
+    val trees = ExtensionTrees(scope, ::ask) { method, params ->
+        servers.guestServer?.let { servers.notify(it, method, params) }
+    }
 
     val isMissing get() = servers.guestServer?.state == ServerState.Missing
 
@@ -238,6 +247,8 @@ internal class ExtensionHost(
         questions.clear()
         requests.clear()
         terminals.clear()
+        trees.clear()
+        menu = null
         val marked = lines.keys.toList()
         lines.clear()
         marked.forEach(onLines)
@@ -276,6 +287,23 @@ internal class ExtensionHost(
     fun run(command: String, arguments: JSONArray = JSONArray()) = attempt {
         tellEditor()
         ask("workspace/executeCommand", JSONObject().put("command", command).put("arguments", arguments))
+    }
+
+    /** Runs a command as the program gave it. */
+    fun run(command: JSONObject) =
+        run(command.text("command").orEmpty(), command.optJSONArray("arguments") ?: JSONArray())
+
+    /** Shows what extensions offer in one of the menus of VS Code. */
+    fun openMenu(menu: String, title: String, path: HostPath? = null, view: String? = null, item: Int? = null) = attempt {
+        tellEditor()
+        val params = JSONObject().put("menu", menu)
+            .putOpt("uri", path?.let(::fileUri))
+            .putOpt("view", view)
+            .putOpt("item", item)
+        val entries = (ask("lace/menu", params) as? JSONArray).items<JSONObject>().map {
+            MenuEntry(plainLabel(it.text("title").orEmpty()), it)
+        }
+        if (entries.isEmpty()) notices.show(Message(R.string.extension_menu_empty)) else this.menu = ShownMenu(title, entries)
     }
 
     fun click(item: StatusItem) = attempt { ask("lace/clickStatus", JSONObject().put("id", item.id)) }
@@ -357,6 +385,8 @@ internal class ExtensionHost(
                 }
                 onLines(path)
             }
+            "lace/trees" -> trees.onViews(params)
+            "lace/treeChanged" -> trees.onChanged(params)
             "lace/progress" -> onWork(params)
             "lace/showOutput" -> showOutput(params.text("name").orEmpty())
             "lace/terminal" -> onTerminal(params)

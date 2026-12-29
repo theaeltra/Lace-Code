@@ -106,6 +106,7 @@ private fun WordAction(word: String, onClick: () -> Unit) {
 
 @Composable
 internal fun ExtensionDialogs(host: ExtensionHost) {
+    host.menu?.let { MenuDialog(host, it) }
     when (val question = host.questions.firstOrNull { it !is MessageQuestion || it.isModal }) {
         is MessageQuestion -> key(question) { ModalMessage(host, question) }
         is PickQuestion -> key(question) { PickDialog(host, question) }
@@ -241,6 +242,33 @@ private fun TextDialog(text: ShownText, onClose: () -> Unit) {
             }
         },
         confirmButton = { TextAction(R.string.close, onClick = onClose) },
+    )
+}
+
+@Composable
+private fun MenuDialog(host: ExtensionHost, menu: ShownMenu) {
+    AlertDialog(
+        onDismissRequest = { host.menu = null },
+        title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                itemsIndexed(menu.entries) { _, entry ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                host.menu = null
+                                host.run(entry.command)
+                            }
+                            .heightIn(min = 48.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(entry.title, color = LaceTheme.colors["foreground"])
+                    }
+                }
+            }
+        },
+        confirmButton = { TextAction(R.string.cancel) { host.menu = null } },
     )
 }
 

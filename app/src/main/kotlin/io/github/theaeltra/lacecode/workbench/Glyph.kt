@@ -30,6 +30,7 @@ import io.github.theaeltra.lacecode.theme.LaceTheme
 /** The icons in use, by their code point in the Codicons font. */
 internal enum class Codicon(val code: Int) {
     Menu(0xEB94),
+    Panels(0xEB86),
     Run(0xEB2C),
     Edit(0xEA73),
     Files(0xEAF0),

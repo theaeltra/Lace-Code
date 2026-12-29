@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.toArgb
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
@@ -25,6 +26,7 @@ import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorOptions
 import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.editor.KeyAction
+import io.github.theaeltra.lacecode.editor.LineNote
 import io.github.theaeltra.lacecode.editor.Outline
 import io.github.theaeltra.lacecode.extension.ExtensionStore
 import io.github.theaeltra.lacecode.extension.LanguageRules
@@ -51,6 +53,7 @@ import io.github.theaeltra.lacecode.terminal.TerminalScreen
 import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.terminal.TerminalView
 import io.github.theaeltra.lacecode.terminal.terminalPalette
+import io.github.theaeltra.lacecode.theme.parseColor
 import java.io.File
 import java.io.IOException
 import java.time.ZonedDateTime
@@ -74,7 +77,7 @@ import org.json.JSONObject
 
 internal enum class Page { Main, Connection, EditorTest, Settings, SettingsFile, Shortcuts }
 
-internal enum class SideView { Explorer, Search, SourceControl, Extensions }
+internal enum class SideView { Explorer, Search, SourceControl, Extensions, Panels }
 
 /** Everything the user has open. It lives as long as the process. Only for the main thread. */
 internal class Workbench(private val context: Context, val host: HostClient) {
@@ -391,9 +394,29 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                     notices = notices,
                     settings = { settings.both },
                     isLight = { themes.current.kind.isLight },
-                )
+                ).apply { onLines = { path -> if (path == shown?.path) showNotes() } }
             },
         )
+    }
+
+    /** Draws what extensions say about the lines of the shown file. */
+    private fun showNotes() {
+        val colors = themes.current.colors
+        val lines = shown?.let { project?.extensionHost?.lines?.get(it.path) }.orEmpty()
+        view?.notes = lines.mapValues { (_, texts) ->
+            texts.map { note ->
+                val color = note.color?.let { if (it in colors.ids) colors[it] else parseColor(it) }
+                LineNote(note.text, color?.toArgb(), note.isItalic)
+            }
+        }
+    }
+
+    /** Shows what extensions offer for the shown file, or for the selected one in the explorer. */
+    fun openExtensionMenu(isInExplorer: Boolean) {
+        val project = project ?: return
+        val path = if (isInExplorer) project.explorer.selected ?: project.root else activeFile?.path ?: return
+        val menu = if (isInExplorer) "explorer/context" else "editor/context"
+        project.extensionHost?.openMenu(menu, HostText.display(path.name), path)
     }
 
     /** Whether programs of extensions may run in the open project. */
@@ -755,6 +778,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             shown = file
             shownRevision = file?.revision ?: 0
             view.show(text, file?.place)
+            showNotes()
             suggestions.hide()
             find.onChanged()
             gutter.onChanged(file)
