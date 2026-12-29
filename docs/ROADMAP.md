@@ -127,7 +127,7 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 7: language servers
 
-- [ ] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2)
+- [ ] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2). The host part is done, the app part is missing.
 - [ ] Document sync, diagnostics, completion, hover, definition, references (LSP-1)
 - [ ] Rename, format, code actions, signature help
 - [ ] First servers: `typescript-language-server`, `clangd`, `rust-analyzer`, and one for Python

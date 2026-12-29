@@ -1,7 +1,8 @@
+use std::ffi::OsString;
 use std::fs::{DirBuilder, File, TryLockError};
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Where the host keeps its own files.
 #[derive(Clone)]
@@ -95,4 +96,22 @@ impl Paths {
         }
         Ok(())
     }
+}
+
+/// Installers add their folders to the settings of an interactive shell, which
+/// the host does not read.
+pub fn search_path(home: &Path) -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let known: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    let more = [
+        ".local/bin",
+        ".opencode/bin",
+        ".bun/bin",
+        ".cargo/bin",
+        ".npm-global/bin",
+        "go/bin",
+    ];
+    let more = more.map(|folder| home.join(folder));
+    let more = more.into_iter().filter(|folder| !known.contains(folder));
+    std::env::join_paths(known.iter().cloned().chain(more)).unwrap_or(path)
 }

@@ -119,6 +119,13 @@ methods! {
     /// Stops a session and removes what is stored of it.
     AgentDelete = "agent.delete" (AgentId) -> Empty;
     AgentList = "agent.list" (AgentListParams) -> AgentListResult;
+    /// Which of these programs are installed.
+    LspFind = "lsp.find" (LspFindParams) -> LspFindResult;
+    /// Runs a language server until it ends. Input and output are its
+    /// messages, one JSON object per line.
+    LspRun = "lsp.run" (LspRunParams) -> LspRunResult;
+    /// Ends the language servers of this connection after a time.
+    LspRest = "lsp.rest" (LspRestParams) -> Empty;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -905,4 +912,43 @@ pub struct GitCloneParams {
     pub url: String,
     /// The new folder itself.
     pub path: WirePath,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LspFindParams {
+    pub programs: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LspFindResult {
+    pub found: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LspRunParams {
+    pub folder: WirePath,
+    /// The program and its arguments.
+    pub command: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LspRunResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
+    /// It was ended by `lsp.rest`.
+    pub rested: bool,
+    /// What was wrong with its output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The end of what it wrote to stderr.
+    pub words: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LspRestParams {
+    /// `None` keeps the servers running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
 }

@@ -7,6 +7,7 @@ mod files;
 mod find;
 mod git;
 mod host;
+mod lsp;
 mod paths;
 mod start;
 mod terminals;

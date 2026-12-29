@@ -6,7 +6,9 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 7, language servers. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 6:** built, and the owner accepted them, last in dev-64. For Phase 6 he said to go on, without naming single points. For Phase 5 he reported this in general, without naming single points. Whether he tried the built-in agent with a real API key is not known.
-- **Next task:** server management in the host (LSP-2), then document sync, diagnostics, and completion (LSP-1).
+- **Done in Phase 7:** the host finds, runs, and ends language servers (`lsp.*`). The app is the LSP client. Tried in Termux with real servers and one wrong file each: `typescript-language-server`, `clangd` 21.1.8, and `pyright-langserver` all reported the mistake.
+- **TypeScript:** version 7 is a native program without a package for Android and without `tsserver.js`, so `typescript-language-server` refuses to start with it. The test above used TypeScript 4.9.5, which another package had brought. The app should offer `typescript@6` for the installation. That version was not tried yet.
+- **Next task:** changes, marks, and edits for language servers in `lace-editor`, then the LSP client in the app with diagnostics and completion (LSP-1).
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
 - **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.

@@ -66,7 +66,7 @@ This is the hardest part. Test on real keyboards early.
 
 ## Language servers
 
-- Send incremental changes in order. Offer UTF-8 positions in `positionEncodings` and use what the server picks.
+- Send incremental changes in order. Positions are UTF-16, the default that every server supports, so no other encoding is offered.
 - Ask for completion only after typing settles, and cancel the previous request.
 - Apply edits from a server only if the document version matches.
 - A server's edit in unopened files goes through `fs.write` with a version check.

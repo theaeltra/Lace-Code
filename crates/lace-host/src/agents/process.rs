@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use super::session::{Session, refusal};
 use super::{Failure, guard};
 use crate::VERSION;
+use crate::paths::search_path;
 use lace_agent::group::Group;
 use lace_agent::rpc::{AgentError, GONE, Incoming, METHOD_NOT_FOUND, Peer};
 
@@ -272,22 +273,4 @@ fn introduction() -> Value {
         },
         "clientInfo": {"name": "lace-code", "title": "Lace Code", "version": VERSION},
     })
-}
-
-/// Installers add their folders to the settings of an interactive shell, which
-/// the host does not read.
-fn search_path(home: &Path) -> std::ffi::OsString {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let known: Vec<PathBuf> = std::env::split_paths(&path).collect();
-    let more = [
-        ".local/bin",
-        ".opencode/bin",
-        ".bun/bin",
-        ".cargo/bin",
-        ".npm-global/bin",
-        "go/bin",
-    ];
-    let more = more.map(|folder| home.join(folder));
-    let more = more.into_iter().filter(|folder| !known.contains(folder));
-    std::env::join_paths(known.iter().cloned().chain(more)).unwrap_or(path)
 }

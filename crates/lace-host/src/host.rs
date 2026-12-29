@@ -16,9 +16,9 @@ use lace_proto::{
     FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
     FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
     GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
-    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, Method,
-    PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose, PtyList, PtyOpen, PtyResize, RpcError,
-    WatchSet, WatchSetResult, WirePath,
+    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, LspFind,
+    LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose,
+    PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -32,7 +32,7 @@ use crate::paths::{Lock, Paths};
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
-use crate::{VERSION, control, files, find, git};
+use crate::{VERSION, control, files, find, git, lsp};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
@@ -143,6 +143,7 @@ impl Host {
             watch: Arc::new(Watch::new(link.clone())),
             staged: Arc::default(),
             names: Arc::default(),
+            servers: Arc::default(),
         });
         self.0.links.send_modify(|links| links.push(link.clone()));
         let host = self.clone();
@@ -275,6 +276,7 @@ struct Methods {
     watch: Arc<Watch>,
     staged: Arc<files::Staged>,
     names: Arc<find::Names>,
+    servers: Arc<lsp::Servers>,
 }
 
 impl Handler for Methods {
@@ -676,6 +678,29 @@ impl Handler for Methods {
                     let folder = params.folder.as_ref().map(WirePath::as_path);
                     let folder = folder.map(|folder| files::expand(host.home(), folder));
                     host.0.agents.list(folder.transpose()?.as_deref())
+                })
+                .await
+            }
+            LspFind::NAME => {
+                files::<LspFind>(params, move |params| {
+                    let found = lsp::find(host.home(), params.programs);
+                    Ok(LspFindResult { found })
+                })
+                .await
+            }
+            LspRun::NAME => {
+                answer::<LspRun, _>(params, |params| async move {
+                    let home = host.home();
+                    self.servers
+                        .run(home, &params, &cancel, &mut input, &output)
+                        .await
+                })
+                .await
+            }
+            LspRest::NAME => {
+                answer::<LspRest, _>(params, |params| async move {
+                    self.servers.rest(params.seconds);
+                    Ok(Empty {})
                 })
                 .await
             }

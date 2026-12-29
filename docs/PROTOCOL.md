@@ -133,7 +133,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, terminals, finding, Git, and agents. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, finding, Git, agents, and language servers. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -143,9 +143,8 @@ Implemented so far: the host, files, watching, terminals, finding, Git, and agen
 | Finding | `find.files`, `find.text`, `find.replace`, `find.undo` |
 | Git | `git.status`, `git.content`, `git.stage`, `git.unstage`, `git.stage_content`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (init, fetch, pull, push, publish, abort, continue, with progress), `git.clone` |
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
-| Language servers | `lsp.start`, `lsp.stop`, plus one stream of LSP messages per server |
+| Language servers | `lsp.find`, `lsp.run`, `lsp.rest` |
 | Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
-| Turns | `turn.changes`, `turn.diff`, `turn.revert` |
 
 ### Rules by area
 
@@ -183,6 +182,9 @@ Implemented so far: the host, files, watching, terminals, finding, Git, and agen
 - **`agent.original`** sends the content of a changed or deleted file from before the turn.
 - **`agent.revert`** puts files back, but only those that are still as the turn left them. Others are reported as `conflict`. The current content goes to the trash first, and its id is returned for undo.
 - **A running turn** keeps the host alive without an app.
+- **`lsp.find`** tells which of the given programs are installed.
+- **`lsp.run`** is one language server for as long as the request lasts. Input and output are one JSON message per line, at most 32 MB each. The host adds and removes the `Content-Length` framing and does not look at the content, because the app is the LSP client. The answer comes when the server has ended: its exit code or signal, and the last words of its error output. A missing program is `tool_missing`. The end of the input, a cancel, or a lost connection ends the server and its child processes.
+- **`lsp.rest`** ends the servers of this connection after the given number of seconds, unless it is called again without one. The app calls it when it leaves the screen, because Android may freeze the app and its timers. A server that ended this way says `rested`.
 - **Cancelling** a request stops the work in the host, not only the display.
 
 ### Errors
