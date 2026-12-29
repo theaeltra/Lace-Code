@@ -14,9 +14,8 @@ internal class KnownServer(
     private val options: String? = null,
     /** Older TypeScript programs that other servers bring along, below the folder of the global Node packages. */
     val spares: List<String> = emptyList(),
+    val id: String = command.first(),
 ) {
-    val id get() = command.first()
-
     fun options(): JSONObject? = options?.let(::JSONObject)
 }
 

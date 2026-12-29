@@ -28,7 +28,7 @@ internal data class LanguagePart(
 )
 
 /** What Lace can use of an extension. */
-internal enum class Support { Works, Partly, None }
+internal enum class Support { Works, Partly, Program, None }
 
 /** The parts of a `package.json` that matter here. */
 internal data class Manifest(
@@ -44,7 +44,7 @@ internal data class Manifest(
     val languages: List<LanguagePart>,
     /** Has parts that VS Code uses and Lace does not. */
     val hasMore: Boolean,
-    /** Contains a program. Lace never runs it. */
+    /** Contains a program, which runs in Termux once the user turned it on. */
     val hasCode: Boolean,
 ) {
     val id get() = "$publisher.$name".lowercase()
@@ -56,8 +56,9 @@ internal data class Manifest(
 
     val support
         get() = when {
+            hasCode -> Support.Program
             !isUsable -> Support.None
-            hasMore || hasCode -> Support.Partly
+            hasMore -> Support.Partly
             else -> Support.Works
         }
 }
@@ -92,8 +93,9 @@ internal fun readManifest(text: String, names: String?): Manifest = try {
         iconThemes = iconThemesOf(parts, texts),
         snippets = snippetsOf(parts),
         languages = languagesOf(parts),
-        hasMore = parts.keys().asSequence().any { it !in USED && hasContent(parts.opt(it)) },
-        hasCode = json.string("main") != null || json.string("browser") != null,
+        hasMore = parts.keys().asSequence().any { it !in USED && hasContent(parts.opt(it)) } ||
+            json.string("browser") != null,
+        hasCode = json.string("main") != null,
     )
 } catch (_: JSONException) {
     throw ExtensionProblem(Flaw.Broken)

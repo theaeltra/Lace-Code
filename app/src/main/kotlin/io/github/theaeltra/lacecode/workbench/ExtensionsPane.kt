@@ -62,6 +62,7 @@ internal fun ExtensionsPane(workbench: Workbench, list: LazyListState, modifier:
             Overview(workbench, extensions, list)
         }
         extensions.installing?.let { Progress(it, extensions::cancel) }
+        workbench.programs.progress?.let { Line(visibleProse(it), Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
     }
 }
 
@@ -91,6 +92,8 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
                 onClose = { isMenuOpen = false },
                 ids = listOf(
                     "workbench.extensions.action.installVSIX",
+                    "lace.linkExtension",
+                    "lace.cloneExtension",
                     "workbench.action.selectTheme",
                     "workbench.action.selectIconTheme",
                 ),
@@ -115,6 +118,12 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
         if (isBrowsing && extensions.installed.isNotEmpty()) {
             section(R.string.installed_extensions)
             items(extensions.installed, key = { "installed ${it.id}" }) { InstalledRow(extensions, it) }
+        }
+        // Own ones, and those whose other parts were removed from the app.
+        val others = workbench.programs.installed.filter { extensions.find(it.id) == null }
+        if (isBrowsing && others.isNotEmpty()) {
+            section(R.string.programs_in_termux)
+            items(others, key = { "program ${it.id}" }) { ProgramRow(extensions, it) }
         }
         section(if (isBrowsing) R.string.popular_extensions else R.string.search_results)
         items(extensions.offers, key = { it.id }) { OfferRow(extensions, it) }
@@ -186,6 +195,14 @@ private fun InstalledRow(extensions: Extensions, extension: Installed) = Extensi
 ) { extensions.open(extension) }
 
 @Composable
+private fun ProgramRow(extensions: Extensions, program: Program) = ExtensionRow(
+    title = program.manifest.title,
+    detail = "${program.manifest.publisher} · ${program.manifest.version}",
+    description = program.manifest.description,
+    remark = null,
+) { extensions.open(program) }
+
+@Composable
 private fun OfferRow(extensions: Extensions, offer: Offer) = ExtensionRow(
     title = offer.title,
     detail = "${offer.publisher} · ${downloads(offer)}",
@@ -233,8 +250,9 @@ private fun ExtensionRow(title: String, detail: String, description: String, rem
 }
 
 @Composable
-private fun Line(text: String) = Text(
+private fun Line(text: String, modifier: Modifier = Modifier) = Text(
     text = text,
+    modifier = modifier,
     color = LaceTheme.colors["descriptionForeground"],
     fontSize = 12.sp,
     maxLines = 1,
@@ -247,8 +265,9 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
     val installed = extensions.find(page.id)
     val details = page.details
     val offer = details?.offer ?: page.offer
-    val manifest = Extensions.manifestOf(page, installed)
-    val title = visibleProse(offer?.title ?: installed?.manifest?.title ?: page.id)
+    val program = workbench.programs.find(page.id)
+    val manifest = Extensions.manifestOf(page, installed) ?: program?.manifest
+    val title = visibleProse(offer?.title ?: manifest?.title ?: page.id)
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconAction(Codicon.ArrowLeft, R.string.back, width = 48.dp, onClick = extensions::closePage)
         Text(
@@ -268,7 +287,7 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
             .padding(start = 16.dp, end = 16.dp, bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val description = offer?.description ?: installed?.manifest?.description.orEmpty()
+        val description = offer?.description ?: manifest?.description.orEmpty()
         if (description.isNotBlank()) Text(visibleProse(description), color = colors["foreground"])
         if (offer?.isDeprecated == true) {
             Text(stringResource(R.string.extension_is_deprecated), color = colors["editorWarning.foreground"])
@@ -281,7 +300,7 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
         if (offer != null && (installed == null || hasUpdate)) {
             PanelButton(
                 label = if (installed == null) R.string.install else R.string.update,
-                enabled = !isBusy && (hasUpdate || details?.manifest?.isUsable == true),
+                enabled = !isBusy && (hasUpdate || details?.manifest?.let { it.isUsable || it.hasCode } == true),
             ) { extensions.install(offer) }
         }
         if (installed != null) {
@@ -291,7 +310,10 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
             if (installed.manifest.iconThemes.isNotEmpty()) {
                 PanelButton(R.string.choose_icon_theme) { workbench.iconThemes.isOpen = true }
             }
-            TextAction(R.string.remove, enabled = !isBusy) { extensions.remove(installed.id) }
+        }
+        if (program != null || installed?.manifest?.hasCode == true) ProgramPart(workbench, program, offer.takeIf { !isBusy })
+        if (installed != null || program != null) {
+            TextAction(R.string.remove, enabled = !isBusy) { extensions.remove(page.id) }
         }
         page.problem?.let {
             Text(it.text(), color = colors["errorForeground"])
@@ -299,8 +321,9 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
         }
         if (offer != null && installed == null && details == null && page.problem == null) Loading()
 
-        Fact(R.string.publisher, offer?.publisher ?: installed?.manifest?.publisher.orEmpty())
-        installed?.let { Fact(R.string.installed_version, it.manifest.version) }
+        Fact(R.string.publisher, offer?.publisher ?: manifest?.publisher.orEmpty())
+        (installed?.manifest ?: program?.manifest)?.let { Fact(R.string.installed_version, it.version) }
+        program?.let { Fact(R.string.folder, it.entry.folder.display(workbench.state.home)) }
         offer?.let {
             Fact(R.string.latest_version, it.version)
             Fact(R.string.downloads, downloads(it))
@@ -324,9 +347,48 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
     }
 }
 
+/** Whether the program runs, and why not. */
+@Composable
+private fun ProgramPart(workbench: Workbench, program: Program?, offer: Offer?) {
+    val colors = LaceTheme.colors
+    if (program == null) {
+        Text(stringResource(R.string.program_is_missing), color = colors["editorWarning.foreground"])
+        if (offer != null) PanelButton(R.string.install_again) { workbench.extensions.install(offer) }
+        return
+    }
+    val isOn = program.id in workbench.programs.wanted
+    val host = workbench.project?.extensionHost
+    val report = host?.reports?.get(program.id)
+    Fact(
+        R.string.program,
+        stringResource(
+            when {
+                !isOn -> R.string.program_off
+                host == null || !workbench.runsPrograms -> R.string.program_needs_project
+                host.isMissing -> R.string.program_needs_node
+                report == null -> R.string.program_starting
+                report.state == ProgramState.Waiting -> R.string.program_waiting
+                report.state == ProgramState.Starting -> R.string.program_starting
+                report.state == ProgramState.Active -> R.string.program_running
+                else -> R.string.program_failed
+            },
+        ),
+    )
+    if (isOn) report?.error?.let { Text(visibleProse(it), color = colors["errorForeground"]) }
+    if (isOn) {
+        TextAction(R.string.turn_off) { workbench.programs.turnOff(program.id) }
+        report?.output?.let { name -> TextAction(R.string.show_output) { host.showOutput(name) } }
+        if (report?.state == ProgramState.Failed) TextAction(R.string.try_again) { host.retry(program.id) }
+        if (host?.isMissing == true) TextAction(R.string.install_in_terminal) { workbench.installNode() }
+    } else {
+        PanelButton(R.string.turn_on) { workbench.programs.asking = program }
+    }
+}
+
 private fun supportOf(support: Support) = when (support) {
     Support.Works -> R.string.extension_works
     Support.Partly -> R.string.extension_works_partly
+    Support.Program -> R.string.extension_has_program
     Support.None -> R.string.extension_does_not_work
 }
 

@@ -19,7 +19,7 @@ class ManifestTest {
     @Test
     fun whatWorksIsSaid() {
         assertEquals(Support.Works, readManifest(manifest(), null).support)
-        assertEquals(Support.Partly, readManifest(manifest(more = """, "main": "a.js""""), null).support)
+        assertEquals(Support.Program, readManifest(manifest(more = """, "main": "a.js""""), null).support)
         assertEquals(Support.None, readManifest(manifest(contributes = "{}"), null).support)
     }
 

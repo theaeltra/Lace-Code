@@ -276,6 +276,16 @@ private fun commandChoices(workbench: Workbench, words: List<String>): List<Choi
             run = command.run,
         )
     }
+    val host = workbench.project?.extensionHost ?: return choices
+    for (command in host.commands) {
+        if (!command.isEnabled || words.any { !command.label.contains(it, ignoreCase = true) }) continue
+        choices += Choice(
+            key = "extension:${command.id}",
+            title = AnnotatedString(command.label),
+            shortcut = command.key?.let(::shortcutOf)?.label,
+            run = { host.run(command.id) },
+        )
+    }
     return choices
 }
 

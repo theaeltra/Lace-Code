@@ -55,7 +55,7 @@ internal class ExtensionStore(private val folder: File) {
         try {
             val manifest = unpack(archive, fresh)
             if (expected != null && manifest.id != expected.lowercase()) throw ExtensionProblem(Flaw.Broken)
-            if (!isUsable(Installed(manifest, fresh))) throw ExtensionProblem(Flaw.NothingUsable)
+            if (!manifest.hasCode && !isUsable(Installed(manifest, fresh))) throw ExtensionProblem(Flaw.NothingUsable)
             fresh.setLastModified(System.currentTimeMillis())
             val target = File(folder, "${manifest.id}-${manifest.version}")
             val old = File(folder, ".old-${UUID.randomUUID()}")

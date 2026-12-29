@@ -27,7 +27,7 @@ internal data class Span(val start: Point, val end: Point) {
 private fun JSONObject.point(name: String) =
     optJSONObject(name).let { Point(it?.optInt("line") ?: 0, it?.optInt("character") ?: 0) }
 
-private fun JSONObject.span(name: String): Span? =
+internal fun JSONObject.span(name: String): Span? =
     optJSONObject(name)?.let { Span(it.point("start"), it.point("end")) }
 
 /** The path of a `file` address, or null for another one. */

@@ -40,6 +40,8 @@ internal data class AppState(
     val accepted: Set<HostPath> = emptySet(),
     /** Folders that may make Git and other tools run programs, with everything in them. */
     val trusted: Set<HostPath> = emptySet(),
+    /** Extensions whose program the user turned on. */
+    val programs: Set<String> = emptySet(),
     /** Projects for which the user does not want to be asked about trust again. */
     val restricted: Set<HostPath> = emptySet(),
 ) {
@@ -89,6 +91,8 @@ internal class AppStorage(private val folder: File) {
             askedToNotify = json.optBoolean("askedToNotify"),
             accepted = json.paths("accepted").toSet(),
             trusted = json.paths("trusted").toSet(),
+            programs = json.optJSONArray("programs")
+                ?.let { ids -> List(ids.length()) { ids.getString(it) }.toSet() }.orEmpty(),
             restricted = json.paths("restricted").toSet(),
         )
     }
@@ -102,6 +106,7 @@ internal class AppStorage(private val folder: File) {
             .put("askedToNotify", state.askedToNotify)
             .put("accepted", state.accepted.json())
             .put("trusted", state.trusted.json())
+            .put("programs", JSONArray(state.programs.toList()))
             .put("restricted", state.restricted.json())
         replace(stateFile, json.toString().toByteArray())
     }

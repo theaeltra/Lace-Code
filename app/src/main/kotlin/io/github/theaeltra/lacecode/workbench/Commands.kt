@@ -570,6 +570,12 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("workbench.action.openGlobalKeybindings", R.string.keyboard_shortcuts) {
             workbench.openPage(Page.Shortcuts)
         },
+        WorkbenchCommand("lace.linkExtension", R.string.link_extension, isEnabled = { workbench.isConnected }) {
+            workbench.linkExtension()
+        },
+        WorkbenchCommand("lace.cloneExtension", R.string.clone_extension, isEnabled = { workbench.isConnected }) {
+            workbench.isExtensionCloneOpen = true
+        },
         WorkbenchCommand("workbench.action.selectTheme", R.string.color_theme) { workbench.themes.isOpen = true },
         WorkbenchCommand("workbench.action.selectIconTheme", R.string.file_icon_theme) {
             workbench.iconThemes.isOpen = true

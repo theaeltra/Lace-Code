@@ -27,6 +27,7 @@ class AppStorageTest {
             accepted = setOf(root),
             trusted = setOf(root),
             restricted = setOf(HostPath("/other")),
+            programs = setOf("a.b"),
         )
             .opened(root).opened(HostPath("/home/b"))
         storage.save(state)

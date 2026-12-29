@@ -11,6 +11,7 @@ import io.github.theaeltra.lacecode.extension.Registry
 import io.github.theaeltra.lacecode.extension.manifest
 import io.github.theaeltra.lacecode.extension.nightOwl
 import io.github.theaeltra.lacecode.extension.owlIcons
+import io.github.theaeltra.lacecode.extension.owlProgram
 import io.github.theaeltra.lacecode.extension.owlWords
 import io.github.theaeltra.lacecode.extension.readManifest
 import java.io.File
@@ -41,6 +42,7 @@ private class FakeRegistry : Registry {
 
     @Volatile var hasOnlyIcons = false
     @Volatile var hasOnlyWords = false
+    @Volatile var hasOnlyProgram = false
     val asked = CopyOnWriteArrayList<String>()
 
     fun offer(name: String = "owl") = Offer("Night", name, version, "Night Owl", "", 10, false, false)
@@ -68,6 +70,7 @@ private class FakeRegistry : Registry {
         when {
             hasOnlyIcons -> owlIcons(file, details.offer.version)
             hasOnlyWords -> owlWords(file)
+            hasOnlyProgram -> owlProgram(file)
             else -> nightOwl(file, details.offer.version)
         }
         onProgress(file.length())
@@ -83,6 +86,8 @@ class ExtensionsTest {
     private val notices = Notices()
     private lateinit var themes: Themes
     private lateinit var iconThemes: IconThemes
+    private lateinit var programs: Programs
+    private val plugins = FakePlugins()
 
     private fun run(test: suspend (Extensions) -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
@@ -91,7 +96,8 @@ class ExtensionsTest {
             iconThemes = IconThemes(scope, Dispatchers.IO, notices) {}
             val store = ExtensionStore(File(folder.root, "extensions"))
             val cache = folder.newFolder()
-            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes, iconThemes, languages)
+            programs = Programs(scope, plugins, notices, {}) {}
+            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes, iconThemes, languages, programs)
             extensions.start()
             test(extensions)
             until { extensions.installing == null }
@@ -156,6 +162,22 @@ class ExtensionsTest {
         until { extensions.installed.isEmpty() }
         assertEquals(null, languages.languageOf("a.owl"))
         assertTrue(languages.parts("owlish").snippets.isEmpty())
+    }
+
+    @Test
+    fun aProgramGoesToTermuxAndIsOnlyTurnedOnByTheUser() = run { extensions ->
+        registry.hasOnlyProgram = true
+        extensions.installOwl()
+        until { programs.asking?.id == "night.owl" }
+        assertEquals(1, plugins.received.size)
+        assertNull(programs.running)
+        programs.turnOn("night.owl")
+        assertEquals(1, programs.running?.folders?.size)
+
+        extensions.remove("night.owl")
+        until { extensions.installed.isEmpty() }
+        assertNull(programs.running)
+        assertTrue(plugins.installed.isEmpty())
     }
 
     @Test

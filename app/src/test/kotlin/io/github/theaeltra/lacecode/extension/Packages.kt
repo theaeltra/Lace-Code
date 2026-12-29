@@ -43,6 +43,13 @@ internal fun nightOwl(file: File, version: String = "1.0.0", theme: String = THE
     "extension/themes/owl.json" to theme,
 )
 
+/** A package that has only a program. */
+internal fun owlProgram(file: File) = archive(
+    file,
+    "extension/package.json" to manifest(contributes = "{}", more = """, "main": "./main.js""""),
+    "extension/main.js" to "exports.activate = () => {}",
+)
+
 internal const val WORDS = """{
     "languages": [
         {"id": "owlish", "extensions": [".owl", ".d.owl"], "filenames": ["Nest"], "configuration": "./owl.json"}

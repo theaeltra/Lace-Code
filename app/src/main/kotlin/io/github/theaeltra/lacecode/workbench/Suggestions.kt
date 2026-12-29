@@ -96,8 +96,9 @@ internal class Suggestions(
         }
         val word = wordBefore(document)
         val last = document.textBefore(1)
-        val abilities = file()?.let { servers()?.abilities(it) }
-        if (signature != null || (isTyped && last in abilities?.signatureTriggers.orEmpty())) askSignature()
+        val abilities = file()?.let { servers()?.abilities(it, "completionProvider") }
+        val callers = file()?.let { servers()?.abilities(it, "signatureHelpProvider") }?.signatureTriggers.orEmpty()
+        if (signature != null || (isTyped && last in callers)) askSignature()
         val isOpen = all != null && document.head - word.length == start && word.isNotEmpty()
         when {
             isAccepting -> close()
@@ -146,7 +147,7 @@ internal class Suggestions(
     }
 
     private suspend fun askServer(document: TypedText, file: OpenFile, head: Int, trigger: String?): SuggestionList? {
-        val servers = servers()?.takeIf { it.abilities(file)?.completes == true } ?: return null
+        val servers = servers()?.takeIf { it.abilities(file, "completionProvider") != null } ?: return null
         val point = document.pointOf(head)
         return try {
             val result = servers.ask(file, "textDocument/completion") {
@@ -215,7 +216,7 @@ internal class Suggestions(
         val document = view()?.typedText ?: return
         val file = file()?.takeIf { it.text === document } ?: return
         val servers = servers() ?: return
-        if (servers.abilities(file)?.has("signatureHelpProvider") != true) return
+        if (servers.abilities(file, "signatureHelpProvider") == null) return
         signatureJob = scope.launch {
             val point = document.pointOf(document.head)
             signature = try {
@@ -292,7 +293,7 @@ internal class Suggestions(
         close()
         val servers = servers()
         val raw = item.raw
-        if (raw == null || item.edits != null || servers?.abilities(file)?.resolvesCompletion != true) {
+        if (raw == null || item.edits != null || servers?.abilities(file, "completionProvider")?.resolvesCompletion != true) {
             return insert(view, document, item, asked)
         }
         // The server may add an import only now.

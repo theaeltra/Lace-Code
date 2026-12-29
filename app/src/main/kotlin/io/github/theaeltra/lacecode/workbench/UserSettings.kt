@@ -83,6 +83,15 @@ internal class UserSettings(
         return null
     }
 
+    /** Everything that is set, for the programs of extensions. */
+    val both: JSONObject get() = JSONObject().put("own", own).put("project", project)
+
+    /** Sets any key, for one [language] when it is given. Returns what is wrong, or null. */
+    fun change(key: String, value: Any?, language: String?): String? {
+        problem?.let { return it }
+        return take(withAny(text, own, key, value, language))
+    }
+
     /** The settings.json of the open project. One that cannot be read counts as empty. */
     fun useProject(text: String?) {
         val read = try {
@@ -112,6 +121,14 @@ internal class UserSettings(
     private companion object {
         const val EMPTY = "{\n}\n"
     }
+}
+
+/** Changes [key] in [text], whose content is [settings]. Null removes it. */
+internal fun withAny(text: String, settings: JSONObject, key: String, value: Any?, language: String?): String {
+    if (language == null) return withSetting(text, key, value)
+    val block = "[$language]"
+    val own = JSONObject(settings.optJSONObject(block)?.toString() ?: "{}").put(key, value)
+    return withSetting(text, block, own.takeIf { it.length() > 0 })
 }
 
 internal fun SettingValues.themes() = ThemeChoice(

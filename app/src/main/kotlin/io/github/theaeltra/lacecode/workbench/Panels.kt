@@ -223,7 +223,7 @@ internal fun TrustBanner(workbench: Workbench, root: HostPath) {
 }
 
 @Composable
-private fun Modifier.floating() = this
+internal fun Modifier.floating() = this
     .fillMaxWidth()
     .padding(8.dp)
     .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.small)

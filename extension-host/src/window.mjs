@@ -82,6 +82,7 @@ export class Window {
 	#nextId = 1;
 	#toldTrees = '';
 	#toldStatus = '';
+	#awaited;
 	#toldLines = new Map();
 	#dirty = new Set();
 
@@ -103,6 +104,9 @@ export class Window {
 		requests.set('lace/treeChildren', ({ view, parent }) => this.#children(view, parent));
 		notifications.set('lace/treeSelect', ({ view, item }) => this.#trees.get(view)?.select(item));
 		notifications.set('lace/treeExpand', ({ view, item, isExpanded }) => this.#trees.get(view)?.expand(item, isExpanded));
+		session.documents.opened.event((document) => {
+			if (document.uri.toString() === this.#awaited?.uri) this.#follow(this.#awaited);
+		});
 		session.documents.closed.event((document) => {
 			this.#editors.delete(document.uri.toString());
 			this.#toldLines.delete(document.uri.toString());
@@ -123,6 +127,8 @@ export class Window {
 
 	#follow({ uri, selections, options }) {
 		const document = uri ? this.session.documents.get(Uri.parse(uri)) : undefined;
+		// The app can tell what it shows before it has sent the text.
+		this.#awaited = uri && !document ? { uri: Uri.parse(uri).toString(), selections, options } : undefined;
 		const editor = document && this.editorOf(document);
 		if (editor && options) Object.assign(editor.options, options);
 		const places = selections?.map(({ anchor, active }) =>

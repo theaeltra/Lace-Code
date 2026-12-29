@@ -33,6 +33,7 @@ import io.github.theaeltra.lacecode.extension.Snippet
 import io.github.theaeltra.lacecode.extension.builtInSnippets
 import io.github.theaeltra.lacecode.extension.snippetAtEnd
 import io.github.theaeltra.lacecode.host.Connection
+import io.github.theaeltra.lacecode.host.Expected
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostMessages
@@ -40,8 +41,11 @@ import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostState
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.language.Diagnostic
+import io.github.theaeltra.lacecode.language.Span
 import io.github.theaeltra.lacecode.settings.SettingValues
 import io.github.theaeltra.lacecode.settings.Settings
+import io.github.theaeltra.lacecode.settings.SettingsProblem
+import io.github.theaeltra.lacecode.settings.readSettings
 import io.github.theaeltra.lacecode.terminal.TerminalLink
 import io.github.theaeltra.lacecode.terminal.TerminalScreen
 import io.github.theaeltra.lacecode.terminal.TerminalSession
@@ -143,6 +147,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         },
         onChanged = { readLanguage() },
     )
+    val programs = Programs(
+        scope = scope,
+        host = host.plugins,
+        notices = notices,
+        save = { update { copy(programs = it) } },
+        onChanged = { updatePrograms() },
+    )
     val extensions = Extensions(
         scope = scope,
         worker = Dispatchers.IO,
@@ -153,7 +164,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         themes = themes,
         iconThemes = iconThemes,
         languages = languages,
+        programs = programs,
     )
+    var isExtensionCloneOpen by mutableStateOf(false)
 
     var isTrustOpen by mutableStateOf(false)
     var isCloneOpen by mutableStateOf(false)
@@ -221,12 +234,27 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         usualCommands.map { it.with(shortcuts.bindings.of(it.id, it.shortcut)) }
     }
     private val terminalCommands by derivedStateOf { commands.filter { it.worksInTerminal } }
+
+    /** Those of extensions that have a shortcut. The palette lists all of them by their own titles. */
+    private val extensionCommands by derivedStateOf {
+        val host = project?.extensionHost
+        host?.commands.orEmpty().mapNotNull { command ->
+            val shortcut = command.key?.let(::shortcutOf) ?: return@mapNotNull null
+            WorkbenchCommand(
+                id = command.id,
+                title = R.string.extensions,
+                shortcut = shortcut,
+                isEnabled = { command.isEnabled },
+                isInPalette = false,
+            ) { host?.run(command.id) }
+        }
+    }
     val keys = Keys(
         commands = {
             when {
                 page != Page.Main || browser != null || needsSetup -> emptyList()
                 isTerminalFocused -> terminalCommands
-                else -> commands
+                else -> commands + extensionCommands
             }
         },
         isEditing = { isEditorFocused && !isTerminalFocused },
@@ -271,6 +299,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             editorOptions = optionsOf(settings.values)
             panelCommand = settings.values[Settings.AgentCommand]
             shortcuts.start()
+            programs.start(state.programs)
             extensions.start()
             themes.start(settings.values.themes())
             iconThemes.take(settings.values.iconTheme())
@@ -306,6 +335,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         val current = connection.info.home
         if (state.home != current) update { copy(home = current) }
         project?.onConnected()
+        programs.onConnected()
         readProjectSettings()
         review?.load()
     }
@@ -343,7 +373,37 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             project?.agents?.onAgentChosen()
         }
         project?.servers?.update()
+        project?.extensionHost?.onSettings()
     }
+
+    /** Lets the programs run that are turned on now. */
+    private fun updatePrograms() {
+        val project = project ?: return
+        val wanted = programs.running
+        if (project.extensionHost?.set == wanted) return
+        project.useExtensions(
+            wanted?.let {
+                ExtensionHost(
+                    set = it,
+                    scope = scope,
+                    servers = project.servers,
+                    screen = screen,
+                    notices = notices,
+                    settings = { settings.both },
+                    isLight = { themes.current.kind.isLight },
+                )
+            },
+        )
+    }
+
+    /** Whether programs of extensions may run in the open project. */
+    val runsPrograms get() = isConnected && project?.let { state.trusts(it.root) } == true
+
+    fun installNode() {
+        project?.terminals?.openWith("pkg install -y nodejs")
+    }
+
+    fun linkExtension() = askForFolder(R.string.link_extension, R.string.use_folder) { programs.link(it) }
 
     private fun optionsOf(values: SettingValues) = EditorOptions(
         tab = values[Settings.TabSize],
@@ -389,7 +449,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             panelAgent = { settings.values[Settings.AgentCommand] },
             agentKeys = services::secret,
             isTrusted = { state.trusts(root) },
-            usesServers = { isConnected && settings.values[Settings.LanguageServers] },
+            isConnected = { isConnected },
+            usesServers = { settings.values[Settings.LanguageServers] },
             processOfHost = { (hostState.connection as? Connection.Connected)?.info?.pid },
             languageOf = languages::languageOf,
             home = { state.home },
@@ -412,6 +473,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             it.start()
             if (isConnected) it.onConnected()
         }
+        updatePrograms()
         if (isConnected) readProjectSettings()
         true
     }
@@ -774,6 +836,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         val document = view?.document?.takeIf { it === file?.text }
         caret.update(document)
         tools.follow()
+        project?.extensionHost?.follow(file?.path?.takeIf { document != null }, document)
         // While another file is on its way, the old one is still shown.
         if (file == null || document == null || file !== activeFile || file.target != null) return
         project?.editors?.places?.visit(Place(file.path, document.caretLine, document.caretCharacter))
@@ -1055,6 +1118,103 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }
     }
 
+    /** What the programs of extensions can do on the screen. */
+    private val screen = object : ExtensionScreen {
+        override suspend fun show(path: HostPath, span: Span?, keep: Boolean): Boolean {
+            hideKeyboard()
+            openAt(path, span?.let { it.start.line + 1 } ?: 0, span?.let { it.start.character + 1 } ?: 0, keep)
+            val isOpen = withTimeoutOrNull(OPENING_MS) {
+                snapshotFlow { activeFile?.takeIf { it.path == path }?.text }.filterNotNull().first()
+            } != null
+            if (isOpen && span != null && span.start != span.end) {
+                delay(DOUBLE_TAP_MS)
+                select(path, span)
+            }
+            return isOpen
+        }
+
+        override fun select(path: HostPath, span: Span) {
+            val view = view ?: return
+            val document = view.document?.takeIf { it === shown?.text && shown?.path == path } ?: return
+            view.edit(follow = true) { document.select(document.atPoint(span.start), document.atPoint(span.end)) }
+        }
+
+        override suspend fun save(path: HostPath): Boolean {
+            val editors = project?.editors ?: return false
+            val file = editors.open.firstOrNull { it.path == path } ?: return false
+            return !file.isDirty || editors.save(file)
+        }
+
+        override fun insertSnippet(path: HostPath, span: Span?, body: String): Boolean {
+            val view = view ?: return false
+            val document = view.document?.takeIf { it === shown?.text && shown?.path == path } ?: return false
+            val from = span?.let { document.atPoint(it.start) } ?: minOf(document.anchor, document.head)
+            val to = span?.let { document.atPoint(it.end) } ?: maxOf(document.anchor, document.head)
+            view.edit(follow = true) {
+                document.complete(from, to, body, isSnippet = true, edits = null, variables = variablesFor(body, ""))
+            }
+            return true
+        }
+
+        override suspend fun changeSetting(
+            key: String,
+            value: Any?,
+            language: String?,
+            isForProject: Boolean,
+        ): String? {
+            if (!isForProject) return settings.change(key, value, language)
+            val file = project?.settingsFile ?: return "no project is open"
+            return try {
+                val found = try {
+                    host.files.read(file, MAX_SETTINGS)
+                } catch (error: HostException) {
+                    if (error.code != "not_found") throw error
+                    null
+                }
+                val text = found?.bytes?.decodeToString() ?: "{\n}\n"
+                val changed = withAny(text, readSettings(text), key, value, language)
+                val folder = file.parent
+                if (found == null && folder != null) {
+                    try {
+                        host.files.createFolder(folder)
+                    } catch (error: HostException) {
+                        if (error.code != "exists") throw error
+                    }
+                }
+                val expected = found?.let { Expected.Version(it.version) } ?: Expected.Absent
+                host.files.write(file, changed.toByteArray(), expected)
+                readProjectSettings()
+                null
+            } catch (error: SettingsProblem) {
+                error.message.orEmpty()
+            } catch (error: HostException) {
+                error.message.orEmpty()
+            }
+        }
+
+        override fun clipboard() = clipboardText()
+
+        override fun putOnClipboard(text: String) = this@Workbench.putOnClipboard(text)
+
+        override fun openLink(address: String): Boolean {
+            if (!address.startsWith("https://") && !address.startsWith("http://")) return false
+            openLink(TerminalLink.Url(address)) {}
+            return true
+        }
+
+        override fun runInTerminal(id: String, name: String, folder: HostPath?, line: String) {
+            val terminals = project?.terminals ?: return
+            val place = folder?.takeIf { it != project?.root }?.let { "cd -- ${quote(it.text)} && " }.orEmpty()
+            terminals.runTask(name, "extension:$id", place + line)
+        }
+
+        override fun run(command: String): Boolean {
+            val found = usualCommands.firstOrNull { it.id == command } ?: return false
+            if (found.isEnabled()) found.run()
+            return true
+        }
+    }
+
     fun runMenuItem(id: Int) {
         view?.runMenuItem(id)
     }
@@ -1119,6 +1279,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     private companion object {
         const val MAX_SETTINGS = 1_000_000L
         const val DOUBLE_TAP_MS = 250L
+
+        /** How long the program of an extension waits for a file that it opens. */
+        const val OPENING_MS = 10_000L
 
         /** How long a notification waits for the app to start and connect. */
         const val START_MS = 30_000L

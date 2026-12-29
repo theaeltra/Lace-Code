@@ -4,6 +4,8 @@ import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostLanguages
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.ServerEnd
+import io.github.theaeltra.lacecode.language.KnownServer
+import io.github.theaeltra.lacecode.language.RpcRequest
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +26,19 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+private class FakeGuest : ServerGuest {
+    override val known = KnownServer("Extensions", listOf("node"), emptySet(), "")
+    val told = mutableListOf<String>()
+
+    override fun options() = JSONObject().put("storage", "/s")
+    override fun onReady() { told += "ready" }
+    override fun onEnd() { told += "end" }
+    override fun onNotification(method: String, params: Any?) { told += method }
+    override fun onRequest(request: RpcRequest) = false
+}
+
 /** One run of a server that answers everything. */
-private class Run(val onMessage: (String) -> Unit) {
+private class Run(val command: String, val onMessage: (String) -> Unit) {
     val sent = mutableListOf<JSONObject>()
     val end = CompletableDeferred<ServerEnd>()
     val methods get() = sent.map { it.getString("method") }
@@ -62,7 +75,7 @@ private class FakeLanguages : HostLanguages {
     ): ServerEnd = coroutineScope {
         starts++
         failure?.let { throw HostException(it, it) }
-        val run = Run(onMessage)
+        val run = Run(command.first(), onMessage)
         runs += run
         val reader = launch {
             for (part in input) {
@@ -110,6 +123,7 @@ class LanguageServersTest {
     private val host = FakeLanguages()
     private val storage by lazy { AppStorage(folder.root).project(HostPath("/p")) }
     private var isAllowed = true
+    private var usesKnown = true
     private var spare: HostPath? = null
 
     @After
@@ -142,6 +156,7 @@ class LanguageServersTest {
             processOfHost = { 7 },
             languageOf = { if (it.endsWith(".rs")) "rust" else null },
             findPackage = { spare },
+            usesKnown = { usesKnown },
         )
         try {
             editors.restore(storage.session())
@@ -272,6 +287,65 @@ class LanguageServersTest {
         assertEquals(listOf("shutdown", "exit"), host.runs[0].methods.takeLast(2))
         servers.update()
         assertEquals(1, host.starts)
+    }
+
+    @Test
+    fun extensionsWorkNextToTheLanguageServer() = run {
+        ready()
+        val guest = FakeGuest()
+        servers.guest = guest
+        type("!")
+        servers.update()
+        until { host.runs.size == 2 && host.runs[1].methods.lastOrNull() == "textDocument/didOpen" }
+        val (first, second) = host.runs
+        assertEquals("node", second.command)
+        assertEquals("/s", second.sent[0].getJSONObject("params").getJSONObject("initializationOptions").getString("storage"))
+        // The first one learned the change before the second one got the whole text.
+        assertEquals("textDocument/didChange", first.methods.last())
+        val opened = second.sent.last().getJSONObject("params").getJSONObject("textDocument")
+        assertEquals("one!", opened.getString("text"))
+
+        first.publish(text.version, "from the server")
+        second.publish(text.version, "from ESLint", "again")
+        until { servers.errors == 3 }
+        assertEquals(15, text.marks.size)
+        second.publish(text.version)
+        until { servers.errors == 1 }
+        assertEquals("from the server", servers.problems(file).single().message)
+
+        type("?")
+        until { first.methods.last() == "textDocument/didChange" && second.methods.last() == "textDocument/didChange" }
+        assertNull(servers.abilities(file, "documentFormattingProvider"))
+        second.onMessage(
+            """{"method": "lace/abilities", "params": {"uri": "file:///p/a.rs",
+                "capabilities": {"documentFormattingProvider": true, "hoverProvider": true},
+                "formatters": [{"id": "esbenp.prettier-vscode", "name": "Prettier"}]}}""",
+        )
+        until { servers.formatters(file).isNotEmpty() }
+        assertEquals(listOf(Formatter("esbenp.prettier-vscode", "Prettier")), servers.formatters(file))
+        servers.ask(file, "textDocument/hover")
+        assertEquals("textDocument/hover", first.methods.last())
+        servers.ask(file, "textDocument/formatting")
+        assertEquals("textDocument/formatting", second.methods.last())
+
+        second.onMessage("""{"method": "lace/status", "params": {}}""")
+        until { "lace/status" in guest.told }
+        servers.guest = null
+        servers.update()
+        until { second.end.isCompleted }
+        assertEquals(listOf("ready", "lace/status", "end"), guest.told)
+        assertTrue(servers.formatters(file).isEmpty())
+        assertEquals(ServerState.Ready, server?.state)
+    }
+
+    @Test
+    fun extensionsRunWithoutLanguageServers() = run {
+        usesKnown = false
+        servers.guest = FakeGuest()
+        servers.update()
+        until { host.runs.singleOrNull()?.methods?.lastOrNull() == "textDocument/didOpen" }
+        assertEquals("node", host.runs.single().command)
+        assertNull(server)
     }
 
     @Test

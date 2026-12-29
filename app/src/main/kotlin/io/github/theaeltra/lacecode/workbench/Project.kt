@@ -1,5 +1,8 @@
 package io.github.theaeltra.lacecode.workbench
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.host.Changes
 import io.github.theaeltra.lacecode.host.HostAgents
@@ -35,7 +38,8 @@ internal class Project(
     panelAgent: () -> String,
     agentKeys: suspend () -> JSONObject?,
     isTrusted: () -> Boolean,
-    /** Connected, and the user wants language servers. */
+    isConnected: () -> Boolean,
+    /** Whether the user wants language servers. */
     usesServers: () -> Boolean,
     processOfHost: () -> Long?,
     languageOf: (fileName: String) -> String?,
@@ -85,10 +89,11 @@ internal class Project(
         hostLanguages,
         root,
         editors,
-        isAllowed = { isTrusted() && usesServers() },
+        isAllowed = { isTrusted() && isConnected() },
         processOfHost = processOfHost,
         languageOf = languageOf,
         findPackage = { names -> findPackage(names) },
+        usesKnown = usesServers,
     )
     val edits = LanguageEdits(scope, root, files, editors, notices, servers::told)
 
@@ -127,6 +132,17 @@ internal class Project(
             explorer.restore(session.expanded)
             editors.restore(session)
         }
+    }
+
+    /** Runs the programs of the extensions that are turned on. */
+    var extensionHost by mutableStateOf<ExtensionHost?>(null)
+        private set
+
+    fun useExtensions(host: ExtensionHost?) {
+        extensionHost?.stop()
+        extensionHost = host
+        servers.guest = host
+        servers.update()
     }
 
     fun onConnected() {

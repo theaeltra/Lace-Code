@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.agent.fileUri
+import io.github.theaeltra.lacecode.agent.items
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostLanguages
@@ -29,7 +30,10 @@ import io.github.theaeltra.lacecode.language.pathOf
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,7 +43,30 @@ import org.json.JSONObject
 
 internal enum class ServerState { Stopped, Starting, Ready, Resting, Missing, Failed }
 
-internal class LanguageServer(val known: KnownServer) {
+/** A way to format a file, for the user to choose from. */
+internal data class Formatter(val id: String, val name: String)
+
+/**
+ * A server that wants every open text, and that talks about more than
+ * languages. It answers for each file what it can do there.
+ */
+internal interface ServerGuest {
+    val known: KnownServer
+
+    /** The `initializationOptions` for this start. */
+    fun options(): JSONObject?
+
+    fun onReady()
+
+    fun onEnd()
+
+    fun onNotification(method: String, params: Any?)
+
+    /** False when this is not a request that it answers. */
+    fun onRequest(request: RpcRequest): Boolean
+}
+
+internal class LanguageServer(val known: KnownServer, val guest: ServerGuest? = null) {
     var state by mutableStateOf(ServerState.Stopped)
 
     /** Why it failed, in its own words. */
@@ -48,23 +75,52 @@ internal class LanguageServer(val known: KnownServer) {
     /** What it found in each file. The places are those of the text it knew. */
     val found = mutableStateMapOf<HostPath, List<Diagnostic>>()
 
+    /** What a guest can do in each file. */
+    val abilitiesByFile = mutableStateMapOf<HostPath, Abilities>()
+    val formattersByFile = mutableStateMapOf<HostPath, List<Formatter>>()
+
     var abilities: Abilities? = null
     var rpc: Rpc? = null
     var job: Job? = null
     var idle: Job? = null
-    val documents = HashMap<OpenFile, ServedText>()
     val ends = ArrayDeque<TimeSource.Monotonic.ValueTimeMark>()
 }
 
-/** An open text that a server knows. */
+/**
+ * An open text that servers know. A text has one list of changes and one set
+ * of marks, so all its servers are told at the same time and share the marks.
+ */
 internal class ServedText(val path: HostPath, val text: EditedText) {
-    /** The version of the text that the server has. */
+    val servers = mutableListOf<LanguageServer>()
+
+    /** The version of the text that the servers have. */
     var told = -1L
     var flush: Job? = null
 
+    /** What the marks in the text stand for, by their index. */
+    var shown = emptyList<Pair<LanguageServer, Diagnostic>>()
+
     /** Came for a text that had changed already. */
-    var late: List<Diagnostic>? = null
+    val late = HashMap<LanguageServer, List<Diagnostic>>()
     var lateJob: Job? = null
+
+    /** The marks where they are now, from the top down. */
+    fun marks(): List<Pair<LanguageServer, Diagnostic>> {
+        val now = text.problems()
+        return (0 until now.size / 5).mapNotNull { index ->
+            val at = index * 5
+            val (server, diagnostic) = shown.getOrNull(now[at]) ?: return@mapNotNull null
+            val span = Span(Point(now[at + 1], now[at + 2]), Point(now[at + 3], now[at + 4]))
+            server to diagnostic.copy(span = span)
+        }
+    }
+
+    /** False when the text does not take the marks. */
+    fun show(marks: List<Pair<LanguageServer, Diagnostic>>): Boolean {
+        if (!text.showProblems(text.version, numbersOf(marks.map { it.second }))) return false
+        shown = marks
+        return true
+    }
 }
 
 /**
@@ -77,14 +133,22 @@ internal class LanguageServers(
     private val host: HostLanguages,
     private val root: HostPath,
     private val editors: Editors,
-    /** Connected, trusted, and wanted. */
+    /** Connected and trusted. */
     private val isAllowed: () -> Boolean,
     private val processOfHost: () -> Long?,
     private val languageOf: (fileName: String) -> String?,
     /** The first of these paths below the global Node packages that is there. */
     private val findPackage: suspend (List<String>) -> HostPath? = { null },
+    /** Whether the user wants the language servers that Lace knows. */
+    private val usesKnown: () -> Boolean = { true },
 ) {
     private val servers = mutableStateMapOf<String, LanguageServer>()
+    private val texts = HashMap<OpenFile, ServedText>()
+
+    /** Runs next to the language servers. [update] has to be called after a change. */
+    var guest: ServerGuest? = null
+
+    val guestServer: LanguageServer? get() = servers.values.firstOrNull { it.guest != null }
 
     /** Makes the changes a server asks for. */
     var onEdit: suspend (JSONObject) -> Boolean = { false }
@@ -107,27 +171,32 @@ internal class LanguageServers(
             servers.clear()
             return
         }
-        for (server in servers.values) {
-            for ((file, document) in server.documents.toList()) {
-                val isSame = file in editors.open && file.path == document.path && file.text === document.text
-                if (!isSame || knownFor(file) !== server.known) forget(server, file, document)
+        val guest = guest
+        guestServer?.takeIf { it.guest !== guest }?.let { old ->
+            servers.remove(old.known.id)
+            stop(old)
+        }
+        for ((file, document) in texts.toList()) {
+            val isSame = file in editors.open && file.path == document.path && file.text === document.text
+            for (server in document.servers.toList()) {
+                if (!isSame || !serves(server, file)) forget(server, file, document)
             }
         }
+        if (guest != null) run(servers.getOrPut(guest.known.id) { LanguageServer(guest.known, guest) })
         for (file in editors.open) {
             if (file.text == null) continue
             val known = knownFor(file) ?: continue
-            val server = servers.getOrPut(known.id) { LanguageServer(known) }
-            when (server.state) {
-                ServerState.Stopped, ServerState.Resting -> start(server)
-                ServerState.Ready -> if (file !in server.documents) introduce(server, file)
-                else -> Unit
-            }
+            run(servers.getOrPut(known.id) { LanguageServer(known) })
         }
         for (server in servers.values.toList()) {
+            if (server.guest != null) continue
             val isNeeded = editors.open.any { knownFor(it) === server.known }
             if (isNeeded) {
                 server.idle?.cancel()
                 server.idle = null
+            } else if (!usesKnown()) {
+                servers.remove(server.known.id)
+                stop(server)
             } else if (server.idle == null) {
                 server.idle = scope.launch {
                     delay(IDLE_MS)
@@ -139,13 +208,51 @@ internal class LanguageServers(
         }
     }
 
-    private fun knownFor(file: OpenFile) = knownServer(languageOf(file.path.name))
+    /** Starts [server], or tells it about the files it does not know yet. */
+    private fun run(server: LanguageServer) {
+        when (server.state) {
+            ServerState.Stopped, ServerState.Resting -> start(server)
+            ServerState.Ready -> for (file in editors.open) {
+                val isKnown = texts[file]?.servers?.contains(server) == true
+                if (file.text != null && serves(server, file) && !isKnown) introduce(server, file)
+            }
+            else -> Unit
+        }
+    }
 
+    private fun knownFor(file: OpenFile) = if (usesKnown()) knownServer(languageOf(file.path.name)) else null
+
+    private fun serves(server: LanguageServer, file: OpenFile) = server.guest != null || knownFor(file) === server.known
+
+    /** The language server of [file], whatever its state is. */
     fun serverFor(file: OpenFile): LanguageServer? = knownFor(file)?.let { servers[it.id] }
 
-    /** Null until the server knows the text of [file]. */
-    fun abilities(file: OpenFile): Abilities? =
-        serverFor(file)?.takeIf { it.state == ServerState.Ready && file in it.documents }?.abilities
+    /** The servers that know the text of [file]. The language server comes first. */
+    private fun serversOf(file: OpenFile): List<LanguageServer> =
+        served(file)?.servers.orEmpty().sortedBy { it.guest != null }
+
+    fun abilitiesOf(server: LanguageServer, file: OpenFile): Abilities? =
+        if (server.guest == null) server.abilities else server.abilitiesByFile[file.path]
+
+    private fun serverWith(file: OpenFile, provider: String?): LanguageServer? = serversOf(file).firstOrNull {
+        if (provider == null) abilitiesOf(it, file) != null else abilitiesOf(it, file)?.has(provider) == true
+    }
+
+    /**
+     * What the server that answers requests of [provider] can do, such as
+     * `hoverProvider`. Null until a server knows the text of [file].
+     */
+    fun abilities(file: OpenFile, provider: String? = null): Abilities? =
+        serverWith(file, provider)?.let { abilitiesOf(it, file) }
+
+    fun formatters(file: OpenFile): List<Formatter> = serversOf(file).flatMap { server ->
+        when {
+            server.guest != null -> server.formattersByFile[file.path].orEmpty()
+            server.abilities?.has("documentFormattingProvider") == true ->
+                listOf(Formatter(server.known.id, server.known.name))
+            else -> emptyList()
+        }
+    }
 
     fun restart(server: LanguageServer) {
         stop(server)
@@ -181,7 +288,7 @@ internal class LanguageServers(
             val rpc = Rpc(
                 send = { input.trySend((it.toString() + "\n").toByteArray()) },
                 onNotification = { method, params -> onNotification(server, method, params) },
-                onRequest = { onRequest(it) },
+                onRequest = { onRequest(server, it) },
             )
             server.rpc = rpc
             val greeting = launch { greet(server, rpc) }
@@ -243,7 +350,7 @@ internal class LanguageServers(
             .put("rootUri", fileUri(root))
             .put("workspaceFolders", JSONArray().put(folder))
             .put("capabilities", clientCapabilities())
-            .putOpt("initializationOptions", server.known.options())
+            .putOpt("initializationOptions", server.guest?.options() ?: server.known.options())
         val answer = try {
             try {
                 rpc.request("initialize", params)
@@ -266,6 +373,7 @@ internal class LanguageServers(
         server.abilities = Abilities((answer as? JSONObject)?.optJSONObject("capabilities") ?: JSONObject())
         rpc.notify("initialized", JSONObject())
         server.state = ServerState.Ready
+        server.guest?.onReady()
         update()
     }
 
@@ -295,121 +403,176 @@ internal class LanguageServers(
     }
 
     private fun clear(server: LanguageServer) {
+        if (server.rpc != null) server.guest?.onEnd()
         server.rpc = null
         server.abilities = null
-        for ((file, document) in server.documents.toList()) leave(server, file, document)
+        for ((file, document) in texts.toList()) if (server in document.servers) leave(server, file, document)
         server.found.clear()
+        server.abilitiesByFile.clear()
+        server.formattersByFile.clear()
     }
 
     // What they know
 
     private fun introduce(server: LanguageServer, file: OpenFile) {
         val rpc = server.rpc ?: return
-        val document = ServedText(file.path, file.text ?: return)
-        document.text.forgetChanges()
-        val whole = document.text.takeChanges() ?: return
-        document.told = whole.getLong("version")
-        server.documents[file] = document
+        val text = file.text ?: return
+        val document = texts.getOrPut(file) { ServedText(file.path, text) }
+        // The others get their changes before the list of changes starts again.
+        flush(document)
+        val whole = wholeOf(document) ?: return
+        document.servers += server
         val item = documentOf(file.path)
-            .put("languageId", languageOf(file.path.name))
+            .put("languageId", languageOf(file.path.name) ?: "plaintext")
             .put("version", document.told)
-            .put("text", whole.getString("text"))
+            .put("text", whole)
         rpc.notify("textDocument/didOpen", JSONObject().put("textDocument", item))
         onMarked(file)
+    }
+
+    /** The text as it is now. From here on its changes are collected. */
+    private fun wholeOf(document: ServedText): String? {
+        document.text.forgetChanges()
+        val whole = document.text.takeChanges() ?: return null
+        document.told = whole.getLong("version")
+        return whole.getString("text")
     }
 
     private fun forget(server: LanguageServer, file: OpenFile, document: ServedText) {
         server.rpc?.notify("textDocument/didClose", JSONObject().put("textDocument", documentOf(document.path)))
         leave(server, file, document)
         server.found.remove(document.path)
+        server.abilitiesByFile.remove(document.path)
+        server.formattersByFile.remove(document.path)
     }
 
     private fun leave(server: LanguageServer, file: OpenFile, document: ServedText) {
-        server.documents.remove(file)
-        document.flush?.cancel()
-        document.lateJob?.cancel()
-        document.text.forgetChanges()
-        document.text.showProblems(document.text.version, IntArray(0))
+        document.servers.remove(server)
+        document.late.remove(server)
+        document.show(document.marks().filter { it.first !== server })
+        if (document.servers.isEmpty()) {
+            texts.remove(file)
+            document.flush?.cancel()
+            document.lateJob?.cancel()
+            document.text.forgetChanges()
+        }
         if (file in editors.open) onMarked(file)
     }
 
-    private fun served(file: OpenFile): Pair<LanguageServer, ServedText>? {
-        val server = serverFor(file)?.takeIf { it.state == ServerState.Ready } ?: return null
-        val document = server.documents[file]?.takeIf { it.text === file.text } ?: return null
-        return server to document
-    }
+    private fun served(file: OpenFile): ServedText? =
+        texts[file]?.takeIf { it.text === file.text && it.servers.isNotEmpty() }
 
     /** After every change of the text or the selection. */
     fun onEdited(file: OpenFile) {
-        val (server, document) = served(file) ?: return
+        val document = served(file) ?: return
         if (document.text.version == document.told) return
         document.flush?.cancel()
         document.flush = scope.launch {
             delay(FLUSH_MS)
-            flush(server, document)
+            flush(document)
         }
     }
 
-    /** Tells the server about everything that was typed. */
-    private fun flush(server: LanguageServer, document: ServedText) {
-        val rpc = server.rpc ?: return
-        val abilities = server.abilities ?: return
-        if (document.text.version == document.told) return
-        if (abilities.sendsWholeText) document.text.forgetChanges()
+    /** Tells the servers about everything that was typed. */
+    private fun flush(document: ServedText) {
+        if (document.servers.isEmpty() || document.text.version == document.told) return
         val changes = document.text.takeChanges() ?: return
         document.told = changes.getLong("version")
-        if (abilities.wantsChanges) {
-            val list = changes.optJSONArray("changes")
-                ?: JSONArray().put(JSONObject().put("text", changes.getString("text")))
+        val wanting = document.servers.filter { it.abilities?.wantsChanges == true }
+        val parts = changes.optJSONArray("changes")
+        val whole = lazy { changes.opt("text") ?: wholeOf(document) }
+        for (server in wanting) {
+            val list = parts.takeUnless { server.abilities?.sendsWholeText == true }
+                ?: JSONArray().put(JSONObject().put("text", whole.value))
             val item = documentOf(document.path).put("version", document.told)
-            rpc.notify("textDocument/didChange", JSONObject().put("textDocument", item).put("contentChanges", list))
+            server.rpc?.notify("textDocument/didChange", JSONObject().put("textDocument", item).put("contentChanges", list))
         }
-        waitForLate(server, document)
+        waitForLate(document)
     }
 
     /** Some servers stay silent when a change makes no difference. Then what they said before is still right. */
-    private fun waitForLate(server: LanguageServer, document: ServedText) {
+    private fun waitForLate(document: ServedText) {
         document.lateJob?.cancel()
-        if (document.late == null) return
+        if (document.late.isEmpty()) return
         document.lateJob = scope.launch {
             delay(LATE_MS)
-            val late = document.late ?: return@launch
-            if (document.text.version == document.told) show(server, document, late)
+            if (document.text.version != document.told) return@launch
+            for ((server, found) in document.late.toList()) show(server, document, found)
         }
     }
 
     fun onSaved(file: OpenFile) {
-        val (server, document) = served(file) ?: return
-        val withText = server.abilities?.savesWithText ?: return
-        flush(server, document)
-        val params = JSONObject().put("textDocument", documentOf(document.path))
-        if (withText) {
-            document.text.forgetChanges()
-            params.putOpt("text", document.text.takeChanges()?.opt("text"))
+        val document = served(file) ?: return
+        flush(document)
+        for (server in document.servers) {
+            val withText = server.abilities?.savesWithText ?: continue
+            val params = JSONObject().put("textDocument", documentOf(document.path))
+            if (withText) params.putOpt("text", wholeOf(document))
+            server.rpc?.notify("textDocument/didSave", params)
         }
-        server.rpc?.notify("textDocument/didSave", params)
     }
 
     // Asking
 
-    /** Asks the server of [file] after telling it about all changes. Throws [RpcFailure]. */
+    /** Asks the server of [file] that can answer, after telling it about all changes. Throws [RpcFailure]. */
     suspend fun ask(file: OpenFile, method: String, params: JSONObject.() -> Unit = {}): Any? {
-        val (server, document) = served(file) ?: throw RpcFailure(RpcFailure.GONE, "no server")
-        flush(server, document)
-        val rpc = server.rpc ?: throw RpcFailure(RpcFailure.GONE, "no server")
-        return rpc.request(method, JSONObject().put("textDocument", documentOf(document.path)).apply(params))
+        val server = serverWith(file, PROVIDERS[method]) ?: throw RpcFailure(RpcFailure.GONE, "no server")
+        return ask(server, file, method, params)
+    }
+
+    suspend fun ask(server: LanguageServer, file: OpenFile, method: String, params: JSONObject.() -> Unit = {}): Any? {
+        served(file)?.let(::flush)
+        return ask(server, method, JSONObject().put("textDocument", documentOf(file.path)).apply(params))
     }
 
     /** Asks about something that came from the server of [file] before. Throws [RpcFailure]. */
     suspend fun ask(file: OpenFile, method: String, item: JSONObject): Any? {
-        val rpc = served(file)?.first?.rpc ?: throw RpcFailure(RpcFailure.GONE, "no server")
+        val server = serverWith(file, PROVIDERS[method]) ?: throw RpcFailure(RpcFailure.GONE, "no server")
+        return ask(server, method, item)
+    }
+
+    /** Asks [server] about something that is not a file. Throws [RpcFailure]. */
+    suspend fun ask(server: LanguageServer, method: String, item: JSONObject?): Any? {
+        val rpc = server.rpc ?: throw RpcFailure(RpcFailure.GONE, "no server")
+        flushAll()
         return rpc.request(method, item)
     }
 
-    /** The version of the text that the server of [file] has. Null when none knows it. */
-    fun told(file: OpenFile): Long? = served(file)?.second?.told
+    /** The answers of every server that can answer. Throws [RpcFailure] when none of them did. */
+    suspend fun askAll(
+        file: OpenFile,
+        method: String,
+        params: JSONObject.() -> Unit = {},
+    ): List<Pair<LanguageServer, Any?>> {
+        val provider = PROVIDERS.getValue(method)
+        val asked = serversOf(file).filter { abilitiesOf(it, file)?.has(provider) == true }
+        if (asked.isEmpty()) throw RpcFailure(RpcFailure.GONE, "no server")
+        val answers = coroutineScope {
+            asked.map { server ->
+                async {
+                    try {
+                        Result.success(server to ask(server, file, method, params))
+                    } catch (error: RpcFailure) {
+                        Result.failure(error)
+                    }
+                }
+            }.awaitAll()
+        }
+        return answers.mapNotNull { it.getOrNull() }.ifEmpty { throw answers.first().exceptionOrNull()!! }
+    }
 
-    private fun onRequest(request: RpcRequest) {
+    /** Tells [server] something. Nothing happens unless it runs. */
+    fun notify(server: LanguageServer, method: String, params: JSONObject) {
+        if (server.state == ServerState.Ready) server.rpc?.notify(method, params)
+    }
+
+    private fun flushAll() = texts.values.toList().forEach(::flush)
+
+    /** The version of the text that the servers of [file] have. Null when none knows it. */
+    fun told(file: OpenFile): Long? = served(file)?.told
+
+    private fun onRequest(server: LanguageServer, request: RpcRequest) {
+        if (server.guest?.onRequest(request) == true) return
         val params = request.params as? JSONObject
         when (request.method) {
             "workspace/configuration" -> {
@@ -419,6 +582,8 @@ internal class LanguageServers(
             }
             "workspace/applyEdit" -> scope.launch {
                 val isApplied = params?.optJSONObject("edit")?.let { onEdit(it) } == true
+                // Whoever asked for the edit goes on with the text as it is now.
+                flushAll()
                 request.answer(JSONObject().put("applied", isApplied))
             }
             "workspace/workspaceFolders" ->
@@ -434,53 +599,81 @@ internal class LanguageServers(
     // What they find
 
     private fun onNotification(server: LanguageServer, method: String, params: Any?) {
-        if (method != "textDocument/publishDiagnostics" || params !is JSONObject) return
+        when {
+            method == "textDocument/publishDiagnostics" && params is JSONObject -> onFound(server, params)
+            method == "lace/abilities" && params is JSONObject && server.guest != null -> onAbilities(server, params)
+            else -> server.guest?.onNotification(method, params)
+        }
+    }
+
+    private fun onAbilities(server: LanguageServer, params: JSONObject) {
+        val path = pathOf(params.optString("uri")) ?: return
+        server.abilitiesByFile[path] = Abilities(params.optJSONObject("capabilities") ?: JSONObject())
+        server.formattersByFile[path] = params.optJSONArray("formatters").items<JSONObject>()
+            .map { Formatter(it.optString("id"), it.optString("name")) }
+        texts.entries.firstOrNull { it.value.path == path }?.let { onMarked(it.key) }
+    }
+
+    private fun onFound(server: LanguageServer, params: JSONObject) {
         val path = pathOf(params.optString("uri")) ?: return
         val found = diagnosticsOf(params.optJSONArray("diagnostics"))
-        val document = server.documents.values.firstOrNull { it.path == path }
+        val document = documentAt(server, path)
         if (document == null) {
             if (found.isEmpty()) server.found.remove(path) else server.found[path] = found
             return
         }
         val version = (params.opt("version") as? Number)?.toLong()
-        document.late = null
-        document.lateJob?.cancel()
+        document.late.remove(server)
         if (document.text.version == document.told && (version == null || version == document.told)) {
             show(server, document, found)
         } else {
-            document.late = found
-            waitForLate(server, document)
+            document.late[server] = found
+            waitForLate(document)
         }
     }
 
+    private fun documentAt(server: LanguageServer, path: HostPath) =
+        texts.values.firstOrNull { it.path == path && server in it.servers }
+
     private fun show(server: LanguageServer, document: ServedText, found: List<Diagnostic>) {
-        document.late = null
-        if (!document.text.showProblems(document.text.version, numbersOf(found))) return
+        document.late.remove(server)
+        // The marks of the others moved with the text, so they stay where they are now.
+        val others = document.marks().filter { it.first !== server }
+        if (!document.show(others + found.map { server to it })) return
         server.found[document.path] = found
-        server.documents.entries.firstOrNull { it.value === document }?.let { onMarked(it.key) }
+        texts.entries.firstOrNull { it.value === document }?.let { onMarked(it.key) }
     }
 
     /** What was found in each file, where it is now. Files with errors come first. */
     fun problems(): List<Pair<HostPath, List<Diagnostic>>> = servers.values
-        .flatMap { server -> server.found.keys.map { it to problems(server, it) } }
+        .flatMap { it.found.keys }
+        .distinct()
+        .map { path -> path to servers.values.flatMap { problems(it, path) }.sortedBy { it.span.start } }
         .filter { it.second.isNotEmpty() }
         .sortedWith(compareBy({ (_, list) -> list.minOf { it.severity } }, { (path, _) -> path.text }))
 
-    fun problems(file: OpenFile): List<Diagnostic> = serverFor(file)?.let { problems(it, file.path) }.orEmpty()
+    fun problems(file: OpenFile): List<Diagnostic> = served(file)?.marks().orEmpty().map { it.second }
 
     private fun problems(server: LanguageServer, path: HostPath): List<Diagnostic> {
-        val found = server.found[path].orEmpty()
-        val document = server.documents.values.firstOrNull { it.path == path } ?: return found.sortedBy { it.span.start }
-        val now = document.text.problems()
-        return (0 until now.size / 5).mapNotNull { index ->
-            val at = index * 5
-            found.getOrNull(now[at])?.copy(
-                span = Span(Point(now[at + 1], now[at + 2]), Point(now[at + 3], now[at + 4])),
-            )
-        }
+        val document = documentAt(server, path) ?: return server.found[path].orEmpty()
+        return document.marks().filter { it.first === server }.map { it.second }
     }
 
     companion object {
+        /** What a server must be able to do to answer a request. */
+        private val PROVIDERS = mapOf(
+            "textDocument/completion" to "completionProvider",
+            "completionItem/resolve" to "completionProvider",
+            "textDocument/signatureHelp" to "signatureHelpProvider",
+            "textDocument/hover" to "hoverProvider",
+            "textDocument/definition" to "definitionProvider",
+            "textDocument/references" to "referencesProvider",
+            "textDocument/prepareRename" to "renameProvider",
+            "textDocument/rename" to "renameProvider",
+            "textDocument/formatting" to "documentFormattingProvider",
+            "textDocument/codeAction" to "codeActionProvider",
+        )
+
         const val AWAY_SECONDS = 300
         private const val IDLE_MS = 5 * 60_000L
         private const val FLUSH_MS = 300L

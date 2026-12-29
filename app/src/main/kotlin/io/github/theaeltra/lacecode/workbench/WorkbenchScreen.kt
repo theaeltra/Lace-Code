@@ -105,6 +105,7 @@ private fun Screen(workbench: Workbench) {
         }
         workbench.quick?.let { if (browser == null) QuickOpen(workbench, it) }
         Column(Modifier.align(Alignment.BottomCenter)) {
+            workbench.project?.extensionHost?.let { ExtensionBars(it) }
             TransferBar(workbench.transfers)
             NoticeBar(workbench.notices)
         }
@@ -476,6 +477,7 @@ private fun StatusBar(workbench: Workbench, project: Project) {
             maxLines = 1,
             overflow = if (problem == null) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
         )
+        project.extensionHost?.let { StatusItems(it, color) }
         if (file.isSaving) Text(stringResource(R.string.saving), color = color, fontSize = 12.sp, maxLines = 1)
         Text(languageOf(file), color = color, fontSize = 12.sp, maxLines = 1)
     }

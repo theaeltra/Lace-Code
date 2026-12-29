@@ -16,6 +16,7 @@ import io.github.theaeltra.lacecode.extension.Offer
 import io.github.theaeltra.lacecode.extension.OfferDetails
 import io.github.theaeltra.lacecode.extension.Registry
 import io.github.theaeltra.lacecode.extension.isNewer
+import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.icons.IconTheme
 import io.github.theaeltra.lacecode.theme.ThemeKind
 import io.github.theaeltra.lacecode.theme.ThemeProblem
@@ -71,6 +72,7 @@ internal class Extensions(
     private val themes: Themes,
     private val iconThemes: IconThemes,
     private val languages: Languages,
+    private val programs: Programs,
 ) {
     var installed by mutableStateOf(emptyList<Installed>())
         private set
@@ -179,6 +181,11 @@ internal class Extensions(
         page = ExtensionPage(extension.id, offer)
     }
 
+    /** Shows an extension that is only in Termux, such as one of the user's own. */
+    fun open(program: Program) {
+        page = ExtensionPage(program.id, null)
+    }
+
     fun retry(page: ExtensionPage) {
         page.offer?.let { loadDetails(page, it) }
     }
@@ -283,11 +290,29 @@ internal class Extensions(
                 new.manifest.iconThemes.isNotEmpty() -> iconThemes.isOpen = true
             }
         }
+        if (new.manifest.hasCode) placeProgram(file, new)
+    }
+
+    /** The program goes to Termux. Without a connection the other parts of the extension work all the same. */
+    private suspend fun placeProgram(file: File, new: Installed) {
+        val manifest = new.manifest
+        try {
+            val program = programs.install(file)
+            val isShowingThemes = themes.isOpen || iconThemes.isOpen
+            if (program != null && program.id !in programs.wanted && !isShowingThemes) programs.asking = program
+        } catch (error: HostException) {
+            notices.show(Message(R.string.could_not_install_program, manifest.title, Programs.explain(error)))
+        }
     }
 
     fun remove(id: String) {
-        val title = find(id)?.manifest?.title ?: return
+        val title = find(id)?.manifest?.title ?: programs.find(id)?.manifest?.title ?: return
         scope.launch {
+            if (!programs.remove(id)) return@launch
+            if (find(id) == null) {
+                notices.show(Message(R.string.removed_extension, title))
+                return@launch
+            }
             attempt(onFailure = { notices.show(Message(R.string.could_not_remove, title, it)) }) {
                 turns.withLock {
                     withContext(worker) { store.remove(id) }

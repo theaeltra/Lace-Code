@@ -53,6 +53,7 @@ internal class LanguageTools(
     var info by mutableStateOf<String?>(null)
     var places by mutableStateOf<List<FoundPlace>?>(null)
     var fixes by mutableStateOf<List<Fix>?>(null)
+    private var fixers = emptyList<Pair<Fix, LanguageServer>>()
     var renaming by mutableStateOf<Renaming?>(null)
     var isProblemsOpen by mutableStateOf(false)
 
@@ -72,7 +73,7 @@ internal class LanguageTools(
 
     fun can(provider: String): Boolean {
         val file = file() ?: return false
-        return project()?.servers?.abilities(file)?.has(provider) == true
+        return project()?.servers?.abilities(file, provider) != null
     }
 
     /** After the cursor moved or a server said something new. */
@@ -207,7 +208,7 @@ internal class LanguageTools(
         val point = asking.point
         val version = document.version
         var name = document.textBefore(MAX_NAME).takeLastWhile(::isWord) + document.textAfter(MAX_NAME).takeWhile(::isWord)
-        if (asking.servers.abilities(asking.file)?.preparesRename == true) {
+        if (asking.servers.abilities(asking.file, "renameProvider")?.preparesRename == true) {
             val answer = asking.servers.ask(asking.file, "textDocument/prepareRename") { at(point) } as? JSONObject
             if (answer == null) name = "" else (answer.opt("placeholder") as? String)?.let { name = it }
         }
@@ -261,13 +262,18 @@ internal class LanguageTools(
         val diagnostics = JSONArray()
         // The text may have moved since the server found them.
         for (it in problemsAt(asking)) diagnostics.put(JSONObject(it.raw.toString()).put("range", it.span.json()))
-        val result = asking.servers.ask(asking.file, "textDocument/codeAction") {
+        val answers = asking.servers.askAll(asking.file, "textDocument/codeAction") {
             put("range", span.json())
             put("context", JSONObject().put("diagnostics", diagnostics).put("triggerKind", 1))
         }
-        val found = fixesOf(result)
+        val found = answers.flatMap { (server, result) -> fixesOf(result).map { it to server } }
+        fixers = found
         fixedFile = asking.file
-        if (found.isEmpty()) notices.show(Message(R.string.no_fixes)) else fixes = found
+        if (found.isEmpty()) {
+            notices.show(Message(R.string.no_fixes))
+        } else {
+            fixes = found.map { it.first }.sortedByDescending { it.isPreferred }
+        }
     }
 
     fun use(fix: Fix) {
@@ -275,9 +281,11 @@ internal class LanguageTools(
         ask(null) { asking ->
             if (asking.file !== fixedFile) return@ask
             val servers = asking.servers
-            val needsMore = fix.edit == null && servers.abilities(asking.file)?.resolvesFixes == true && fix.raw.has("data")
+            val server = fixers.firstOrNull { it.first === fix }?.second ?: return@ask
+            val needsMore =
+                fix.edit == null && servers.abilitiesOf(server, asking.file)?.resolvesFixes == true && fix.raw.has("data")
             val whole = if (needsMore) {
-                (servers.ask(asking.file, "codeAction/resolve", fix.raw) as? JSONObject)?.let(::fixOf) ?: fix
+                (servers.ask(server, "codeAction/resolve", fix.raw) as? JSONObject)?.let(::fixOf) ?: fix
             } else {
                 fix
             }
@@ -286,7 +294,7 @@ internal class LanguageTools(
             val command = whole.command ?: return@ask
             // The server answers with a request to change files.
             val params = JSONObject().put("command", command.optString("command"))
-            servers.ask(asking.file, "workspace/executeCommand", params.putOpt("arguments", command.opt("arguments")))
+            servers.ask(server, "workspace/executeCommand", params.putOpt("arguments", command.opt("arguments")))
         }
     }
 

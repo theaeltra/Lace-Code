@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +82,9 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isCloneOpen) CloneDialog(workbench)
     project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)
+    project?.extensionHost?.let { ExtensionDialogs(it) }
+    workbench.programs.asking?.let { TurnOnDialog(workbench.programs, it) }
+    if (workbench.isExtensionCloneOpen) CloneExtensionDialog(workbench)
     project?.terminals?.closing?.let { StopDialog(project.terminals, it) }
     project?.terminals?.active?.let { session ->
         session.pasteQuestion?.let { PasteDialog(workbench, session, it) }
@@ -341,7 +347,13 @@ private fun PasteDialog(workbench: Workbench, session: TerminalSession, text: St
 private const val PASTE_PREVIEW = 1_000
 
 @Composable
-internal fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onChange: (String) -> Unit) {
+internal fun CodeField(
+    value: String,
+    @StringRes label: Int,
+    maxLines: Int,
+    isSecret: Boolean = false,
+    onChange: (String) -> Unit,
+) {
     val colors = LaceTheme.colors
     val description = stringResource(label)
     BasicTextField(
@@ -359,9 +371,11 @@ internal fun CodeField(value: String, @StringRes label: Int, maxLines: Int, onCh
         ),
         cursorBrush = SolidColor(colors["editorCursor.foreground"]),
         maxLines = maxLines,
+        visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.None,
             autoCorrectEnabled = false,
+            keyboardType = if (isSecret) KeyboardType.Password else KeyboardType.Text,
         ),
     )
 }
@@ -410,6 +424,7 @@ private fun StatusSheet(workbench: Workbench) {
                 Fact(R.string.encoding, "UTF-8")
             }
             ServerRow(workbench, project, file)
+            project.extensionHost?.let { host -> StatusRows(host) { workbench.isStatusOpen = false } }
             TextAction(R.string.problems, Modifier.padding(horizontal = 4.dp)) {
                 workbench.isStatusOpen = false
                 workbench.tools.isProblemsOpen = true
