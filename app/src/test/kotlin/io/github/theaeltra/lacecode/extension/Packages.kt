@@ -42,3 +42,19 @@ internal fun nightOwl(file: File, version: String = "1.0.0", theme: String = THE
     "extension/package.json" to manifest(version),
     "extension/themes/owl.json" to theme,
 )
+
+internal const val WORDS = """{
+    "languages": [
+        {"id": "owlish", "extensions": [".owl", ".d.owl"], "filenames": ["Nest"], "configuration": "./owl.json"}
+    ],
+    "snippets": [{"language": "owlish", "path": "./snippets/owl.json"}, {"path": "./snippets/broken.json"}]
+}"""
+
+/** A package with a language and its snippets. One of the files is broken. */
+internal fun owlWords(file: File) = archive(
+    file,
+    "extension/package.json" to manifest(contributes = WORDS),
+    "extension/owl.json" to """{"comments": {"lineComment": ";;"}, "autoClosingPairs": [["<", ">"]]}""",
+    "extension/snippets/owl.json" to """{"Hoot": {"prefix": "hoot", "body": ["hoot($1)", "$0"]}}""",
+    "extension/snippets/broken.json" to "{",
+)

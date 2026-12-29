@@ -39,9 +39,12 @@ internal class OfferDetails(
 )
 
 /** Finds and downloads extensions. Blocking. Calls throw [ExtensionProblem] or [IOException]. */
+/** What to search for. [id] is the category at Open VSX. */
+internal enum class Category(val id: String?) { Themes("Themes"), Snippets("Snippets"), All(null) }
+
 internal interface Registry {
-    /** Themes that match [query], or the most downloaded ones when it is empty. */
-    fun search(query: String, offset: Int): Offers
+    /** Extensions of [category] that match [query], or the most downloaded ones when it is empty. */
+    fun search(query: String, category: Category, offset: Int): Offers
 
     fun details(publisher: String, name: String): OfferDetails
 
@@ -51,10 +54,11 @@ internal interface Registry {
 
 /** open-vsx.org. It learns the search text and which extension is opened, and nothing else. */
 internal class OpenVsx : Registry {
-    override fun search(query: String, offset: Int): Offers {
+    override fun search(query: String, category: Category, offset: Int): Offers {
+        val kind = category.id?.let { "&category=$it" }.orEmpty()
         val order = if (query.isBlank()) "&sortBy=downloadCount&sortOrder=desc" else ""
         val text = URLEncoder.encode(query.trim(), "UTF-8")
-        return offers(text("$API/-/search?query=$text&category=Themes&size=$PAGE&offset=$offset$order"))
+        return offers(text("$API/-/search?query=$text$kind&size=$PAGE&offset=$offset$order"))
     }
 
     override fun details(publisher: String, name: String): OfferDetails {

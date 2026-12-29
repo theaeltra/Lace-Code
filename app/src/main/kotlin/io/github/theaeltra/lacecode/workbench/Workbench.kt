@@ -26,7 +26,10 @@ import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.editor.KeyAction
 import io.github.theaeltra.lacecode.editor.Outline
 import io.github.theaeltra.lacecode.extension.ExtensionStore
+import io.github.theaeltra.lacecode.extension.LanguageRules
 import io.github.theaeltra.lacecode.extension.OpenVsx
+import io.github.theaeltra.lacecode.extension.Snippet
+import io.github.theaeltra.lacecode.extension.snippetAtEnd
 import io.github.theaeltra.lacecode.host.Connection
 import io.github.theaeltra.lacecode.host.HostClient
 import io.github.theaeltra.lacecode.host.HostException
@@ -41,6 +44,7 @@ import io.github.theaeltra.lacecode.terminal.TerminalView
 import io.github.theaeltra.lacecode.terminal.terminalPalette
 import java.io.File
 import java.io.IOException
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +61,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 internal enum class Page { Main, Connection, EditorTest }
 
@@ -121,6 +126,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         onChosen = { update { copy(themes = it) } },
     )
     val iconThemes = IconThemes(scope, Dispatchers.IO, notices) { update { copy(iconTheme = it) } }
+    val languages = Languages(Dispatchers.IO) { readLanguage() }
     val extensions = Extensions(
         scope = scope,
         worker = Dispatchers.IO,
@@ -130,10 +136,19 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         notices = notices,
         themes = themes,
         iconThemes = iconThemes,
+        languages = languages,
     )
 
     var isTrustOpen by mutableStateOf(false)
     var isCloneOpen by mutableStateOf(false)
+    var isSnippetsOpen by mutableStateOf(false)
+
+    /** For the language of the shown file. */
+    var snippets by mutableStateOf(emptyList<Snippet>())
+        private set
+    private var language = PLAIN_TEXT
+    private var rules = LanguageRules()
+    private var readingLanguage: Job? = null
 
     /** Set by the screen: the side bar has its own place instead of covering the editor. */
     var isWide = false
@@ -554,6 +569,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             view.show(text, file?.place)
             find.onChanged()
             gutter.onChanged(file)
+            readLanguage()
         } else if (file != null && file.revision != shownRevision) {
             shownRevision = file.revision
             view.refresh()
@@ -561,6 +577,64 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         goToTarget()
         followCursor()
     }
+
+    /** Reads what extensions say about the language of the shown file. Until then Lace's own rules apply. */
+    private fun readLanguage() {
+        readingLanguage?.cancel()
+        snippets = emptyList()
+        rules = LanguageRules()
+        val file = shown ?: return
+        val text = file.text as? EditorDocument ?: return
+        val id = languages.languageOf(file.path.name) ?: PLAIN_TEXT
+        language = id
+        readingLanguage = scope.launch {
+            val parts = languages.parts(id)
+            if (shown !== file || file.text !== text) return@launch
+            text.setSyntax(parts.rules.json())
+            rules = parts.rules
+            snippets = parts.snippets
+        }
+    }
+
+    /** Replaces the word before the cursor by its snippet, if it is a prefix. */
+    private fun expandSnippet(): Boolean {
+        val text = view?.document?.takeIf { it === shown?.text } ?: return false
+        if (snippets.isEmpty()) return false
+        val line = text.textBefore(MAX_PREFIX).substringAfterLast('\n')
+        val (snippet, prefix) = snippetAtEnd(line, snippets) ?: return false
+        insert(snippet, prefix)
+        return true
+    }
+
+    fun insertSnippet(snippet: Snippet) {
+        insert(snippet, prefix = "")
+        view?.showKeyboard()
+    }
+
+    private fun insert(snippet: Snippet, prefix: String) {
+        val view = view ?: return
+        val file = shown ?: return
+        val text = view.document?.takeIf { it === file.text } ?: return
+        val root = project?.root ?: return
+        val place = SnippetPlace(
+            root = root,
+            file = file.path,
+            line = text.caretLine,
+            selected = text.selectedText(),
+            before = text.textBefore(MAX_LINE).removeSuffix(prefix),
+            after = text.textAfter(MAX_LINE),
+            language = language,
+            rules = rules,
+        )
+        val variables = JSONObject(snippetVariables(place, ZonedDateTime.now()))
+        if ("CLIPBOARD" in snippet.body) variables.put("CLIPBOARD", clipboardText())
+        view.edit(follow = true) {
+            text.insertSnippet(snippet.body, prefix.codePointCount(0, prefix.length), variables.toString())
+        }
+    }
+
+    private fun clipboardText() = context.getSystemService(ClipboardManager::class.java).primaryClip
+        ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
 
     private fun followCursor() {
         val file = shown
@@ -596,6 +670,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view.interceptText = keys::interceptText
         view.interceptEscape = { find.isOpen.also { if (it) find.close() } }
         view.addsCursor = keys::takeAlt
+        view.expandSnippet = ::expandSnippet
         view.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> isEditorFocused = hasFocus }
     }
 
@@ -893,6 +968,12 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
         /** How long a notification waits for the app to start and connect. */
         const val START_MS = 30_000L
+
+        /** Characters before the cursor that can be the prefix of a snippet. */
+        const val MAX_PREFIX = 100
+
+        /** Characters around the cursor that the variables of a snippet see. */
+        const val MAX_LINE = 2_000
 
         /** Characters of attached text. */
         const val MAX_CONTEXT = 100_000

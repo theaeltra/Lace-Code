@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.extension.Category
 import io.github.theaeltra.lacecode.extension.ExtensionProblem
 import io.github.theaeltra.lacecode.extension.ExtensionStore
 import io.github.theaeltra.lacecode.extension.Flaw
@@ -69,6 +70,7 @@ internal class Extensions(
     private val notices: Notices,
     private val themes: Themes,
     private val iconThemes: IconThemes,
+    private val languages: Languages,
 ) {
     var installed by mutableStateOf(emptyList<Installed>())
         private set
@@ -80,6 +82,8 @@ internal class Extensions(
         private set
 
     var query by mutableStateOf(TextFieldValue())
+        private set
+    var category by mutableStateOf(Category.Themes)
         private set
     var offers by mutableStateOf(emptyList<Offer>())
         private set
@@ -105,6 +109,7 @@ internal class Extensions(
         installed = turns.withLock { withContext(worker) { store.read() } }
         themes.offer(entries())
         iconThemes.offer(iconEntries())
+        languages.offer(installed)
     }
 
     fun find(id: String) = installed.firstOrNull { it.id == id }
@@ -122,6 +127,14 @@ internal class Extensions(
 
     fun search(pause: Long = 0) = load(isMore = false, pause)
 
+    fun choose(category: Category) {
+        if (category == this.category) return
+        this.category = category
+        offers = emptyList()
+        hasMore = false
+        search()
+    }
+
     fun loadMore() {
         if (hasMore && !isSearching) load(isMore = true, pause = 0)
     }
@@ -136,7 +149,7 @@ internal class Extensions(
         searching = scope.launch {
             delay(pause)
             attempt(onFailure = { fail(isMore, it) }) {
-                val found = withContext(worker) { registry.search(wanted, before.size) }
+                val found = withContext(worker) { registry.search(wanted, category, before.size) }
                 val known = before.mapTo(HashSet()) { it.id }
                 offers = before + found.list.filter { known.add(it.id) }
                 hasMore = found.list.isNotEmpty() && before.size + found.list.size < found.total
@@ -262,9 +275,13 @@ internal class Extensions(
         updates = updates - new.id
         themes.offer(entries(), changed = new.id)
         iconThemes.offer(iconEntries(), changed = new.id)
+        languages.offer(installed)
         notices.show(Message(R.string.installed_extension, new.manifest.title))
         if (!isUpdate) {
-            if (new.manifest.themes.isNotEmpty()) themes.isOpen = true else iconThemes.isOpen = true
+            when {
+                new.manifest.themes.isNotEmpty() -> themes.isOpen = true
+                new.manifest.iconThemes.isNotEmpty() -> iconThemes.isOpen = true
+            }
         }
     }
 
@@ -279,6 +296,7 @@ internal class Extensions(
                 updates = updates - id
                 themes.offer(entries(), changed = id)
                 iconThemes.offer(iconEntries(), changed = id)
+                languages.offer(installed)
                 notices.show(Message(R.string.removed_extension, title))
             }
         }

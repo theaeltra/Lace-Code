@@ -100,6 +100,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
     /** Gets the Escape key when there are no more cursors to give up. */
     var interceptEscape: (() -> Boolean)? = null
 
+    /** Asked by the Tab key. True when the text before the cursor became a snippet. */
+    var expandSnippet: (() -> Boolean)? = null
+
     /** Whether a tap adds a cursor. */
     var addsCursor: (() -> Boolean)? = null
 
@@ -471,6 +474,9 @@ internal class EditorView(context: Context, colors: WorkbenchColors, tokens: Tok
             }
             is KeyAction.Delete -> edit(follow = true) { document.delete(action.motion) }
             is KeyAction.Run -> {
+                val mayExpand = action.command == Command.Tab && !document.isInSnippet &&
+                    !document.hasSelection && document.cursorCount == 1
+                if (mayExpand && expandSnippet?.invoke() == true) return
                 val follow = when (action.command) {
                     Command.SelectAll, Command.SelectOccurrences, Command.ClearMatches -> false
                     else -> true

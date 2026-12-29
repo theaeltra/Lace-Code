@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.extension.Category
 import io.github.theaeltra.lacecode.extension.ExtensionStore
 import io.github.theaeltra.lacecode.extension.Offer
 import io.github.theaeltra.lacecode.extension.OfferDetails
@@ -10,6 +11,7 @@ import io.github.theaeltra.lacecode.extension.Registry
 import io.github.theaeltra.lacecode.extension.manifest
 import io.github.theaeltra.lacecode.extension.nightOwl
 import io.github.theaeltra.lacecode.extension.owlIcons
+import io.github.theaeltra.lacecode.extension.owlWords
 import io.github.theaeltra.lacecode.extension.readManifest
 import java.io.File
 import java.io.IOException
@@ -38,11 +40,12 @@ private class FakeRegistry : Registry {
     @Volatile var wasStopped = false
 
     @Volatile var hasOnlyIcons = false
+    @Volatile var hasOnlyWords = false
     val asked = CopyOnWriteArrayList<String>()
 
     fun offer(name: String = "owl") = Offer("Night", name, version, "Night Owl", "", 10, false, false)
 
-    override fun search(query: String, offset: Int): Offers {
+    override fun search(query: String, category: Category, offset: Int): Offers {
         asked += "search $query $offset"
         failure?.let { throw it }
         return Offers(3, if (offset == 0) listOf(offer(), offer("bat")) else listOf(offer("bat"), offer("cat")))
@@ -62,7 +65,11 @@ private class FakeRegistry : Registry {
             }
             Thread.sleep(5)
         }
-        if (hasOnlyIcons) owlIcons(file, details.offer.version) else nightOwl(file, details.offer.version)
+        when {
+            hasOnlyIcons -> owlIcons(file, details.offer.version)
+            hasOnlyWords -> owlWords(file)
+            else -> nightOwl(file, details.offer.version)
+        }
         onProgress(file.length())
     }
 }
@@ -72,6 +79,7 @@ class ExtensionsTest {
     val folder = TemporaryFolder()
 
     private val registry = FakeRegistry()
+    private val languages = Languages(Dispatchers.IO) {}
     private val notices = Notices()
     private lateinit var themes: Themes
     private lateinit var iconThemes: IconThemes
@@ -83,7 +91,7 @@ class ExtensionsTest {
             iconThemes = IconThemes(scope, Dispatchers.IO, notices) {}
             val store = ExtensionStore(File(folder.root, "extensions"))
             val cache = folder.newFolder()
-            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes, iconThemes)
+            val extensions = Extensions(scope, Dispatchers.IO, store, registry, cache, notices, themes, iconThemes, languages)
             extensions.start()
             test(extensions)
             until { extensions.installing == null }
@@ -129,6 +137,25 @@ class ExtensionsTest {
         until { iconThemes.current == null }
         assertNull(iconThemes.chosen)
         assertEquals(R.string.removed_extension, notices.current?.message?.id)
+    }
+
+    @Test
+    fun snippetsAndLanguagesAreUsedUntilTheyAreRemoved() = run { extensions ->
+        registry.hasOnlyWords = true
+        extensions.installOwl()
+        assertTrue("there is nothing to choose", !themes.isOpen && !iconThemes.isOpen)
+        assertEquals("owlish", languages.languageOf("a.d.OWL"))
+        assertEquals("owlish", languages.languageOf("nest"))
+        assertEquals("rust", languages.languageOf("a.rs"))
+        val parts = languages.parts("owlish")
+        assertEquals(listOf("hoot"), parts.snippets.flatMap { it.prefixes })
+        assertEquals(";;", parts.rules.line)
+        assertTrue(languages.parts("rust").snippets.isEmpty())
+
+        extensions.remove("night.owl")
+        until { extensions.installed.isEmpty() }
+        assertEquals(null, languages.languageOf("a.owl"))
+        assertTrue(languages.parts("owlish").snippets.isEmpty())
     }
 
     @Test

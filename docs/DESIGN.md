@@ -226,7 +226,7 @@ If a theme leaves out a color, derive it as VS Code does. If text contrast falls
 
 The theme list ("Color Theme" in the gear menu) opens at the bottom without darkening the app. A tap uses a theme at once. The built-in themes are Lace Dark, Lace Light, High Contrast Dark, and High Contrast Light. The app can follow the dark mode of the phone, with one theme for each.
 
-Extensions is a view in the side bar: what is installed, then the most downloaded color themes on Open VSX, or the results of a search. A page shows the publisher, license, version, and what works in Lace Code before anything is installed. Installed extensions are shown from their own files. Updates are looked up only when the user asks, because the registry then learns what is installed. No remote images are loaded.
+Extensions is a view in the side bar: what is installed, then what Open VSX offers under Themes, Snippets, or All: the most downloaded ones, or the results of a search. A page shows the publisher, license, version, and what works in Lace Code before anything is installed. Installed extensions are shown from their own files. Updates are looked up only when the user asks, because the registry then learns what is installed. No remote images are loaded.
 
 | Item | Choice |
 |---|---|

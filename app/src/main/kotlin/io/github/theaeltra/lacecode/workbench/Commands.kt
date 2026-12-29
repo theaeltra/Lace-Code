@@ -489,6 +489,9 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
         WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
         WorkbenchCommand("lace.apiKeys", R.string.api_keys) { workbench.isKeysOpen = true },
+        WorkbenchCommand("editor.action.insertSnippet", R.string.insert_snippet, isEnabled = hasText) {
+            workbench.isSnippetsOpen = true
+        },
         WorkbenchCommand("workbench.action.selectTheme", R.string.color_theme) { workbench.themes.isOpen = true },
         WorkbenchCommand("workbench.action.selectIconTheme", R.string.file_icon_theme) {
             workbench.iconThemes.isOpen = true

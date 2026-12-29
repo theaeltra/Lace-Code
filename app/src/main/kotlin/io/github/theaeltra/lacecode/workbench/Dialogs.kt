@@ -71,6 +71,7 @@ internal fun Dialogs(workbench: Workbench) {
         IconThemeSheet(workbench.iconThemes, onMore = showExtensions.takeIf { project != null })
     }
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
+    if (workbench.isSnippetsOpen) SnippetDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isKeysOpen) ServicesDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)

@@ -72,7 +72,7 @@ private const val SLIDE_MS = 200
 @Composable
 internal fun WorkbenchScreen(workbench: Workbench) {
     val kind = workbench.themes.current.kind
-    val icons = remember(workbench, kind) { FileIcons(workbench.iconThemes, kind) }
+    val icons = remember(workbench, kind) { FileIcons(workbench.iconThemes, workbench.languages, kind) }
     CompositionLocalProvider(LocalFileIcons provides icons) { Screen(workbench) }
 }
 

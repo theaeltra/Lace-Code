@@ -16,6 +16,17 @@ internal data class ThemePart(val id: String, val label: String, val uiTheme: St
 /** An icon theme of an extension. [path] is relative to its folder. */
 internal data class IconPart(val id: String, val label: String, val path: String)
 
+/** Snippets for [language], or for every language when it is null. */
+internal data class SnippetPart(val language: String?, val path: String)
+
+/** A language with the endings (such as `.js`) and names of its files. [configuration] is a path. */
+internal data class LanguagePart(
+    val id: String,
+    val extensions: List<String>,
+    val names: List<String>,
+    val configuration: String?,
+)
+
 /** What Lace can use of an extension. */
 internal enum class Support { Works, Partly, None }
 
@@ -29,6 +40,8 @@ internal data class Manifest(
     val license: String?,
     val themes: List<ThemePart>,
     val iconThemes: List<IconPart>,
+    val snippets: List<SnippetPart>,
+    val languages: List<LanguagePart>,
     /** Has parts that VS Code uses and Lace does not. */
     val hasMore: Boolean,
     /** Contains a program. Lace never runs it. */
@@ -37,7 +50,9 @@ internal data class Manifest(
     val id get() = "$publisher.$name".lowercase()
 
     /** Has something that Lace can show. */
-    val isUsable get() = themes.isNotEmpty() || iconThemes.isNotEmpty()
+    val isUsable
+        get() = themes.isNotEmpty() || iconThemes.isNotEmpty() || snippets.isNotEmpty() ||
+            languages.any { it.configuration != null }
 
     val support
         get() = when {
@@ -48,7 +63,7 @@ internal data class Manifest(
 }
 
 /** The parts that Lace uses. */
-private val USED = setOf("themes", "iconThemes")
+private val USED = setOf("themes", "iconThemes", "snippets", "languages")
 
 private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 private val VERSION = Regex("[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
@@ -75,6 +90,8 @@ internal fun readManifest(text: String, names: String?): Manifest = try {
         license = json.string("license"),
         themes = themesOf(parts, texts),
         iconThemes = iconThemesOf(parts, texts),
+        snippets = snippetsOf(parts),
+        languages = languagesOf(parts),
         hasMore = parts.keys().asSequence().any { it !in USED && hasContent(parts.opt(it)) },
         hasCode = json.string("main") != null || json.string("browser") != null,
     )
@@ -104,6 +121,26 @@ private fun iconThemesOf(parts: JSONObject, texts: JSONObject?): List<IconPart> 
             IconPart(theme.string("id") ?: label, label, path)
         }
         .distinctBy { it.id }
+}
+
+private fun snippetsOf(parts: JSONObject): List<SnippetPart> {
+    val snippets = parts.optJSONArray("snippets") ?: return emptyList()
+    return List(snippets.length()) { snippets.optJSONObject(it) }
+        .mapNotNull { part -> part?.string("path")?.let { SnippetPart(part.string("language"), it) } }
+}
+
+private fun languagesOf(parts: JSONObject): List<LanguagePart> {
+    val languages = parts.optJSONArray("languages") ?: return emptyList()
+    return List(languages.length()) { languages.optJSONObject(it) }
+        .mapNotNull { part ->
+            val id = part?.string("id") ?: return@mapNotNull null
+            LanguagePart(id, part.texts("extensions"), part.texts("filenames"), part.string("configuration"))
+        }
+}
+
+private fun JSONObject.texts(name: String): List<String> {
+    val list = optJSONArray(name) ?: return emptyList()
+    return List(list.length()) { list.opt(it) as? String }.filterNotNull().filter { it.isNotBlank() }
 }
 
 private fun hasContent(part: Any?) = when (part) {

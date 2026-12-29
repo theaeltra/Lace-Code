@@ -634,9 +634,7 @@
     <string name="install_vsix">Pasang dari VSIX…</string>
     <string name="more_themes">Color theme lainnya</string>
     <string name="check_updates">Periksa pembaruan</string>
-    <string name="search_themes">Cari color theme dan icon theme di Open VSX</string>
     <string name="installed_extensions">Terpasang</string>
-    <string name="popular_themes">Tema populer</string>
     <string name="search_results">Hasil</string>
     <string name="show_more">Tampilkan lagi</string>
     <string name="no_extensions_found">Tidak ada hasil.</string>
@@ -656,8 +654,8 @@
     <string name="size">Ukuran</string>
     <string name="open_in_browser">Buka di browser</string>
     <string name="extension_works">Berfungsi di Lace Code.</string>
-    <string name="extension_works_partly">Theme-nya berfungsi. Bagian lainnya tidak dipakai, dan kode programnya tidak pernah dijalankan.</string>
-    <string name="extension_does_not_work">Extension ini tidak punya color theme atau icon theme. Lace Code belum bisa memakainya.</string>
+    <string name="extension_works_partly">Theme, snippet, dan pengaturan bahasanya berfungsi. Bagian lainnya tidak dipakai, dan kode programnya tidak pernah dijalankan.</string>
+    <string name="extension_does_not_work">Extension ini tidak punya theme, snippet, atau pengaturan bahasa. Lace Code belum bisa memakainya.</string>
     <string name="installing_extension">Memasang %1$s (%2$s)</string>
     <string name="install_is_running">Extension lain sedang dipasang. Tunggu sampai selesai.</string>
     <string name="could_not_install">Gagal memasang %1$s. %2$s</string>
@@ -669,11 +667,20 @@
     <string name="extension_is_unsafe">Paketnya mencoba menulis di luar foldernya, atau memakai alamat yang tidak aman.</string>
     <string name="extension_is_too_large">Paketnya terlalu besar.</string>
     <string name="extension_has_wrong_checksum">Unduhan tidak cocok dengan checksum-nya.</string>
-    <string name="extension_has_nothing_usable">Tidak ada color theme atau icon theme yang bisa dibaca Lace Code.</string>
+    <string name="extension_has_nothing_usable">Tidak ada theme, snippet, atau pengaturan bahasa yang bisa dibaca Lace Code.</string>
     <string name="registry_is_unreachable">Open VSX tidak bisa dihubungi. Periksa koneksi internet.</string>
     <string name="file_icon_theme">File Icon Theme</string>
     <string name="own_icons">Ikon Lace</string>
     <string name="more_icon_themes">Icon theme lainnya</string>
     <string name="choose_icon_theme">Pilih icon theme</string>
     <string name="icon_theme_failed">Gagal memuat icon theme %1$s. Ikon Lace dipakai sebagai gantinya.</string>
+    <string name="search_extensions">Cari di Open VSX</string>
+    <string name="popular_extensions">Paling banyak diunduh</string>
+    <string name="category_themes">Theme</string>
+    <string name="category_snippets">Snippet</string>
+    <string name="category_all">Semua</string>
+    <string name="languages">Bahasa</string>
+    <string name="insert_snippet">Insert Snippet</string>
+    <string name="search_snippets">Cari snippet</string>
+    <string name="no_snippets">Belum ada snippet untuk jenis berkas ini. Extension bisa menambahkannya.</string>
 </resources>

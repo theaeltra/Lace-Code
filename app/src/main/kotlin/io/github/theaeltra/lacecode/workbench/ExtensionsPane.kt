@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.visibleProse
+import io.github.theaeltra.lacecode.extension.Category
 import io.github.theaeltra.lacecode.extension.Installed
 import io.github.theaeltra.lacecode.extension.Offer
 import io.github.theaeltra.lacecode.extension.Support
@@ -97,12 +99,13 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
     }
     QueryField(
         value = extensions.query,
-        label = R.string.search_themes,
+        label = R.string.search_extensions,
         onValueChange = extensions::onQuery,
         onEnter = { extensions.search() },
         onKey = { false },
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
+    Categories(extensions)
     val isBrowsing = extensions.query.text.isBlank()
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -113,9 +116,38 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
             section(R.string.installed_extensions)
             items(extensions.installed, key = { "installed ${it.id}" }) { InstalledRow(extensions, it) }
         }
-        section(if (isBrowsing) R.string.popular_themes else R.string.search_results)
+        section(if (isBrowsing) R.string.popular_extensions else R.string.search_results)
         items(extensions.offers, key = { it.id }) { OfferRow(extensions, it) }
         item(key = "end") { ListEnd(extensions) }
+    }
+}
+
+@Composable
+private fun Categories(extensions: Extensions) = Row(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    for (category in Category.entries) {
+        val isChosen = category == extensions.category
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .selectable(isChosen, role = Role.Tab) { extensions.choose(category) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(
+                    when (category) {
+                        Category.Themes -> R.string.category_themes
+                        Category.Snippets -> R.string.category_snippets
+                        Category.All -> R.string.category_all
+                    },
+                ),
+                color = LaceTheme.colors[if (isChosen) "textLink.foreground" else "descriptionForeground"],
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -280,6 +312,10 @@ private fun ColumnScope.Page(workbench: Workbench, extensions: Extensions, page:
         if (labels.isNotEmpty()) Fact(R.string.color_theme, labels.joinToString())
         val iconLabels = (installed?.manifest ?: manifest)?.iconThemes.orEmpty().map { visibleProse(it.label) }
         if (iconLabels.isNotEmpty()) Fact(R.string.file_icon_theme, iconLabels.joinToString())
+        val parts = installed?.manifest ?: manifest
+        val languages = parts?.languages.orEmpty().filter { it.configuration != null }.map { it.id } +
+            parts?.snippets.orEmpty().mapNotNull { it.language }
+        if (languages.isNotEmpty()) Fact(R.string.languages, languages.distinct().joinToString())
         val address = details?.page?.takeIf { it.startsWith("https://") }
         if (address != null) {
             Text(visibleProse(address), color = colors["descriptionForeground"], fontSize = 12.sp)

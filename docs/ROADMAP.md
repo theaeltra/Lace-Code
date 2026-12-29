@@ -118,8 +118,8 @@ The day of real use and the full storage are still open. The owner tests them af
 ## Phase 6: appearance and settings
 
 - [ ] VS Code color themes, with scope mapping and workbench colors (EXT-2, EXT-3). Built, waiting for the phone test.
-- [ ] Icon themes, snippets, language configuration. Icon themes are built and wait for the phone test, the rest is missing.
-- [ ] Open VSX: search, details, install, update, remove. Install from `.vsix`. Built for color and icon themes, waiting for the phone test.
+- [ ] Icon themes, snippets, language configuration. Built, waiting for the phone test. Snippets come by Tab or from a list until Phase 7 brings suggestions.
+- [ ] Open VSX: search, details, install, update, remove. Install from `.vsix`. Built, waiting for the phone test.
 - [ ] Light and high-contrast themes (EXT-1). Built, waiting for the phone test.
 - [ ] Settings screen, `settings.json`, shortcut editor (EXT-4)
 

@@ -14,12 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import io.github.theaeltra.lacecode.icons.languageId
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.theme.ThemeKind
 
 /** Where [FileIcon] finds its icons. */
-internal class FileIcons(val themes: IconThemes, val kind: ThemeKind)
+internal class FileIcons(val themes: IconThemes, val languages: Languages, val kind: ThemeKind)
 
 internal val LocalFileIcons = staticCompositionLocalOf<FileIcons?> { null }
 
@@ -34,11 +33,12 @@ internal fun FileIcon(
 ) {
     val icons = LocalFileIcons.current
     val set = icons?.themes?.current
-    val icon = remember(icons, set, name, parent, isFolder, isExpanded) {
+    val names = icons?.languages?.names
+    val icon = remember(icons, names, set, name, parent, isFolder, isExpanded) {
         when {
             icons == null || set == null -> null
             isFolder -> set.theme.folder(name, isExpanded, isRoot = false, icons.kind)
-            else -> set.theme.file(name, parent, languageId(name), icons.kind)
+            else -> set.theme.file(name, parent, names?.languageOf(name), icons.kind)
         }
     }
     val color = LaceTheme.colors["icon.foreground"]

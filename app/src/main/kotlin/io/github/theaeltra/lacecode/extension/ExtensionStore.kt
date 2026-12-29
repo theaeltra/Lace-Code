@@ -89,6 +89,10 @@ internal class ExtensionStore(private val folder: File) {
         extension.manifest.themes.any { part -> canRead { readTheme(part.path, extension::text) } } ||
             extension.manifest.iconThemes.any { part ->
                 canRead { IconTheme.read(part.path, extension.text(part.path)) }
+            } ||
+            extension.manifest.snippets.any { part -> canRead { readSnippets(extension.text(part.path)) } } ||
+            extension.manifest.languages.any { part ->
+                part.configuration != null && canRead { readLanguageRules(extension.text(part.configuration)) }
             }
 
     private fun canRead(read: () -> Unit): Boolean =

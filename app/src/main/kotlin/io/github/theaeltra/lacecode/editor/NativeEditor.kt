@@ -90,6 +90,12 @@ internal object NativeEditor {
     /** The position of a line and a column in characters, both counted from 1. */
     external fun positionOf(handle: Long, line: Int, column: Int): Int
 
+    /** Comments and pairs of the language as JSON: `line`, `block`, `pairs`. What is missing stays Lace's own. */
+    external fun setSyntax(handle: Long, syntax: String)
+
+    /** Replaces [prefix] characters before the cursor by a snippet. [variables] is a JSON object of texts. */
+    external fun insertSnippet(handle: Long, body: String, prefix: Int, variables: String)
+
     /** The definitions in the text, as a JSON array. For a worker thread. */
     external fun symbols(handle: Long): String
 

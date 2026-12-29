@@ -236,6 +236,11 @@ internal class EditorDocument private constructor(private val handle: Long) : Ed
 
     fun addCursor(position: Int) = change { NativeEditor.addCursor(handle, position) }
 
+    fun setSyntax(syntax: String) = NativeEditor.setSyntax(handle, syntax)
+
+    fun insertSnippet(body: String, prefix: Int, variables: String) =
+        change { NativeEditor.insertSnippet(handle, body, prefix, variables) }
+
     fun toggleFold(line: Int) = change { NativeEditor.toggleFold(handle, line) }
 
     /** The position of a line and a column in characters, both counted from 1. */
