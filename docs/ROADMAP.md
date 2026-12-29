@@ -143,7 +143,7 @@ The day of real use and the full storage are still open. The owner tests them af
 - [ ] In the app: commands and menus of extensions, messages, pickers, status items, text behind a line, output, their settings, choice of the formatter, format and fix on save. Built, waiting for the phone test. Settings of extensions are only changed in `settings.json`, the settings screen does not list them.
 - [ ] ESLint, Prettier, and Git Blame from Open VSX work on real projects. Tried in Termux without the app, on small projects.
 - [ ] Panels made of fixed UI parts (tree views). Built, waiting for the phone test.
-- [ ] A guide and a template for writing extensions, with a check that runs in Termux. Built, waiting for the phone test. No agent has written an extension from it yet.
+- [ ] A guide and a template for writing extensions, with a check that runs in Termux. Built, waiting for the phone test. An agent wrote a working extension from it, checked in Termux and not in the app. It needed knowledge of VS Code that the guide lacked, so the guide has tested examples for that now.
 - [ ] User guide, licenses screen, release process. Built, waiting for the phone test.
 
 **Done when** the three extensions above work on the phone, an agent can write a working plugin from the documentation alone, and a stranger can set up the app without help.

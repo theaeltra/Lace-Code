@@ -14,6 +14,9 @@ const EMPTY = new Set([
 	'languages.createLanguageStatusItem', 'env.createTelemetryLogger',
 ]);
 
+/** Those of parts that are not supported. */
+const UNUSED_ENUMS = /^(Task|Shell|Timeline|Notebook|Debug|Comment|TestRun|Chat|LanguageModel|LanguageStatus|EnvironmentVariable|TerminalShell)/;
+
 export function supported() {
 	const anything = new Proxy(() => {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => '' : anything) });
 	const api = createApi(anything, anything);
@@ -31,6 +34,10 @@ export function supported() {
 		.filter(([, value]) => typeof value === 'function' && !String(value).includes('is not supported by Lace Code'))
 		.map(([name]) => `\`${name}\``);
 	lines.push(`- **Classes:** ${classes.sort().join(', ')}`);
+	const enums = Object.entries(types)
+		.filter(([name, value]) => typeof value !== 'function' && !UNUSED_ENUMS.test(name))
+		.map(([name]) => `\`${name}\``);
+	lines.push(`- **Enums:** ${enums.sort().join(', ')}`);
 	return `${lines.join('\n')}\n`;
 }
 
