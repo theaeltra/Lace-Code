@@ -31,6 +31,7 @@ import io.github.theaeltra.lacecode.theme.LaceTheme
 internal enum class Codicon(val code: Int) {
     Menu(0xEB94),
     Panels(0xEB86),
+    Preview(0xEB28),
     Run(0xEB2C),
     Edit(0xEA73),
     Files(0xEAF0),

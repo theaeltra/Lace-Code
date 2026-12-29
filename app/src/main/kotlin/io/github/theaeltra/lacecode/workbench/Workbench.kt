@@ -21,6 +21,7 @@ import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
 import io.github.theaeltra.lacecode.agent.fileUri
+import io.github.theaeltra.lacecode.agent.isMarkdown
 import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorOptions
@@ -709,6 +710,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun goTo(line: Int, column: Int) {
         if (line <= 0) return
         closeReview()
+        activeFile?.isRendered = false
         activeFile?.target = LineTarget(line, column.coerceAtLeast(1))
         goToTarget()
     }
@@ -776,11 +778,54 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     }
 
     fun goBack() {
-        project?.editors?.places?.back()?.let { openAt(it.path, it.line, it.column, keep = false) }
+        project?.editors?.places?.back()?.let(::revisit)
     }
 
     fun goForward() {
-        project?.editors?.places?.forward()?.let { openAt(it.path, it.line, it.column, keep = false) }
+        project?.editors?.places?.forward()?.let(::revisit)
+    }
+
+    /** A page stays a page. */
+    private fun revisit(place: Place) {
+        val isRendered = project?.editors?.open?.firstOrNull { it.path == place.path }?.isRendered == true
+        openAt(place.path, place.line, place.column, keep = false)
+        if (isRendered) activeFile?.takeIf { it.path == place.path }?.isRendered = true
+    }
+
+    val canPreview get() = activeFile?.let { it.text != null && isMarkdown(it.path.name) } == true
+
+    /** Shows a Markdown file as a page, or its text again. */
+    fun togglePreview() {
+        val file = activeFile?.takeIf { canPreview } ?: return
+        closeReview()
+        file.isRendered = !file.isRendered
+        if (!file.isRendered) return
+        find.close()
+        suggestions.hide()
+        hideKeyboard()
+    }
+
+    fun openFind(isReplacing: Boolean) {
+        activeFile?.isRendered = false
+        find.open(isReplacing)
+    }
+
+    /** Follows a link in the page of a Markdown file. [path] is absolute. Another such file is shown as a page too. */
+    fun openFromPage(path: HostPath, line: Int, column: Int) {
+        scope.launch {
+            val exists = try {
+                host.files.isFile(path)
+            } catch (error: HostException) {
+                notices.show(Message.reason(error))
+                return@launch
+            }
+            if (!exists) {
+                notices.show(Message(R.string.link_leads_nowhere, HostText.display(path.text)))
+                return@launch
+            }
+            openAt(path, line, column, keep = true)
+            if (line <= 0 && isMarkdown(path.name)) activeFile?.takeIf { it.path == path }?.isRendered = true
+        }
     }
 
     private var isQuickFromTerminal = false

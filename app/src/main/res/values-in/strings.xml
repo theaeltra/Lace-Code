@@ -833,4 +833,7 @@
     <string name="new_extension">Extension Baru…</string>
     <string name="restart_extensions">Mulai Ulang Extension</string>
     <string name="licenses">Lisensi</string>
+    <string name="toggle_preview">Markdown: Preview</string>
+    <string name="show_text">Tampilkan sebagai teks</string>
+    <string name="preview_too_large">Berkas ini terlalu besar untuk ditampilkan sebagai preview.</string>
 </resources>

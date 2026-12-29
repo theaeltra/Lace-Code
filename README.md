@@ -26,7 +26,7 @@ The editor and the terminal are native views, not a web page inside an app.
 
 | | |
 |---|---|
-| **Editor** | Syntax highlighting, multiple cursors, folding, find and replace with regular expressions, snippets, and a configurable key row above the keyboard |
+| **Editor** | Syntax highlighting, multiple cursors, folding, find and replace with regular expressions, snippets, a preview for Markdown files, and a configurable key row above the keyboard |
 | **Projects** | File explorer with drag and drop, trash and undo, import and export, and recovery of unsaved text after the app closes |
 | **Navigation** | Command Palette, Quick Open, project-wide search and replace, breadcrumbs, and symbols |
 | **Terminal** | Several terminals that keep running while the app is closed, as long as Termux runs, plus tasks from `.vscode/tasks.json` |

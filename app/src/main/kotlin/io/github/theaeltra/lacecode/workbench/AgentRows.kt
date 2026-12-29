@@ -79,6 +79,8 @@ internal class AgentPlace(
     val home: HostPath?,
     private val open: (TerminalLink) -> Unit,
     private val refuse: (String) -> Unit,
+    /** Goes to a heading of the same text. */
+    private val goToHeading: ((String) -> Unit)? = null,
 ) {
     /** The path as the user knows it: relative inside the project, with `~` inside Termux home. */
     fun shown(path: String): String {
@@ -88,6 +90,7 @@ internal class AgentPlace(
     }
 
     fun follow(address: String) {
+        if (goToHeading != null && address.startsWith("#")) return goToHeading.invoke(address.drop(1))
         val target = linkTarget(address)
         if (target == null) refuse(visible(address)) else open(target)
     }
@@ -154,6 +157,8 @@ internal fun MessageBlock(block: Block, place: AgentPlace) {
             )
             is Block.Code -> CodeBox(block.text)
             is Block.Table -> CodeBox(block.text)
+            is Block.Grid -> GridTable(block, place)
+            is Block.Picture -> Text(visible(block.name), color = colors["descriptionForeground"])
             Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors["sideBar.border"])
         }
     }
@@ -176,7 +181,7 @@ private fun CodeBox(text: String) {
 }
 
 @Composable
-private fun styled(text: RichText, place: AgentPlace): AnnotatedString {
+internal fun styled(text: RichText, place: AgentPlace): AnnotatedString {
     val colors = LaceTheme.colors
     val link = colors["textLink.foreground"]
     val code = colors["editor.background"]

@@ -53,6 +53,7 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
             // Read here, so that a reload from outside runs the update below.
             val revision = file?.revision
             val content = file?.content
+            val isRendered = file?.isRendered == true
             key(colors) {
                 AndroidView(
                     factory = { context -> EditorView(context, colors, tokens) },
@@ -60,11 +61,14 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
                     onRelease = workbench::release,
                     update = { view ->
                         view.tag = revision to content
+                        // Keys must not reach a text that the user does not see.
+                        view.isFocusable = !isRendered
+                        view.isFocusableInTouchMode = !isRendered
                         workbench.show(view, file)
                     },
                 )
             }
-            SuggestionLayer(workbench.suggestions)
+            if (!isRendered) SuggestionLayer(workbench.suggestions)
             when (content) {
                 Content.Waiting, Content.Loading -> Cover { Loading() }
                 is Content.Problem -> Cover {
@@ -77,7 +81,10 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
                         PanelButton(R.string.try_again) { file?.let { editors.load(it) } }
                     }
                 }
-                is Content.Ready, null -> Unit
+                is Content.Ready -> if (isRendered && file != null) {
+                    key(file) { MarkdownPreview(workbench, project, file, Modifier.matchParentSize()) }
+                }
+                null -> Unit
             }
         }
     }

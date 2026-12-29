@@ -10,6 +10,12 @@ internal sealed interface Block {
 
     /** A table as lines of equal width, for a monospaced font. */
     data class Table(val text: String) : Block
+
+    /** A table of a document. [header] is empty when all its cells are. */
+    data class Grid(val header: List<RichText>, val rows: List<List<RichText>>) : Block
+
+    /** A picture of a document. [source] is a path as it is written there. */
+    data class Picture(val name: String, val source: String, val link: String?, val width: Int?) : Block
     data object Rule : Block
 }
 
@@ -21,9 +27,9 @@ internal data class Mark(val start: Int, val end: Int, val kind: MarkKind, val u
 internal data class RichText(val text: String, val marks: List<Mark> = emptyList())
 
 /** Reads the common part of Markdown. An unfinished text, as it arrives from an agent, is fine. */
-internal fun readMarkdown(source: String): List<Block> = BlockReader(source).read()
+internal fun readMarkdown(source: String, isDocument: Boolean = false): List<Block> = BlockReader(source, isDocument).read()
 
-private class BlockReader(source: String) {
+private class BlockReader(source: String, private val isDocument: Boolean) {
     private val lines = source.replace("\r\n", "\n").split('\n')
     private val blocks = ArrayList<Block>()
 
@@ -31,6 +37,7 @@ private class BlockReader(source: String) {
     private val pending = ArrayList<String>()
     private var finish: (RichText) -> Block = Block::Paragraph
     private var isQuote = false
+    private var isItem = false
 
     /** Indents of the list items that the next one can belong to. */
     private val indents = ArrayList<Int>()
@@ -50,6 +57,11 @@ private class BlockReader(source: String) {
                     index = readCode(index, indent, fence)
                     continue
                 }
+                isDocument && isUnderline(text) -> {
+                    val level = if (text[0] == '=') 1 else 2
+                    finish = { Block.Heading(level, it) }
+                    leaveList()
+                }
                 isRule(text) -> {
                     leaveList()
                     blocks += Block.Rule
@@ -65,7 +77,7 @@ private class BlockReader(source: String) {
                         isQuote = true
                         finish = Block::Quote
                     }
-                    pending += text.trimStart('>', ' ')
+                    pending += line(text.trimStart('>', ' '))
                 }
                 item != null -> {
                     flush()
@@ -79,7 +91,7 @@ private class BlockReader(source: String) {
                 else -> {
                     if (isQuote) flush()
                     if (pending.isEmpty() && indent == 0) indents.clear()
-                    pending += text.trimEnd()
+                    pending += line(text)
                 }
             }
             index++
@@ -89,10 +101,39 @@ private class BlockReader(source: String) {
     }
 
     private fun flush() {
-        if (pending.isNotEmpty()) blocks += finish(rich(pending.joinToString("\n")))
+        if (pending.isNotEmpty()) {
+            val text = if (isDocument) joined() else pending.joinToString("\n")
+            val pictures = if (isDocument && !isQuote && !isItem) readPictures(text, ::rich) else null
+            if (pictures != null) blocks += pictures else blocks += finish(rich(text))
+        }
         pending.clear()
         finish = Block::Paragraph
         isQuote = false
+        isItem = false
+    }
+
+    /** A line that ends with a backslash or two blanks is broken there. In a document all others are joined. */
+    private fun line(text: String): String {
+        val plain = text.trimEnd()
+        if (!isDocument) return plain
+        return when {
+            plain.endsWith("\\") -> plain.dropLast(1).trimEnd() + "\n"
+            text.endsWith("  ") -> plain + "\n"
+            else -> plain
+        }
+    }
+
+    private fun joined() = buildString {
+        for (line in pending) {
+            if (isNotEmpty() && !endsWith('\n')) append(' ')
+            append(line)
+        }
+    }.trim()
+
+    /** Whether [text] makes a heading of the paragraph above it. */
+    private fun isUnderline(text: String): Boolean {
+        val line = text.trimEnd()
+        return line.isNotEmpty() && pending.isNotEmpty() && !isQuote && !isItem && (line.all { it == '=' } || line.all { it == '-' })
     }
 
     private fun leaveList() {
@@ -111,6 +152,7 @@ private class BlockReader(source: String) {
             else -> marker to text
         }
         finish = { Block.ListItem(depth, sign, it) }
+        isItem = true
         pending += rest
     }
 
@@ -130,6 +172,7 @@ private class BlockReader(source: String) {
     }
 
     private fun readTable(start: Int): Int {
+        if (isDocument) return readGrid(start)
         val rows = arrayListOf(cells(lines[start]))
         var index = start + 2
         while (index < lines.size && '|' in lines[index]) rows += cells(lines[index++])
@@ -147,7 +190,19 @@ private class BlockReader(source: String) {
         return index
     }
 
-    private fun cells(line: String): List<String> {
+    private fun readGrid(start: Int): Int {
+        fun row(line: String) = parts(line).map(::rich)
+        val header = row(lines[start])
+        val rows = ArrayList<List<RichText>>()
+        var index = start + 2
+        while (index < lines.size && '|' in lines[index]) rows += row(lines[index++])
+        blocks += Block.Grid(if (header.all { it.text.isBlank() }) emptyList() else header, rows)
+        return index
+    }
+
+    private fun cells(line: String) = parts(line).map { rich(it).text }
+
+    private fun parts(line: String): List<String> {
         val cells = ArrayList<String>()
         val cell = StringBuilder()
         val text = line.trim().removePrefix("|")
@@ -160,14 +215,14 @@ private class BlockReader(source: String) {
                     index++
                 }
                 character == '|' -> {
-                    cells += rich(cell.toString().trim()).text
+                    cells += cell.toString().trim()
                     cell.clear()
                 }
                 else -> cell.append(character)
             }
             index++
         }
-        if (cell.isNotBlank()) cells += rich(cell.toString().trim()).text
+        if (cell.isNotBlank()) cells += cell.toString().trim()
         return cells
     }
 
@@ -178,7 +233,7 @@ private class BlockReader(source: String) {
 
 private const val MAX_DEPTH = 6
 
-private fun fenceOf(text: String): String? {
+internal fun fenceOf(text: String): String? {
     val sign = text.firstOrNull()?.takeIf { it == '`' || it == '~' } ?: return null
     val fence = text.takeWhile { it == sign }
     // "```a```" on one line is code inside a paragraph.

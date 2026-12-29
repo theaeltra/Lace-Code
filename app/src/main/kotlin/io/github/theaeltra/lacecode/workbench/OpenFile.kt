@@ -35,6 +35,9 @@ internal class OpenFile(val id: String, path: HostPath, preview: Boolean) {
     var isPreview by mutableStateOf(preview)
     var content by mutableStateOf<Content>(Content.Waiting)
     var isDirty by mutableStateOf(false)
+
+    /** Shows Markdown as a page instead of its text. */
+    var isRendered by mutableStateOf(false)
     var isSaving by mutableStateOf(false)
     var conflict by mutableStateOf<Conflict?>(null)
 

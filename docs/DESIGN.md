@@ -206,6 +206,10 @@ After a move or delete, show Undo for 8 seconds.
 - Word wrap is on by default on phones and off on wide screens.
 - The key row's Ctrl and Alt apply to the next key. Double tap locks them. Holding an arrow repeats. The user can change its keys or hide it.
 
+### Markdown preview
+
+The button at the right end of the tab row switches a Markdown file between its text and its preview. Both belong to the same tab, and Back returns to the text. The preview follows unsaved text. Native views draw it, without HTML or scripts. Pictures come only from the project, and a picture from the web is a link. Wide tables scroll sideways.
+
 ### Language help
 
 - Suggestions appear in a list below the cursor's line, or above it when there is no room. It shows up to five rows and never covers the line being typed. A tap, Enter, or Tab takes one. Enter only takes a suggestion that changes the text, so a finished word still gets its new line.

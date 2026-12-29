@@ -289,13 +289,19 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             R.string.find,
             Shortcut("F", KeyEvent.KEYCODE_F, ctrl = true),
             hasText,
-        ) { workbench.find.open(isReplacing = false) },
+        ) { workbench.openFind(isReplacing = false) },
         WorkbenchCommand(
             "editor.action.startFindReplaceAction",
             R.string.replace_in_file,
             Shortcut("H", KeyEvent.KEYCODE_H, ctrl = true),
             hasText,
-        ) { workbench.find.open(isReplacing = true) },
+        ) { workbench.openFind(isReplacing = true) },
+        WorkbenchCommand(
+            "markdown.showPreview",
+            R.string.toggle_preview,
+            Shortcut("V", KeyEvent.KEYCODE_V, ctrl = true, shift = true),
+            isEnabled = { workbench.canPreview },
+        ) { workbench.togglePreview() },
         WorkbenchCommand(
             "editor.action.nextMatchFindAction",
             R.string.find_next,

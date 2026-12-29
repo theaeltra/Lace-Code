@@ -158,7 +158,16 @@ private fun Shell(
                     ReviewPane(workbench, review, Modifier.weight(1f))
                 } else if (!isPanelFull) {
                     if (project.editors.open.isNotEmpty()) {
-                        Tabs(workbench, project)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .background(LaceTheme.colors["tab.inactiveBackground"]),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) { Tabs(workbench, project) }
+                            PreviewButton(workbench)
+                        }
                         if (!WindowInsets.isImeVisible) Breadcrumbs(workbench, project)
                     }
                     EditorPane(workbench, project, Modifier.weight(1f))
@@ -287,6 +296,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                     "actions.find",
                     "editor.action.startFindReplaceAction",
                     "editor.action.toggleWordWrap",
+                    "markdown.showPreview",
                     "git.openChange",
                     "lace.extensionActions",
                     "copyFilePath",

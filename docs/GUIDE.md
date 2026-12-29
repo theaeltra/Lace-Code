@@ -26,6 +26,7 @@ After an update of the app, a line may ask you to **Close terminals and update**
 - Ctrl+D selects the next same word. Alt and then a tap adds a cursor.
 - Tap the file name at the top for Quick Open. `:12` goes to a line, `@` to a symbol, `>` to a command.
 - When a file changes on disk while you have unsaved text, Lace Code asks. **Compare** shows both versions.
+- A Markdown file has a preview: tap the button at the right end of the tabs, or press Ctrl+Shift+V. It shows headings, tables, code, and pictures from the project, also from text you have not saved yet. Links open the file or the heading they name. Pictures from the web are shown as links and are not loaded.
 
 ## Suggestions and problems
 

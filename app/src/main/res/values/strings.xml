@@ -833,4 +833,7 @@
     <string name="new_extension">New Extension…</string>
     <string name="restart_extensions">Restart Extensions</string>
     <string name="licenses">Licenses</string>
+    <string name="toggle_preview">Markdown: Preview</string>
+    <string name="show_text">Show as text</string>
+    <string name="preview_too_large">This file is too large to preview.</string>
 </resources>
