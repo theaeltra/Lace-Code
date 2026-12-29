@@ -1,0 +1,457 @@
+//! What the model can do, and what the user is asked before.
+
+mod command;
+mod read;
+mod write;
+
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Display,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
+    path::{Path, PathBuf},
+};
+
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    chat::{Message, Tool, ToolCall, ToolResult},
+    cut,
+    place::{Place, Project},
+};
+
+/// At most this much of a result is shown in the app.
+const MAX_SHOWN: usize = 4 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Ask,
+    /// Files in the project are changed without asking.
+    Edit,
+    /// Changes nothing.
+    Plan,
+}
+
+/// The side of the user.
+pub trait Front: Sync {
+    fn mode(&self) -> Mode;
+
+    /// An update of the session in the form of ACP.
+    fn update(&self, update: Value);
+
+    /// Returns the id of the chosen option, or nothing when the turn was
+    /// stopped.
+    fn ask(&self, call: Value, options: Value) -> impl Future<Output = Option<String>> + Send;
+
+    /// A message became part of the conversation.
+    fn kept(&self, message: &Message);
+
+    /// A summary took the place of the conversation.
+    fn rewritten(&self, history: &[Message]);
+}
+
+/// What holds for the rest of a conversation.
+#[derive(Default)]
+pub struct Memory {
+    /// Files as the model knows them.
+    seen: HashMap<PathBuf, u64>,
+    readable: HashSet<PathBuf>,
+    commands: HashSet<String>,
+    may_edit: bool,
+    /// Numbers answers, and with them their actions.
+    pub(crate) answers: u64,
+    /// Tokens of the last request with its answer.
+    pub(crate) used: u64,
+}
+
+impl Memory {
+    /// The model no longer sees what it has read. What the user allowed stays.
+    pub(crate) fn forget(&mut self) {
+        self.seen.clear();
+        self.used = 0;
+    }
+}
+
+enum Trouble {
+    Failed(String),
+    Rejected,
+    Stopped,
+}
+
+impl From<io::Error> for Trouble {
+    fn from(error: io::Error) -> Self {
+        Self::Failed(error.to_string())
+    }
+}
+
+fn failed<T>(message: impl Display) -> Result<T, Trouble> {
+    Err(Trouble::Failed(message.to_string()))
+}
+
+struct Done {
+    output: String,
+    /// For the app. Changes are shown already.
+    shown: Option<String>,
+}
+
+impl Done {
+    fn new(output: String) -> Self {
+        let mut shown = cut(&output, MAX_SHOWN).to_owned();
+        if shown.len() < output.len() {
+            shown += "\n…";
+        }
+        Self {
+            output,
+            shown: Some(shown),
+        }
+    }
+}
+
+/// One call of a tool.
+struct Action<'a, F> {
+    project: &'a Project,
+    memory: &'a mut Memory,
+    front: &'a F,
+    stopped: &'a CancellationToken,
+    input: &'a Value,
+    /// The action as the app knows it.
+    card: Value,
+}
+
+pub const STOPPED: &str = "The user stopped this.";
+
+/// Runs a tool. The result says whether the turn was stopped meanwhile.
+pub async fn run<F: Front>(
+    project: &Project,
+    memory: &mut Memory,
+    front: &F,
+    stopped: &CancellationToken,
+    id: &str,
+    call: &ToolCall,
+) -> (ToolResult, bool) {
+    let mut action = Action {
+        project,
+        memory,
+        front,
+        stopped,
+        input: &call.input,
+        card: json!({"toolCallId": id, "title": call.name, "kind": "other"}),
+    };
+    let done = action.run(call).await;
+    let (output, is_failed) = match done {
+        Ok(done) => {
+            let mut fields = json!({"status": "completed"});
+            if let Some(shown) = done.shown {
+                fields["content"] = text_content(&shown);
+            }
+            action.change(fields);
+            (done.output, false)
+        }
+        Err(Trouble::Failed(message)) => {
+            action.change(json!({"status": "failed", "content": text_content(&message)}));
+            (message, true)
+        }
+        Err(Trouble::Rejected) => {
+            action.change(json!({"status": "failed"}));
+            ("The user rejected this.".into(), true)
+        }
+        Err(Trouble::Stopped) => {
+            action.change(json!({"status": "failed"}));
+            (STOPPED.into(), true)
+        }
+    };
+    let result = ToolResult {
+        id: call.id.clone(),
+        output,
+        failed: is_failed,
+    };
+    (result, stopped.is_cancelled())
+}
+
+fn text_content(text: &str) -> Value {
+    json!([{"type": "content", "content": {"type": "text", "text": text}}])
+}
+
+impl<F: Front> Action<'_, F> {
+    async fn run(&mut self, call: &ToolCall) -> Result<Done, Trouble> {
+        if let Some(broken) = &call.broken {
+            self.show(&call.name, "other", None, None);
+            return failed(format!(
+                "The arguments are not a JSON object, or were cut off: {}",
+                cut(broken, 200)
+            ));
+        }
+        let is_writing = matches!(&*call.name, "write_file" | "edit_file" | "run_command");
+        if is_writing && self.front.mode() == Mode::Plan {
+            self.show(&call.name, "other", None, None);
+            return failed("Plan mode: nothing can be changed or run now.");
+        }
+        match &*call.name {
+            "read_file" => self.read_file().await,
+            "list_files" => self.list_files().await,
+            "find_files" => self.find_files().await,
+            "search_text" => self.search_text().await,
+            "write_file" => self.write_file().await,
+            "edit_file" => self.edit_file().await,
+            "run_command" => self.run_command().await,
+            "update_plan" => self.update_plan(),
+            name => {
+                self.show(name, "other", None, None);
+                failed(format!("There is no tool named {name}."))
+            }
+        }
+    }
+
+    fn text(&self, name: &str) -> Result<&str, Trouble> {
+        match self.input[name].as_str() {
+            Some(text) => Ok(text),
+            None => failed(format!("`{name}` is missing, or is no text.")),
+        }
+    }
+
+    fn number(&self, name: &str) -> Option<usize> {
+        let value = &self.input[name];
+        let number = value.as_u64().or_else(|| value.as_str()?.parse().ok())?;
+        usize::try_from(number).ok()
+    }
+
+    fn show(&mut self, title: &str, kind: &str, path: Option<&Path>, content: Option<Value>) {
+        self.card["title"] = title.into();
+        self.card["kind"] = kind.into();
+        self.card["status"] = "pending".into();
+        self.card["rawInput"] = self.input.clone();
+        if let Some(path) = path {
+            self.card["locations"] = json!([{"path": path.to_string_lossy()}]);
+        }
+        if let Some(content) = content {
+            self.card["content"] = content;
+        }
+        let mut update = self.card.clone();
+        update["sessionUpdate"] = "tool_call".into();
+        self.front.update(update);
+    }
+
+    fn change(&self, mut fields: Value) {
+        fields["sessionUpdate"] = "tool_call_update".into();
+        fields["toolCallId"] = self.card["toolCallId"].clone();
+        self.front.update(fields);
+    }
+
+    /// Asks the user. `always` says what would be allowed from now on.
+    /// Returns whether that was chosen.
+    async fn permit(&self, always: Option<&str>) -> Result<bool, Trouble> {
+        let mut options = vec![json!({
+            "optionId": "once", "name": "Allow once", "kind": "allow_once"
+        })];
+        if let Some(always) = always {
+            options.push(json!({
+                "optionId": "always", "name": always, "kind": "allow_always"
+            }));
+        }
+        options.push(json!({
+            "optionId": "reject", "name": "Reject", "kind": "reject_once"
+        }));
+        let chosen = tokio::select! {
+            biased;
+            () = self.stopped.cancelled() => None,
+            chosen = self.front.ask(self.card.clone(), options.into()) => chosen,
+        };
+        match chosen.as_deref() {
+            Some("once") => Ok(false),
+            Some("always") if always.is_some() => Ok(true),
+            Some(_) => Err(Trouble::Rejected),
+            None => Err(Trouble::Stopped),
+        }
+    }
+
+    async fn permit_reading(&mut self, place: &Place) -> Result<(), Trouble> {
+        let is_known = if place.is_secret() {
+            self.memory.readable.contains(&place.path)
+        } else {
+            place.is_inside
+                || self
+                    .memory
+                    .readable
+                    .iter()
+                    .any(|folder| place.path.starts_with(folder))
+        };
+        if !is_known
+            && self
+                .permit(Some("Always allow reading this path in this conversation"))
+                .await?
+        {
+            self.memory.readable.insert(place.path.clone());
+        }
+        Ok(())
+    }
+
+    fn update_plan(&mut self) -> Result<Done, Trouble> {
+        let entries: Vec<Value> = self.input["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let status = entry["status"]
+                    .as_str()
+                    .filter(|status| ["in_progress", "completed"].contains(status))
+                    .unwrap_or("pending");
+                let content = entry["content"].as_str()?;
+                Some(json!({"content": content, "priority": "medium", "status": status}))
+            })
+            .collect();
+        if entries.is_empty() {
+            self.show("update_plan", "think", None, None);
+            return failed("`entries` is missing or empty.");
+        }
+        self.front
+            .update(json!({"sessionUpdate": "plan", "entries": entries}));
+        Ok(Done {
+            output: "The plan is shown to the user.".into(),
+            shown: None,
+        })
+    }
+}
+
+/// Recognizes a content again. Not safe against intention, and need not be.
+fn mark(content: &[u8]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Runs work with files away from the threads that serve everything else.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Trouble> + Send + 'static,
+) -> Result<T, Trouble> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(done) => done,
+        Err(error) => failed(error),
+    }
+}
+
+/// The tools for a mode.
+pub fn list(mode: Mode) -> Vec<Tool> {
+    let object = |properties: Value, required: Value| {
+        json!({
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false,
+        })
+    };
+    let path = json!({
+        "type": "string",
+        "description": "Relative to the project folder, or absolute, or starting with ~."
+    });
+    let folder = json!({
+        "type": "string",
+        "description": "Folder to look in. The project folder when left out."
+    });
+    let mut tools = vec![
+        Tool {
+            name: "read_file",
+            description: "Reads a text file. Each line starts with its number and a tab, which \
+                          are not part of the file. Long files are cut: read on with `offset`.",
+            input: object(
+                json!({
+                    "path": path,
+                    "offset": {"type": "integer", "description": "First line, from 1."},
+                    "limit": {"type": "integer", "description": "Number of lines, at most 2000."},
+                }),
+                json!(["path"]),
+            ),
+        },
+        Tool {
+            name: "list_files",
+            description: "Lists one folder. Folders end with a slash.",
+            input: object(json!({"path": folder}), json!([])),
+        },
+        Tool {
+            name: "find_files",
+            description: "Finds files by a glob such as `*.rs` or `src/**/*.ts`. Files ignored \
+                          by Git are left out.",
+            input: object(
+                json!({"pattern": {"type": "string"}, "path": folder}),
+                json!(["pattern"]),
+            ),
+        },
+        Tool {
+            name: "search_text",
+            description: "Searches the content of files with a regular expression (Rust syntax, \
+                          no look-around). Files ignored by Git are left out.",
+            input: object(
+                json!({
+                    "pattern": {"type": "string"},
+                    "path": {"type": "string", "description": "File or folder to search."},
+                    "include": {"type": "string", "description": "Glob for the files to search."},
+                    "ignore_case": {"type": "boolean"},
+                }),
+                json!(["pattern"]),
+            ),
+        },
+        Tool {
+            name: "update_plan",
+            description: "Shows your steps to the user. Use it for work with several steps, and \
+                          send the whole list each time something changes.",
+            input: object(
+                json!({"entries": {"type": "array", "items": object(
+                    json!({
+                        "content": {"type": "string"},
+                        "status": {
+                            "type": "string",
+                            "enum": ["pending", "in_progress", "completed"]
+                        },
+                    }),
+                    json!(["content", "status"]),
+                )}}),
+                json!(["entries"]),
+            ),
+        },
+    ];
+    if mode == Mode::Plan {
+        return tools;
+    }
+    tools.extend([
+        Tool {
+            name: "edit_file",
+            description: "Replaces text in a file. `old_text` has to occur exactly once, letter \
+                          by letter with its indentation, unless `replace_all` is set.",
+            input: object(
+                json!({
+                    "path": path,
+                    "old_text": {"type": "string"},
+                    "new_text": {"type": "string"},
+                    "replace_all": {"type": "boolean"},
+                }),
+                json!(["path", "old_text", "new_text"]),
+            ),
+        },
+        Tool {
+            name: "write_file",
+            description: "Creates a file, or replaces its whole content. Read an existing file \
+                          first. Use edit_file for changes.",
+            input: object(
+                json!({"path": path, "content": {"type": "string"}}),
+                json!(["path", "content"]),
+            ),
+        },
+        Tool {
+            name: "run_command",
+            description: "Runs a command with Bash in the project folder, without a terminal and \
+                          without input. Everything that it started is stopped when it ends, so \
+                          it cannot leave a server running.",
+            input: object(
+                json!({
+                    "command": {"type": "string"},
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "description": "300 when left out, at most 3600."
+                    },
+                }),
+                json!(["command"]),
+            ),
+        },
+    ]);
+    tools
+}

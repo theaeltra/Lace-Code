@@ -1,0 +1,574 @@
+//! Whole turns against a provider that answers from a script.
+
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    chat::{Message, Model, Part, ToolResult},
+    fake::{Answer, Fake, answer, events},
+    http::{ApiError, Http},
+    place::Project,
+    tools::{Front, Memory, Mode},
+    turn::{End, Limits, Turn},
+    wire::Wire,
+};
+
+/// A user who answers questions in the order of a list.
+struct User {
+    mode: Mode,
+    answers: Mutex<Vec<&'static str>>,
+    asked: Mutex<Vec<(Value, Value)>>,
+    updates: Mutex<Vec<Value>>,
+    kept: Mutex<usize>,
+    rewritten: Mutex<usize>,
+    stopped: CancellationToken,
+    /// Runs while the first question is open.
+    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Stops the turn when an update contains this.
+    stop_at: Option<&'static str>,
+}
+
+impl Front for User {
+    fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    fn update(&self, update: Value) {
+        if self
+            .stop_at
+            .is_some_and(|text| update.to_string().contains(text))
+        {
+            self.stopped.cancel();
+        }
+        self.updates.lock().unwrap().push(update);
+    }
+
+    async fn ask(&self, call: Value, options: Value) -> Option<String> {
+        self.asked.lock().unwrap().push((call, options));
+        if let Some(meanwhile) = self.meanwhile.lock().unwrap().take() {
+            meanwhile();
+        }
+        let answer = self.answers.lock().unwrap().remove(0);
+        if answer == "wait" {
+            std::future::pending::<()>().await;
+        }
+        Some(answer.into())
+    }
+
+    fn kept(&self, _: &Message) {
+        *self.kept.lock().unwrap() += 1;
+    }
+
+    fn rewritten(&self, _: &[Message]) {
+        *self.rewritten.lock().unwrap() += 1;
+    }
+}
+
+struct Setup {
+    folder: TempDir,
+    user: User,
+    memory: Memory,
+    history: Vec<Message>,
+    model: Model,
+    limits: Limits,
+}
+
+impl Setup {
+    fn new(answers: &[&'static str]) -> Self {
+        let folder = TempDir::new().unwrap();
+        fs::create_dir_all(folder.path().join("home/p/src")).unwrap();
+        Self {
+            folder,
+            user: User {
+                mode: Mode::Ask,
+                answers: Mutex::new(answers.to_vec()),
+                asked: Mutex::default(),
+                updates: Mutex::default(),
+                kept: Mutex::default(),
+                rewritten: Mutex::default(),
+                stopped: CancellationToken::new(),
+                meanwhile: Mutex::default(),
+                stop_at: None,
+            },
+            memory: Memory::default(),
+            history: Vec::new(),
+            model: Model {
+                id: "m".into(),
+                ..Model::default()
+            },
+            limits: Limits {
+                wait: Duration::from_millis(5),
+                ..Limits::default()
+            },
+        }
+    }
+
+    fn path(&self, path: &str) -> std::path::PathBuf {
+        self.folder.path().join("home/p").join(path)
+    }
+
+    fn put(&self, path: &str, text: &str) {
+        fs::write(self.path(path), text).unwrap();
+    }
+
+    fn text(&self, path: &str) -> String {
+        fs::read_to_string(self.path(path)).unwrap()
+    }
+
+    async fn run(&mut self, fake: &Fake) -> Result<End, ApiError> {
+        self.history
+            .push(Message::User(vec![Part::Text("Do it.".into())]));
+        let project = Project::new(&self.path("."), &self.folder.path().join("home")).unwrap();
+        let limits = Limits {
+            steps: self.limits.steps,
+            wait: self.limits.wait,
+        };
+        let turn = Turn {
+            http: &Http::new(),
+            service: &fake.service("other", Wire::Completions),
+            model: &self.model,
+            effort: None,
+            project: &project,
+            front: &self.user,
+            stopped: &self.user.stopped,
+            memory: &mut self.memory,
+            history: &mut self.history,
+            limits,
+        };
+        tokio::time::timeout(Duration::from_secs(20), turn.run())
+            .await
+            .expect("the turn does not end")
+    }
+
+    /// Runs one tool, and returns its result.
+    async fn call(&mut self, name: &str, input: Value) -> ToolResult {
+        let fake = Fake::new([calls(&[(name, input)]), says("ok")]).await;
+        self.run(&fake).await.unwrap();
+        self.results().pop().unwrap()
+    }
+
+    fn results(&self) -> Vec<ToolResult> {
+        let results = self.history.iter().filter_map(|message| match message {
+            Message::Results(results) => Some(results.clone()),
+            _ => None,
+        });
+        results.flatten().collect()
+    }
+
+    fn questions(&self) -> usize {
+        self.user.asked.lock().unwrap().len()
+    }
+
+    fn updates(&self, kind: &str) -> Vec<Value> {
+        let updates = self.user.updates.lock().unwrap();
+        let wanted = updates.iter().filter(|it| it["sessionUpdate"] == kind);
+        wanted.cloned().collect()
+    }
+}
+
+fn says(text: &str) -> Answer {
+    events(&[
+        json!({"choices": [{"index": 0, "delta": {"content": text}}]}),
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
+        json!({"choices": [], "usage": {"prompt_tokens": 90, "completion_tokens": 10}}),
+    ])
+}
+
+fn raw_calls(calls: &[(&str, String)]) -> Answer {
+    let calls: Vec<Value> = calls
+        .iter()
+        .enumerate()
+        .map(|(index, (name, arguments))| {
+            json!({
+                "index": index,
+                "id": format!("c{index}"),
+                "type": "function",
+                "function": {"name": name, "arguments": arguments},
+            })
+        })
+        .collect();
+    events(&[
+        json!({"choices": [{"index": 0, "delta": {"tool_calls": calls}}]}),
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]}),
+        json!({"choices": [], "usage": {"prompt_tokens": 90, "completion_tokens": 10}}),
+    ])
+}
+
+fn calls(calls: &[(&str, Value)]) -> Answer {
+    let calls: Vec<_> = calls
+        .iter()
+        .map(|(name, input)| (*name, input.to_string()))
+        .collect();
+    raw_calls(&calls)
+}
+
+#[tokio::test]
+async fn a_turn_reads_edits_runs_and_answers() {
+    let mut setup = Setup::new(&["once", "once"]);
+    setup.put("a.rs", "one\ntwo\n");
+    setup.put("AGENTS.md", "Be kind to tests.");
+    let fake = Fake::new([
+        calls(&[
+            ("read_file", json!({"path": "a.rs"})),
+            (
+                "edit_file",
+                json!({"path": "a.rs", "old_text": "two", "new_text": "2"}),
+            ),
+        ]),
+        calls(&[(
+            "run_command",
+            json!({"command": "cat a.rs; echo oops >&2; exit 3"}),
+        )]),
+        says("Done."),
+    ])
+    .await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Done);
+    assert_eq!(setup.text("a.rs"), "one\n2\n");
+
+    let results = setup.results();
+    assert_eq!(results[0].output, "1\tone\n2\ttwo\n");
+    assert_eq!(results[1].output, "Changed.");
+    assert_eq!(results[2].output, "one\n2\noops\n[Exit code 3]");
+    assert!(results[2].failed && !results[1].failed);
+
+    let system = fake.body(0)["messages"][0]["content"].to_string();
+    assert!(system.contains("Be kind to tests."));
+    let asked = setup.user.asked.lock().unwrap();
+    assert_eq!(asked[0].0["content"][0]["type"], "diff");
+    assert_eq!(asked[0].0["content"][0]["newText"], "one\n2\n");
+    assert_eq!(
+        asked[1].0["rawInput"]["command"],
+        "cat a.rs; echo oops >&2; exit 3"
+    );
+    // Two rounds of tools, and the last answer.
+    assert_eq!(*setup.user.kept.lock().unwrap(), 5);
+}
+
+#[tokio::test]
+async fn a_refusal_changes_nothing() {
+    let mut setup = Setup::new(&["reject", "reject"]);
+    let result = setup
+        .call("write_file", json!({"path": "new.txt", "content": "x"}))
+        .await;
+    assert_eq!(result.output, "The user rejected this.");
+    assert!(!setup.path("new.txt").exists());
+    setup
+        .call("run_command", json!({"command": "touch made"}))
+        .await;
+    assert!(!setup.path("made").exists());
+}
+
+#[tokio::test]
+async fn what_is_always_allowed_is_not_asked_again() {
+    let mut setup = Setup::new(&["always", "always", "once", "once"]);
+    setup
+        .call("write_file", json!({"path": "a/b.txt", "content": "x"}))
+        .await;
+    setup
+        .call("write_file", json!({"path": "c.txt", "content": "x"}))
+        .await;
+    assert_eq!(setup.questions(), 1);
+    setup.call("run_command", json!({"command": "true"})).await;
+    setup.call("run_command", json!({"command": "true"})).await;
+    assert_eq!(setup.questions(), 2);
+    // Another command, and a file that changes what agents may do.
+    setup.call("run_command", json!({"command": "true "})).await;
+    setup
+        .call(
+            "write_file",
+            json!({"path": ".git/hooks/pre-commit", "content": "x"}),
+        )
+        .await;
+    assert_eq!(setup.questions(), 4);
+    let asked = setup.user.asked.lock().unwrap();
+    assert_eq!(asked[3].1.as_array().unwrap().len(), 2, "never always");
+}
+
+#[tokio::test]
+async fn modes_decide_what_is_asked() {
+    let mut setup = Setup::new(&["once"]);
+    setup.user.mode = Mode::Edit;
+    setup
+        .call("write_file", json!({"path": "a", "content": "x"}))
+        .await;
+    assert_eq!((setup.questions(), setup.text("a")), (0, "x".into()));
+    setup.call("run_command", json!({"command": "true"})).await;
+    assert_eq!(setup.questions(), 1);
+
+    setup.user.mode = Mode::Plan;
+    let result = setup
+        .call("write_file", json!({"path": "b", "content": "x"}))
+        .await;
+    assert!(result.failed && !setup.path("b").exists());
+    assert!(
+        setup
+            .call("run_command", json!({"command": "true"}))
+            .await
+            .failed
+    );
+    assert_eq!(setup.questions(), 1);
+    let fake = Fake::new([says("A plan.")]).await;
+    setup.run(&fake).await.unwrap();
+    assert!(!fake.body(0)["tools"].to_string().contains("run_command"));
+}
+
+#[tokio::test]
+async fn reading_outside_or_secrets_is_asked() {
+    let mut setup = Setup::new(&["reject", "always", "reject", "reject"]);
+    let outside = setup.folder.path().join("home/other");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("x.txt"), "far").unwrap();
+    symlink(&outside, setup.path("link")).unwrap();
+    setup.put(".env", "PASSWORD=1");
+
+    assert!(
+        setup
+            .call("read_file", json!({"path": "link/x.txt"}))
+            .await
+            .failed
+    );
+    let result = setup
+        .call("read_file", json!({"path": "~/other/x.txt"}))
+        .await;
+    assert_eq!(result.output, "1\tfar\n");
+    setup
+        .call("read_file", json!({"path": "../other/x.txt"}))
+        .await;
+    assert_eq!(setup.questions(), 2);
+    assert!(
+        setup
+            .call("read_file", json!({"path": ".env"}))
+            .await
+            .failed
+    );
+    let result = setup
+        .call("search_text", json!({"pattern": "PASSWORD"}))
+        .await;
+    assert_eq!(result.output, "(No matches.)");
+    // Writing through a link leads outside too.
+    setup
+        .call("write_file", json!({"path": "link/y.txt", "content": "x"}))
+        .await;
+    assert!(!outside.join("y.txt").exists());
+    assert_eq!(setup.questions(), 4);
+}
+
+#[tokio::test]
+async fn unknown_or_changed_content_is_never_replaced() {
+    let mut setup = Setup::new(&["once", "once"]);
+    setup.put("a", "mine");
+    let write = json!({"path": "a", "content": "new"});
+    let result = setup.call("write_file", write.clone()).await;
+    assert!(result.output.contains("Read it first"));
+
+    setup.call("read_file", json!({"path": "a"})).await;
+    let path = setup.path("a");
+    *setup.user.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        fs::write(path, "typed meanwhile").unwrap()
+    }));
+    let result = setup.call("write_file", write.clone()).await;
+    assert!(result.output.contains("changed by someone else"));
+    assert_eq!(setup.text("a"), "typed meanwhile");
+
+    fs::set_permissions(setup.path("a"), fs::Permissions::from_mode(0o750)).unwrap();
+    setup.call("read_file", json!({"path": "a"})).await;
+    assert!(!setup.call("write_file", write).await.failed);
+    assert_eq!(setup.text("a"), "new");
+    let mode = setup.path("a").metadata().unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o750);
+    assert_eq!(
+        fs::read_dir(setup.path(".")).unwrap().count(),
+        2,
+        "no leftovers"
+    );
+}
+
+#[tokio::test]
+async fn edits_have_to_be_clear() {
+    let mut setup = Setup::new(&[]);
+    setup.user.mode = Mode::Edit;
+    setup.put("a", "x\r\ny\r\nx\r\n");
+    let edit = |from: &str, to: &str, all: bool| json!({"path": "a", "old_text": from, "new_text": to, "replace_all": all});
+    assert!(
+        setup
+            .call("edit_file", edit("x", "z", false))
+            .await
+            .output
+            .contains("2 times")
+    );
+    assert!(setup.call("edit_file", edit("q", "z", false)).await.failed);
+    setup
+        .call("edit_file", edit("x\ny\n", "a\nb\n", false))
+        .await;
+    assert_eq!(setup.text("a"), "a\r\nb\r\nx\r\n");
+    setup.put("a", "x x");
+    setup.call("edit_file", edit("x", "z", true)).await;
+    assert_eq!(setup.text("a"), "z z");
+}
+
+#[tokio::test]
+async fn files_are_listed_found_and_searched() {
+    let mut setup = Setup::new(&[]);
+    setup.put(".gitignore", "*.log\n");
+    setup.put("src/a.rs", "fn main() {}\nfn other() {}\n");
+    setup.put("b.log", "fn main() {}\n");
+    setup.put("c.txt", "main\n");
+    let listed = setup.call("list_files", json!({})).await.output;
+    assert_eq!(listed, "src/\n.gitignore\nb.log\nc.txt\n");
+    let found = setup
+        .call("find_files", json!({"pattern": "*.rs"}))
+        .await
+        .output;
+    assert_eq!(found, "src/a.rs\n");
+    let found = setup
+        .call("search_text", json!({"pattern": "ma.n"}))
+        .await
+        .output;
+    assert!(found.contains("src/a.rs:1: fn main() {}\n") && found.contains("c.txt:1: main"));
+    assert!(!found.contains("b.log"));
+    let input = json!({"pattern": "MAIN", "ignore_case": true, "include": "src/**"});
+    let found = setup.call("search_text", input).await.output;
+    assert_eq!(found, "src/a.rs:1: fn main() {}\n");
+    assert!(
+        setup
+            .call("search_text", json!({"pattern": "("}))
+            .await
+            .failed
+    );
+    let part = json!({"path": "src/a.rs", "offset": 2, "limit": 1});
+    assert_eq!(
+        setup.call("read_file", part).await.output,
+        "2\tfn other() {}\n"
+    );
+}
+
+#[tokio::test]
+async fn busy_services_are_asked_again_but_not_after_text() {
+    let mut setup = Setup::new(&[]);
+    let busy = || {
+        answer(
+            529,
+            "retry-after: 0\r\n",
+            json!({"error": {"message": "busy"}}),
+        )
+    };
+    let fake = Fake::new([busy(), busy(), says("Here.")]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Done);
+    assert_eq!(setup.updates("notice").len(), 2);
+
+    let broken = events(&[
+        json!({"choices": [{"index": 0, "delta": {"content": "Half"}}]}),
+        json!({"error": {"message": "overloaded", "code": 503}}),
+    ]);
+    let fake = Fake::new([broken, says("never")]).await;
+    assert!(setup.run(&fake).await.is_err());
+    assert_eq!(fake.asked.lock().unwrap().len(), 1);
+    let Some(Message::Agent(reply)) = setup.history.last() else {
+        panic!("the part that was read is gone");
+    };
+    assert_eq!(reply.text, "Half");
+}
+
+#[tokio::test]
+async fn a_stop_ends_answers_questions_and_commands() {
+    let mut setup = Setup::new(&[]);
+    setup.user.stop_at = Some("Half");
+    let half = events(&[json!({"choices": [{"index": 0, "delta": {"content": "Half"}}]})]);
+    let fake = Fake::new([half.hanging()]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
+
+    let mut setup = Setup::new(&["wait"]);
+    let stopped = setup.user.stopped.clone();
+    *setup.user.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        tokio::spawn(async move { stopped.cancel() });
+    }));
+    let two = [
+        ("run_command", json!({"command": "touch made"})),
+        ("read_file", json!({"path": "a"})),
+    ];
+    let fake = Fake::new([calls(&two)]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
+    assert!(!setup.path("made").exists());
+    assert_eq!(setup.results().len(), 2, "every call has a result");
+
+    let mut setup = Setup::new(&["once"]);
+    setup.user.stop_at = Some("started");
+    let command = "trap 'echo bye; exit' TERM; echo started; while :; do sleep 0.1; done";
+    let fake = Fake::new([calls(&[("run_command", json!({"command": command}))])]).await;
+    let start = Instant::now();
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
+    // The word is in the command too, so the turn may stop before it runs.
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[tokio::test]
+async fn commands_have_limits_and_leave_nothing_behind() {
+    let mut setup = Setup::new(&["once", "once", "once"]);
+    let start = Instant::now();
+    let input = json!({"command": "echo a; sleep 60", "timeout_seconds": 1});
+    let result = setup.call("run_command", input).await;
+    assert_eq!(result.output, "a\n[Stopped after 1 seconds]");
+    let input = json!({"command": "(sleep 3; touch late) & echo started"});
+    let result = setup.call("run_command", input).await;
+    assert_eq!(result.output, "started\n[Exit code 0]");
+    assert!(start.elapsed() < Duration::from_secs(8));
+    let result = setup
+        .call("run_command", json!({"command": "seq 1 20000; echo end"}))
+        .await;
+    assert!(result.output.starts_with("1\n2\n") && result.output.contains("bytes left out"));
+    assert!(result.output.ends_with("end\n[Exit code 0]") && result.output.len() < 32 * 1024);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!setup.path("late").exists());
+}
+
+#[tokio::test]
+async fn long_conversations_are_summarized() {
+    let mut setup = Setup::new(&[]);
+    setup.put("a", "x");
+    setup.model.context = Some(100);
+    let read = || calls(&[("read_file", json!({"path": "a"}))]);
+    let fake = Fake::new([read(), says("It is about a."), says("Done.")]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Done);
+    assert_eq!(*setup.user.rewritten.lock().unwrap(), 1);
+    let sent = fake.body(2)["messages"].to_string();
+    assert!(sent.contains("It is about a.") && sent.contains("Do it."));
+    assert!(!sent.contains("tool_call_id"));
+    assert_eq!(setup.updates("usage_update")[0]["size"], 100);
+
+    // The service says that it is too long. The old summary is not repeated.
+    setup.model.context = None;
+    let long = json!({"error": {"message": "too long", "code": "context_length_exceeded"}});
+    let fake = Fake::new([answer(400, "", long), says("Shorter."), says("Done.")]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Done);
+    let sent = fake.body(2)["messages"].to_string();
+    assert!(sent.contains("Shorter.") && !sent.contains("It is about a."));
+}
+
+#[tokio::test]
+async fn wrong_calls_are_answered_and_steps_are_limited() {
+    let mut setup = Setup::new(&[]);
+    let broken = [("read_file", "{\"path\": ".into()), ("fly", "{}".into())];
+    let fake = Fake::new([raw_calls(&broken), says("Sorry.")]).await;
+    setup.run(&fake).await.unwrap();
+    let results = setup.results();
+    assert!(results[0].output.contains("not a JSON object"));
+    assert!(results[1].output.contains("no tool named fly"));
+
+    setup.limits.steps = 2;
+    let list = || calls(&[("list_files", json!({}))]);
+    let fake = Fake::new([list(), list(), list()]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Steps);
+
+    let steps = json!({"entries": [{"content": "First", "status": "in_progress"}]});
+    setup.limits.steps = 5;
+    setup.call("update_plan", steps).await;
+    assert_eq!(setup.updates("plan")[0]["entries"][0]["content"], "First");
+}
