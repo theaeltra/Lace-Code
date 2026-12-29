@@ -12,8 +12,8 @@ pub(crate) enum Indentation {
 }
 
 impl Indentation {
-    /// Follows the file, or uses `tab` spaces when it has no indented lines.
-    pub fn detect(buffer: &Buffer, tab: usize) -> Self {
+    /// Follows the file, or is `otherwise` when it has no indented lines.
+    pub fn detect(buffer: &Buffer, otherwise: Self) -> Self {
         let mut tabs = 0;
         let mut spaces = 0;
         let mut steps = [0; 9];
@@ -41,7 +41,7 @@ impl Indentation {
         let best = (2..steps.len()).rev().max_by_key(|&step| steps[step]);
         match best {
             Some(step) if steps[step] > 0 => Self::Spaces(step),
-            _ => Self::Spaces(tab),
+            _ => otherwise,
         }
     }
 
@@ -84,7 +84,8 @@ mod tests {
     use super::*;
 
     fn detect(text: &str) -> Indentation {
-        Indentation::detect(&Buffer::from_bytes(text.as_bytes()).unwrap(), 4)
+        let buffer = Buffer::from_bytes(text.as_bytes()).unwrap();
+        Indentation::detect(&buffer, Indentation::Spaces(4))
     }
 
     #[test]

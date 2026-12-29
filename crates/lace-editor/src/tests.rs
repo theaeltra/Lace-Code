@@ -627,3 +627,34 @@ fn listed_matches_can_be_replaced_one_by_one() {
     assert!(document.undo());
     assert_eq!(document.snapshot().to_bytes(), b"one two\none x one\n");
 }
+
+#[test]
+fn settings_decide_about_indentation_and_pairs() {
+    let mut document = open("|", Some(Language::Rust));
+    document.set_options(2, true, true, false);
+    document.tab();
+    document.insert("(");
+    assert_eq!(document.snapshot().to_bytes(), b"  (");
+
+    // The file has its own indentation, which counts only with `detect`.
+    let mut document = open("a\n    b\n|", Some(Language::Rust));
+    document.set_options(8, false, true, true);
+    document.tab();
+    assert_eq!(document.snapshot().to_bytes(), b"a\n    b\n    ");
+    document.set_options(8, false, false, true);
+    document.insert("\n");
+    document.tab();
+    assert!(document.snapshot().to_bytes().ends_with(b"\t"));
+    document.replace_all(b"a\n  b\n").unwrap();
+    assert_eq!(document.indent_width(), 8);
+}
+
+#[test]
+fn a_new_tab_width_keeps_folded_lines_hidden() {
+    let mut document = open("a\n\tb\n\tc\nd|", None);
+    document.toggle_fold(0);
+    let rows = document.row_count();
+    document.set_options(2, true, true, true);
+    assert_eq!(document.row_count(), rows);
+    assert_eq!(rows, 2);
+}

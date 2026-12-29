@@ -104,6 +104,23 @@ impl Snapshot {
 /// An opening bracket and its closing one.
 pub(crate) type Pair = (CharPos, CharPos);
 
+/// What the user has set for typing.
+pub(crate) struct Options {
+    indentation: Indentation,
+    detect: bool,
+    pub(crate) auto_close: bool,
+}
+
+impl Options {
+    fn indentation_of(&self, buffer: &Buffer) -> Indentation {
+        if self.detect {
+            Indentation::detect(buffer, self.indentation)
+        } else {
+            self.indentation
+        }
+    }
+}
+
 /// One open file.
 pub struct Document {
     pub(crate) buffer: Buffer,
@@ -123,6 +140,7 @@ pub struct Document {
     /// then the others.
     goals: Vec<usize>,
     pub(crate) indentation: Indentation,
+    pub(crate) options: Options,
     /// Closing brackets and quotes that were inserted for the user. Typing
     /// them again only steps over them.
     pub(crate) closers: Vec<CharPos>,
@@ -154,7 +172,12 @@ impl Document {
         let document = Self {
             layout: Layout::new(&buffer, tab, None),
             spans: Spans::new(buffer.line_count()),
-            indentation: Indentation::detect(&buffer, tab),
+            indentation: Indentation::detect(&buffer, Indentation::Spaces(tab)),
+            options: Options {
+                indentation: Indentation::Spaces(tab),
+                detect: true,
+                auto_close: true,
+            },
             buffer,
             language,
             selection: Selection::default(),
@@ -503,7 +526,7 @@ impl Document {
         self.others.clear();
         self.snippet = None;
         self.buffer.adopt_format(&new);
-        self.indentation = Indentation::detect(&new, self.layout.tab());
+        self.indentation = self.options.indentation_of(&new);
         let old = self.buffer.text().to_string();
         let new = new.text().to_string();
         let (prefix, suffix) = common(&old, &new);
@@ -884,13 +907,35 @@ impl Document {
     /// Wraps at a number of cells, or not at all.
     pub fn set_wrap(&mut self, columns: Option<usize>) {
         let columns = columns.map(|columns| columns.max(1));
-        if columns != self.layout.columns() {
-            self.layout = Layout::new(&self.buffer, self.layout.tab(), columns);
-            for lines in self.folds.hidden() {
-                self.layout.rehide(&self.buffer, lines.clone(), |_| true);
-            }
-            self.goals.clear();
+        self.lay_out(self.layout.tab(), columns);
+    }
+
+    /// `detect` follows the indentation of the file. The other values count
+    /// for files that have none, or always without it.
+    pub fn set_options(&mut self, tab: usize, spaces: bool, detect: bool, auto_close: bool) {
+        let tab = tab.clamp(1, 16);
+        self.options = Options {
+            indentation: if spaces {
+                Indentation::Spaces(tab)
+            } else {
+                Indentation::Tabs
+            },
+            detect,
+            auto_close,
+        };
+        self.indentation = self.options.indentation_of(&self.buffer);
+        self.lay_out(tab, self.layout.columns());
+    }
+
+    fn lay_out(&mut self, tab: usize, columns: Option<usize>) {
+        if (tab, columns) == (self.layout.tab(), self.layout.columns()) {
+            return;
         }
+        self.layout = Layout::new(&self.buffer, tab, columns);
+        for lines in self.folds.hidden() {
+            self.layout.rehide(&self.buffer, lines.clone(), |_| true);
+        }
+        self.goals.clear();
     }
 
     pub fn row_count(&self) -> usize {

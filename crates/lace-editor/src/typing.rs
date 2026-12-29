@@ -57,6 +57,9 @@ impl Document {
             return self.close_block(c);
         }
         let Some(closer) = closer else { return false };
+        if !self.options.auto_close {
+            return false;
+        }
         if !self
             .all()
             .all(|cursor| self.may_close(cursor.head, c, closer))

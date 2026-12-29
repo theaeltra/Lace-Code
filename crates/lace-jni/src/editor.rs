@@ -823,6 +823,32 @@ fn list_matches<'local>(
 
 const _: NativeMethod = native_method! {
     java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn set_options(
+        handle: jlong,
+        tab: jint,
+        spaces: jboolean,
+        detect: jboolean,
+        auto_close: jboolean,
+    ),
+};
+
+fn set_options<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    tab: jint,
+    spaces: jboolean,
+    detect: jboolean,
+    auto_close: jboolean,
+) -> Result<()> {
+    with(handle, |document| {
+        document.set_options(count(tab), spaces, detect, auto_close);
+    });
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
     extern fn set_syntax(handle: jlong, syntax: JString),
 };
 
