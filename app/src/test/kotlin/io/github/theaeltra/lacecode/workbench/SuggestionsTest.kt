@@ -105,12 +105,11 @@ class SuggestionsTest {
     fun typingShowsSnippetsAndKeywordsWithoutAServer() = run {
         type("fo")
         until { "for" in labels }
-        assertTrue("foreach" in labels)
+        assertTrue("foreach =>" in labels)
         type("re")
-        assertEquals("foreach", labels.first())
+        assertEquals("foreach =>", labels.first())
         suggestions.accept(suggestions.shown.first())
-        assertTrue(line.text.startsWith("for"))
-        assertTrue(line.text.length > "foreach".length)
+        assertTrue(line.text, line.text.startsWith("\${1:array}.forEach("))
         assertEquals(emptyList<String>(), labels)
     }
 
