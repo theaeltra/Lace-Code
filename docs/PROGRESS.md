@@ -10,7 +10,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Feedback on dev-46:** the owner could not start a session in the panel ("Terjadi kesalahan di Termux"), so he only used the agent in the terminal, and the notification he saw was OpenCode's own. Cause: the host dev-37 was kept because a terminal was open, and it does not know `agent.*`. He also expected a chat like GitHub Copilot Chat in VS Code. The app now names an older host and offers to update it, and the panel opens as a chat with the input ready. Neither was seen on a phone yet.
 - **Next task:** the phone test of Phase 5, with the chat and the built-in agent (AGT-11, AGT-12). The built-in agent was only tested against a scripted service. No turn with a real service and a real key was run.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** the list "Phase 5, from dev-48" below. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** the list "Phase 5, from dev-53" below. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -41,6 +41,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | APK size with the terminal | CI, dev-27 | 17.6 MB |
 | 2026-12 | APK size with all Phase 4 features | CI, dev-36 | 18.4 MB |
 | 2026-12 | APK size with all Phase 5 features except the built-in agent | CI, dev-48 | 18.9 MB |
+| 2026-12 | APK size with the built-in agent | CI, dev-53 | 20.2 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
@@ -70,7 +71,7 @@ After all phases, as the owner decided:
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
 
-Phase 5, from dev-48:
+Phase 5, from dev-53:
 
 0. With a terminal still open in an older host, a banner offers "Close terminals and update". After that the log shows the host with the same version as the app. This ends the running terminals.
 1. The sparkle button opens a chat with the input ready. Write a message and send it: with three OpenCode plugins the start took about two minutes in Termux, and the message waits in the conversation meanwhile. Agent, model, and mode are chosen below the input. Older conversations are behind the history button.
