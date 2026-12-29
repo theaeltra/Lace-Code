@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import io.github.theaeltra.lacecode.editor.EditedText
 import io.github.theaeltra.lacecode.host.Changes
+import io.github.theaeltra.lacecode.host.HostAgents
 import io.github.theaeltra.lacecode.host.HostFiles
 import io.github.theaeltra.lacecode.host.HostGit
 import io.github.theaeltra.lacecode.host.HostPath
@@ -25,6 +26,9 @@ internal class Project(
     hostTerminals: HostTerminals,
     textSearch: HostTextSearch,
     hostGit: HostGit,
+    hostAgents: HostAgents,
+    /** The command of the agent in the panel. */
+    panelAgent: () -> String,
     isTrusted: () -> Boolean,
     private val storage: ProjectStorage,
     notices: Notices,
@@ -53,6 +57,16 @@ internal class Project(
         openTerminal = terminals::openWith,
     )
     val tasks = Tasks(scope, root, files, editors, terminals, storage, disk, notices, isTrusted, taskValues)
+    val agents = Agents(
+        scope,
+        hostAgents,
+        root,
+        editors,
+        notices,
+        isTrusted,
+        panelAgent,
+        openTerminal = terminals::openWith,
+    )
 
     init {
         editors.onTabsChanged = explorer::follow
@@ -74,6 +88,7 @@ internal class Project(
         explorer.onConnected()
         editors.onConnected()
         terminals.onConnected()
+        agents.onConnected()
         git.refresh()
     }
 

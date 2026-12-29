@@ -26,6 +26,7 @@ class AppStorageTest {
             showsKeyRow = false,
             keyRow = "Tab =>",
             agent = "claude --continue",
+            panelAgent = "other acp",
             accepted = setOf(root),
             trusted = setOf(root),
             restricted = setOf(HostPath("/other")),

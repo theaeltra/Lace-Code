@@ -89,6 +89,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     /** Set by the screen: the side bar has its own place instead of covering the editor. */
     var isWide = false
+
+    /** Set by the screen: the agent panel has its own place too. */
+    var hasRoom = false
     var isSideBarVisible by mutableStateOf(true)
         private set
     var isDrawerOpen by mutableStateOf(false)
@@ -199,6 +202,8 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.terminals,
             host.textSearch,
             host.git,
+            host.agents,
+            panelAgent = { state.panelAgent ?: DEFAULT_PANEL_AGENT },
             isTrusted = { state.trusts(root) },
             storage = files,
             notices = notices,
@@ -363,6 +368,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** Opens a file from the explorer. After one tap the drawer waits a moment, in case a second one follows. */
     fun openFile(path: HostPath, keep: Boolean) {
         closeReview()
+        makeRoom()
         project?.editors?.open(path, keep)
         closingDrawer?.cancel()
         closingDrawer = scope.launch {
@@ -570,14 +576,27 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         view?.requestFocus()
     }
 
+    /** Shows the agent panel, or closes it. */
+    fun toggleAgents() {
+        val agents = project?.agents ?: return
+        closeDrawer()
+        hideKeyboard()
+        agents.isOpen = !agents.isOpen
+    }
+
+    /** Runs the agent's own interface in a terminal. */
     fun openAgent() {
         closeDrawer()
+        makeRoom()
         val height = if (isWide) PanelHeight.Half else PanelHeight.Full
         project?.terminals?.openAgent(state.agent ?: DEFAULT_AGENT, height)
     }
 
     /** [command] is null for the usual one. */
     fun chooseAgent(command: String?) = update { copy(agent = command) }
+
+    /** The same for the agent of the panel. It counts from the next session on. */
+    fun choosePanelAgent(command: String?) = update { copy(panelAgent = command) }
 
     fun showTerminalKeyboard() {
         terminalView?.showKeyboard()
@@ -586,6 +605,17 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun pasteInTerminal(text: String) {
         terminalView?.pasteNow(text)
     }
+
+    /** On a phone the agent panel covers everything else. */
+    private fun makeRoom() {
+        if (!hasRoom) project?.agents?.isOpen = false
+    }
+
+    fun openLinkOfAgent(link: TerminalLink) = openLink(link) {
+        notices.show(Message(R.string.link_leads_nowhere, (link as? TerminalLink.File)?.path.orEmpty()))
+    }
+
+    fun refuseLink(address: String) = notices.show(Message(R.string.link_not_supported, address))
 
     /** Runs [onMissing] when a file link leads nowhere. */
     private fun openLink(link: TerminalLink, onMissing: () -> Unit) {

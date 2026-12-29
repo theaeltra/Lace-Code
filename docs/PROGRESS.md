@@ -6,8 +6,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
-- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), and the ACP client in the host (`agent.*`).
-- **Next task:** the chat view in the app (AGT-4), then permission requests and questions (AGT-5).
+- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options. The panel has never been seen on a phone.
+- **Next task:** context chips, `@file`, images, and "Ask agent" (AGT-3), then baselines and review (AGT-6).
 - **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -66,6 +66,16 @@ After all phases, as the owner decided:
 
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
+
+Phase 5, first build after dev-40:
+
+1. The sparkle button opens the agent panel. New session, and wait: with three OpenCode plugins the start took about two minutes in Termux.
+2. Send a message. The answer streams, and reading further up is not interrupted. Stop ends the turn.
+3. Ask for a change in a file. The permission card shows the path and the diff. Try Reject and Once.
+4. Ask for a command. The card shows the full command.
+5. Swipe the app away during a turn and come back. The conversation is complete, and an open question is still there.
+6. Change the model and the mode, open an older session, delete one.
+7. The terminal way still works, from the panel's menu.
 
 From earlier phases:
 

@@ -161,12 +161,17 @@ private fun KeyRowDialog(workbench: Workbench) {
 @Composable
 private fun AgentDialog(workbench: Workbench) {
     var command by remember { mutableStateOf(workbench.state.agent ?: DEFAULT_AGENT) }
+    var panel by remember { mutableStateOf(workbench.state.panelAgent ?: DEFAULT_PANEL_AGENT) }
     val close = { workbench.isAgentOpen = false }
     AlertDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.choose_agent)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.panel_agent_command))
+                CodeField(panel, R.string.panel_agent_command, maxLines = 1) { panel = it.replace("\n", "") }
+                Hint(R.string.panel_agent_help)
+                Text(stringResource(R.string.agent_command))
                 CodeField(command, R.string.agent_command, maxLines = 1) { command = it.replace("\n", "") }
                 Hint(R.string.agent_help)
             }
@@ -175,6 +180,7 @@ private fun AgentDialog(workbench: Workbench) {
             TextAction(R.string.save) {
                 close()
                 workbench.chooseAgent(command.trim().takeIf { it.isNotEmpty() && it != DEFAULT_AGENT })
+                workbench.choosePanelAgent(panel.trim().takeIf { it.isNotEmpty() && it != DEFAULT_PANEL_AGENT })
             }
         },
         dismissButton = { TextAction(R.string.cancel, onClick = close) },

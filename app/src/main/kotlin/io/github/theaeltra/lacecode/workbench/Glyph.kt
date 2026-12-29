@@ -88,6 +88,14 @@ internal enum class Codicon(val code: Int) {
     SourceControl(0xEA68),
     Sync(0xEA77),
     Remove(0xEB3B),
+    Send(0xEC0F),
+    Stop(0xEAD7),
+    Error(0xEA87),
+    Warning(0xEA6C),
+    Blocked(0xEABD),
+    Dot(0xEB8A),
+    Comments(0xEAC7),
+    Question(0xEB32),
 }
 
 private val Codicons = FontFamily(Font(R.font.codicon))

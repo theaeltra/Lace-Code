@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,14 +78,18 @@ internal fun WorkbenchScreen(workbench: Workbench) {
     ) {
         val isWide = maxWidth >= 600.dp
         val drawerWidth = min(maxWidth - 56.dp, 400.dp)
-        SideEffect { workbench.isWide = isWide }
+        val hasRoom = maxWidth >= 840.dp
+        SideEffect {
+            workbench.isWide = isWide
+            workbench.hasRoom = hasRoom
+        }
 
         val browser = workbench.browser
         val project = workbench.project
         when {
             browser != null -> FolderBrowserScreen(workbench, browser)
             project == null -> StartScreen(workbench)
-            else -> Shell(workbench, project, isWide, drawerWidth)
+            else -> Shell(workbench, project, isWide, hasRoom, drawerWidth)
         }
         workbench.quick?.let { if (browser == null) QuickOpen(workbench, it) }
         Column(Modifier.align(Alignment.BottomCenter)) {
@@ -97,7 +102,13 @@ internal fun WorkbenchScreen(workbench: Workbench) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawerWidth: Dp) {
+private fun Shell(
+    workbench: Workbench,
+    project: Project,
+    isWide: Boolean,
+    hasRoom: Boolean,
+    drawerWidth: Dp,
+) {
     val lists = remember(project) { SideLists() }
     val active = project.editors.active
     LaunchedEffect(project, active?.path) {
@@ -140,6 +151,7 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
                 }
                 if (isPanelOpen) TerminalPanel(workbench, terminals, Modifier.weight(1f))
             }
+            if (project.agents.isOpen && hasRoom) AgentPane(workbench, project, Modifier.width(360.dp))
         }
         if (!WindowInsets.isImeVisible) {
             StatusBar(workbench, project)
@@ -149,6 +161,12 @@ private fun Shell(workbench: Workbench, project: Project, isWide: Boolean, drawe
     }
 
     if (!isWide) Drawer(workbench, project, lists, drawerWidth)
+    if (project.agents.isOpen && !hasRoom) {
+        BackHandler {
+            if (project.agents.active != null) project.agents.showList() else project.agents.isOpen = false
+        }
+        AgentPane(workbench, project, Modifier.fillMaxSize().pointerInput(Unit) {})
+    }
 }
 
 @Composable
@@ -224,7 +242,22 @@ private fun TitleBar(workbench: Workbench, project: Project) {
             onHold = { project.tasks.open() },
         ) { project.tasks.runLast() }
         IconAction(Codicon.Terminal, R.string.toggle_panel) { workbench.togglePanel() }
-        IconAction(Codicon.Sparkle, R.string.open_agent) { workbench.openAgent() }
+        Box {
+            val needsAnswer = project.agents.needsAnswer
+            IconAction(
+                icon = Codicon.Sparkle,
+                label = if (needsAnswer) R.string.agent_waits else R.string.agent,
+            ) { workbench.toggleAgents() }
+            if (needsAnswer) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(8.dp)
+                        .background(LaceTheme.colors["activityBarBadge.background"], CircleShape),
+                )
+            }
+        }
         Box {
             IconAction(Codicon.More, R.string.more) { isMenuOpen = true }
             CommandMenu(

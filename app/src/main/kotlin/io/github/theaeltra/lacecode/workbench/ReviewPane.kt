@@ -52,8 +52,8 @@ import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.theme.TokenStyle
 import kotlinx.coroutines.launch
 
-private val CodeFont = FontFamily(Font(R.font.jetbrains_mono))
-private val CodeStyle = TextStyle(fontFamily = CodeFont, fontSize = 12.sp, lineHeight = 18.sp)
+internal val CodeFont = FontFamily(Font(R.font.jetbrains_mono))
+internal val CodeStyle = TextStyle(fontFamily = CodeFont, fontSize = 12.sp, lineHeight = 18.sp)
 
 /** Two versions of a file in one list, in the place of the editor. */
 @Composable
@@ -207,7 +207,7 @@ private fun ChangeRow(line: Int, actions: List<ReviewAction>) {
 }
 
 @Composable
-private fun GapRow(count: Int, onOpen: () -> Unit) {
+internal fun GapRow(count: Int, onOpen: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -226,7 +226,7 @@ private fun GapRow(count: Int, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun LineRow(
+internal fun LineRow(
     line: DiffLine,
     @StringRes side: Int,
     styles: List<TokenStyle>,
@@ -286,13 +286,13 @@ private fun signColor(kind: DiffKind) = LaceTheme.colors[
 
 /** The styles by the numbers that Rust uses. */
 @Composable
-private fun tokenStyles(): List<TokenStyle> {
+internal fun tokenStyles(): List<TokenStyle> {
     val tokens = LaceTheme.tokens
     return remember(tokens) { NativeEditor.styles().split('\n').map { tokens[it] } }
 }
 
 @Composable
-private fun numberWidth(diff: TextDiff): Dp {
+internal fun numberWidth(diff: TextDiff): Dp {
     val digits = remember(diff) { diff.lines.maxOf { maxOf(it.oldLine, it.newLine) }.toString().length }
     return with(LocalDensity.current) { (digits * 7.4f).sp.toDp() } + 8.dp
 }

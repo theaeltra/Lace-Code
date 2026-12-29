@@ -1,0 +1,375 @@
+package io.github.theaeltra.lacecode.workbench
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.TextFieldValue
+import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.Permission
+import io.github.theaeltra.lacecode.agent.PermissionOption
+import io.github.theaeltra.lacecode.agent.Question
+import io.github.theaeltra.lacecode.agent.SignIn
+import io.github.theaeltra.lacecode.agent.Transcript
+import io.github.theaeltra.lacecode.host.AgentEnd
+import io.github.theaeltra.lacecode.host.AgentEntry
+import io.github.theaeltra.lacecode.host.HostAgents
+import io.github.theaeltra.lacecode.host.HostException
+import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.host.HostText
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The command of the agent panel. It has to speak the Agent Client Protocol. */
+internal const val DEFAULT_PANEL_AGENT = "opencode acp"
+
+/** Splits a command line into arguments. Quotes keep blanks together, and nothing else is special. */
+internal fun words(line: String): List<String> {
+    val words = mutableListOf<String>()
+    val word = StringBuilder()
+    var isInside = false
+    var quote: Char? = null
+    for (character in line) {
+        when {
+            quote != null -> if (character == quote) quote = null else word.append(character)
+            character == '\'' || character == '"' -> {
+                quote = character
+                isInside = true
+            }
+            !character.isWhitespace() -> {
+                word.append(character)
+                isInside = true
+            }
+            isInside -> {
+                words += word.toString()
+                word.setLength(0)
+                isInside = false
+            }
+        }
+    }
+    if (isInside) words += word.toString()
+    return words
+}
+
+internal class AgentSession(entry: AgentEntry) {
+    val id = entry.id
+    val transcript = Transcript()
+
+    /** What the host said about the session when it was last asked. */
+    var entry by mutableStateOf(entry)
+        internal set
+    var draft by mutableStateOf(TextFieldValue())
+    var isSending by mutableStateOf(false)
+        internal set
+
+    /** The request whose answer is on its way. */
+    var answering by mutableStateOf<Long?>(null)
+        internal set
+
+    internal var following: Job? = null
+    internal var sending: Job? = null
+
+    /** How often the agent changed its state. Raised as well when following ends. */
+    internal val changes = MutableStateFlow(0)
+
+    val isLoaded get() = transcript.last > 0
+    val title get() = transcript.title ?: entry.title
+    val isRunning get() = if (isLoaded) transcript.isRunning else entry.isRunning
+    val isWaiting get() = if (isLoaded) transcript.waiting.isNotEmpty() else entry.waiting > 0
+}
+
+/**
+ * The agent sessions of a project. They live in the host, so they go on when the app is closed.
+ *
+ * Only for the main thread.
+ */
+internal class Agents(
+    private val scope: CoroutineScope,
+    private val agents: HostAgents,
+    private val root: HostPath,
+    private val editors: Editors,
+    private val notices: Notices,
+    private val isTrusted: () -> Boolean,
+    private val command: () -> String,
+    private val openTerminal: (String) -> Unit,
+) {
+    /** The latest first. */
+    val sessions = mutableStateListOf<AgentSession>()
+
+    /** Null while the list is shown. */
+    var active by mutableStateOf<AgentSession?>(null)
+        private set
+    var isOpen by mutableStateOf(false)
+    var isStarting by mutableStateOf(false)
+        private set
+    val needsAnswer get() = sessions.any { it.isWaiting }
+
+    /** Keeps a new session from being missed by a list that was asked for before. */
+    private val turns = Mutex()
+
+    fun onConnected() {
+        scope.launch {
+            list()
+            for (session in sessions.toList()) {
+                if (session.isLoaded || session === active || session.isRunning || session.isWaiting) follow(session)
+            }
+        }
+    }
+
+    fun refresh() {
+        scope.launch { list() }
+    }
+
+    private suspend fun list() = turns.withLock {
+        val entries = try {
+            agents.list(root)
+        } catch (_: HostException) {
+            // What is known stays, and the banner tells about a lost connection.
+            return@withLock
+        }
+        val known = sessions.associateBy { it.id }
+        val listed = entries.map { entry -> known[entry.id]?.also { it.entry = entry } ?: AgentSession(entry) }
+        sessions.clear()
+        sessions += listed
+        if (active != null && active !in listed) active = null
+    }
+
+    fun showList() {
+        active = null
+        refresh()
+    }
+
+    fun open(session: AgentSession) {
+        active = session
+        follow(session)
+    }
+
+    fun start() {
+        if (!isTrusted() || isStarting) return
+        isStarting = true
+        val words = words(command())
+        attempt(R.string.could_not_start_agent) {
+            try {
+                val session = turns.withLock {
+                    val id = agents.open(root, words)
+                    AgentSession(AgentEntry(id, root, words, null, "starting", false, 0, System.currentTimeMillis()))
+                        .also { sessions.add(0, it) }
+                }
+                open(session)
+            } finally {
+                isStarting = false
+            }
+        }
+    }
+
+    /** Sends the draft. Unsaved text is saved first, because the agent reads and writes the files on the disk. */
+    fun send(session: AgentSession) {
+        val text = session.draft.text.trim()
+        if (text.isEmpty() || session.isSending || session.isRunning || !isTrusted()) return
+        session.isSending = true
+        session.sending = attempt(R.string.could_not_send) {
+            try {
+                if (!saveAll() || !makeReady(session)) return@attempt
+                val prompt = JSONArray().put(JSONObject().put("type", "text").put("text", text))
+                agents.prompt(session.id, prompt)
+                if (session.draft.text.trim() == text) session.draft = TextFieldValue()
+                refresh()
+            } finally {
+                session.isSending = false
+            }
+        }
+    }
+
+    private suspend fun saveAll(): Boolean {
+        for (file in editors.open.filter { it.isDirty }) {
+            if (file.conflict == null && editors.save(file)) continue
+            if (file.conflict != null) {
+                notices.show(Message(R.string.solve_conflict_first, HostText.display(file.path.name)))
+            }
+            return false
+        }
+        return true
+    }
+
+    /** Waits until the agent takes a prompt. False when it does not come up, which the transcript explains. */
+    private suspend fun makeReady(session: AgentSession): Boolean {
+        val transcript = session.transcript
+        follow(session)
+        settle(session, since = if (session.isLoaded) -1 else session.changes.value)
+        if (transcript.state == AgentState.Ready) return true
+        if (session.following?.isActive != true) return false
+        val before = session.changes.value
+        try {
+            agents.resume(session.id)
+        } catch (error: HostException) {
+            if (error.code != "conflict") throw error
+        }
+        settle(session, before)
+        return transcript.state == AgentState.Ready
+    }
+
+    private suspend fun settle(session: AgentSession, since: Int) {
+        session.changes.first { count ->
+            session.following?.isActive != true ||
+                count > since && session.transcript.state != AgentState.Starting
+        }
+    }
+
+    /** Ends the turn, or gives up sending while the agent is still starting. The draft stays in that case. */
+    fun cancel(session: AgentSession) {
+        if (session.isRunning) {
+            attempt(R.string.could_not_stop_agent) { agents.cancel(session.id) }
+        } else {
+            session.sending?.cancel()
+        }
+    }
+
+    fun choose(session: AgentSession, permission: Permission, option: PermissionOption) {
+        val outcome = JSONObject().put("outcome", "selected").put("optionId", option.id)
+        answer(session, permission.key, JSONObject().put("outcome", outcome))
+    }
+
+    /** [content] is null when the user declines. */
+    fun reply(session: AgentSession, question: Question, content: JSONObject?) {
+        val result = JSONObject().put("action", if (content == null) "decline" else "accept")
+        answer(session, question.key, result.putOpt("content", content))
+    }
+
+    private fun answer(session: AgentSession, request: Long, result: JSONObject) {
+        if (session.answering != null) return
+        session.answering = request
+        attempt(R.string.could_not_answer) {
+            try {
+                agents.answer(session.id, request, result)
+            } catch (error: HostException) {
+                // Withdrawn, or answered just now. The transcript shows which.
+                if (error.code != "not_found") throw error
+            } finally {
+                session.answering = null
+            }
+        }
+    }
+
+    fun setOption(session: AgentSession, option: String, value: Any) {
+        attempt(R.string.could_not_change_option) { agents.setOption(session.id, option, value) }
+    }
+
+    fun resume(session: AgentSession) {
+        follow(session)
+        attempt(R.string.could_not_start_agent) { agents.resume(session.id) }
+    }
+
+    fun signIn(session: AgentSession, method: SignIn) {
+        val args = method.args
+        if (args == null) {
+            attempt(R.string.could_not_sign_in) { agents.authenticate(session.id, method.id) }
+        } else {
+            // The terminal would open behind the panel on a phone.
+            isOpen = false
+            openTerminal((session.entry.command + args).joinToString(" ", transform = ::quote))
+        }
+    }
+
+    /** Ends the agent of this session. The transcript stays. */
+    fun stop(session: AgentSession) {
+        attempt(R.string.could_not_stop_agent) { agents.stop(session.id) }
+    }
+
+    fun delete(session: AgentSession) {
+        attempt(R.string.could_not_delete_session) {
+            turns.withLock { agents.delete(session.id) }
+            remove(session)
+        }
+    }
+
+    private fun remove(session: AgentSession) {
+        session.sending?.cancel()
+        sessions -= session
+        if (active === session) active = null
+        session.following?.cancel()
+    }
+
+    private fun follow(session: AgentSession) {
+        if (session.following?.isActive == true) return
+        val job = scope.launch {
+            try {
+                while (attach(session) != AgentEnd.Closed) Unit
+                remove(session)
+            } catch (error: HostException) {
+                when (error.code) {
+                    "not_found" -> remove(session)
+                    // Followed again after the next connection.
+                    "disconnected" -> Unit
+                    else -> notices.show(Message(R.string.could_not_follow_agent, explain(error)))
+                }
+            }
+        }
+        session.following = job
+        job.invokeOnCompletion { session.changes.update { it + 1 } }
+    }
+
+    private suspend fun attach(session: AgentSession): AgentEnd = coroutineScope {
+        val arrived = ConcurrentLinkedQueue<JSONObject>()
+        val signal = Channel<Unit>(Channel.CONFLATED)
+        val showing = launch {
+            for (unused in signal) {
+                take(session, arrived)
+                delay(BATCH_MS)
+            }
+        }
+        try {
+            agents.attach(session.id, session.transcript.last) { event ->
+                arrived += event
+                signal.trySend(Unit)
+            }
+        } finally {
+            showing.cancel()
+            take(session, arrived)
+        }
+    }
+
+    private fun take(session: AgentSession, arrived: ConcurrentLinkedQueue<JSONObject>) {
+        val events = buildList<JSONObject> { while (true) add(arrived.poll() ?: break) }
+        if (events.isEmpty()) return
+        val wasRunning = session.transcript.isRunning
+        session.transcript.apply(events)
+        session.changes.value += events.count { it.optString("kind") == "state" }
+        if (wasRunning && !session.transcript.isRunning) {
+            editors.check(null)
+            refresh()
+        }
+    }
+
+    private fun attempt(@StringRes failed: Int, work: suspend () -> Unit): Job = scope.launch {
+        try {
+            work()
+        } catch (error: HostException) {
+            notices.show(Message(failed, explain(error)))
+        }
+    }
+
+    private fun explain(error: HostException) = if (error.code == "agent_failed") {
+        Message(R.string.agent_says, error.message.orEmpty())
+    } else {
+        Message.reason(error)
+    }
+
+    private companion object {
+        /** Text arrives in many small pieces, so they are shown together. */
+        const val BATCH_MS = 50L
+    }
+}
