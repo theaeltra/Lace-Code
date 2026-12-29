@@ -196,19 +196,18 @@ internal class Agents(
         val attached = context.toList()
         session.isSending = true
         session.sending = attempt(R.string.could_not_send) {
-            try {
-                if (!saveAll() || !makeReady(session)) return@attempt
-                if (attached.any { it is ImageContext } && !session.transcript.takesImages) {
-                    notices.show(Message(R.string.agent_takes_no_images))
-                    return@attempt
-                }
-                agents.prompt(session.id, promptOf(text, attached, session.transcript.takesFiles))
-                context.removeAll(attached)
-                if (session.draft.text.trim() == text) session.draft = TextFieldValue()
-                refresh()
-            } finally {
-                session.isSending = false
+            if (!saveAll() || !makeReady(session)) return@attempt
+            if (attached.any { it is ImageContext } && !session.transcript.takesImages) {
+                notices.show(Message(R.string.agent_takes_no_images))
+                return@attempt
             }
+            agents.prompt(session.id, promptOf(text, attached, session.transcript.takesFiles))
+            context.removeAll(attached)
+            if (session.draft.text.trim() == text) session.draft = TextFieldValue()
+            refresh()
+        }.also { job ->
+            // A job that is cancelled before it runs never reaches a finally block.
+            job.invokeOnCompletion { session.isSending = false }
         }
     }
 

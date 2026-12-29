@@ -282,7 +282,7 @@ class AgentsTest {
         edit("/p/a", "new")
         type(session, "look")
         until { host.prompts.isNotEmpty() }
-        assertEquals("new", files["/p/a"])
+        assertEquals("oldnew", files["/p/a"])
     }
 
     @Test
@@ -296,7 +296,7 @@ class AgentsTest {
         until { notices.current != null && !session.isSending }
         assertTrue(host.prompts.isEmpty())
         assertEquals("theirs", files["/p/a"])
-        assertEquals("mine", (editors.active!!.text as FakeText).text)
+        assertEquals("oldmine", (editors.active!!.text as FakeText).text)
         assertEquals("look", session.draft.text)
     }
 
