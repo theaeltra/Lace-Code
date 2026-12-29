@@ -2,7 +2,7 @@
 
 A code editor for Android that opens Termux projects directly, with no `sshd` and no commands to type. It keeps the layout and habits of VS Code, reshaped for a phone, and treats AI coding agents as a core feature.
 
-**Status: on the way to version 0.1.** Projects, editing, search, terminal, Git, agents, themes, language servers, and extensions are built. The newest parts still wait for tests on a phone, and there is no release yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: version 0.1.0, the first release.** Projects, editing, search, terminal, Git, agents, themes, language servers, and extensions work. It was tested on one phone, so expect rough edges. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it works
 
@@ -22,7 +22,7 @@ Kotlin + Rust                                    Rust
 ## Install
 
 1. Install Termux and open it once.
-2. Install the Lace Code APK. There are no releases yet. Each green run of the [build workflow](https://github.com/theaeltra/Lace-Code/actions/workflows/build.yml) has one as the artifact `lace-code-apk`. GitHub asks you to sign in for the download.
+2. Download the APK from [Releases](https://github.com/theaeltra/Lace-Code/releases/latest) and install it. Newer builds between releases are artifacts of the [build workflow](https://github.com/theaeltra/Lace-Code/actions/workflows/build.yml). GitHub asks you to sign in for those.
 3. Open Lace Code and follow the checklist. It asks for the permission to run commands in Termux, and gives you the command that makes Termux accept them.
 4. Tap **Open Folder**, or **New Project**.
 

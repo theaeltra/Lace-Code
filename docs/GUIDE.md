@@ -5,7 +5,7 @@ Lace Code edits projects that live in Termux. Commands are named as in VS Code. 
 ## Set up
 
 1. Install Termux from its [GitHub releases](https://github.com/termux/termux-app/releases) or from F-Droid, and open it once. The version in the Play Store is not tested.
-2. Install the Lace Code APK and open it.
+2. Download the Lace Code APK from its [releases](https://github.com/theaeltra/Lace-Code/releases/latest), install it, and open it.
 3. Follow the checklist. Android asks whether Lace Code may run commands in Termux. Then you copy one command, paste it into Termux, and press Enter. It sets `allow-external-apps = true` in `~/.termux/termux.properties`.
 4. Tap **Connect**. Lace Code puts its own small program into Termux and starts it. From then on this happens by itself.
 

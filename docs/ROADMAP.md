@@ -127,10 +127,10 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 7: language servers
 
-- [ ] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2). Built, waiting for the phone test.
-- [ ] Document sync, diagnostics, completion, hover, definition, references (LSP-1). Built, waiting for the phone test.
-- [ ] Rename, format, code actions, signature help. Built, waiting for the phone test.
-- [ ] First servers: `typescript-language-server`, `clangd`, `rust-analyzer`, and one for Python (Pyright). Built, waiting for the phone test. `rust-analyzer` was never run, because it is not installed on the phone.
+- [x] Server management in the host: detect, start when needed, stop when idle, restart limits (LSP-2).
+- [x] Document sync, diagnostics, completion, hover, definition, references (LSP-1).
+- [x] Rename, format, code actions, signature help.
+- [x] First servers: `typescript-language-server`, `clangd`, `rust-analyzer`, and one for Python (Pyright). `rust-analyzer` was never run, because it is not installed on the phone.
 
 **Done when** those servers work on real projects, and memory stays acceptable with an agent running at the same time.
 
@@ -138,13 +138,13 @@ The day of real use and the full storage are still open. The owner tests them af
 
 **Gate decided by the owner:** plugins are written in JavaScript with a part of VS Code's `vscode` API, and simple VS Code extensions run in the same way. He needs ESLint, Prettier, and Git tools most. On this phone one Node process took about 90 MB, with 1 plugin or with 10, and answered 0.4 s after its start. A WebAssembly version was not measured before he decided.
 
-- [ ] Extension host: a Node program that the host starts, with documents, configuration, commands, messages, and language features. Tried in Termux with ESLint, Prettier, and Git Blame. Built, waiting for the phone test.
-- [ ] Install, update, and remove extensions with a program in Termux, from Open VSX, a `.vsix`, a folder, or a Git address. A program is turned on by the user, who is told that it gets full access to Termux. Built, waiting for the phone test.
-- [ ] In the app: commands and menus of extensions, messages, pickers, status items, text behind a line, output, their settings, choice of the formatter, format and fix on save. Built, waiting for the phone test. Settings of extensions are only changed in `settings.json`, the settings screen does not list them.
-- [ ] ESLint, Prettier, and Git Blame from Open VSX work on real projects. Tried in Termux without the app, on small projects.
-- [ ] Panels made of fixed UI parts (tree views). Built, waiting for the phone test.
-- [ ] A guide and a template for writing extensions, with a check that runs in Termux. Built, waiting for the phone test. An agent wrote a working extension from it, checked in Termux and not in the app. It needed knowledge of VS Code that the guide lacked, so the guide has tested examples for that now.
-- [ ] User guide, licenses screen, release process. Built, waiting for the phone test.
+- [x] Extension host: a Node program that the host starts, with documents, configuration, commands, messages, and language features. Tried in Termux with ESLint, Prettier, and Git Blame.
+- [x] Install, update, and remove extensions with a program in Termux, from Open VSX, a `.vsix`, a folder, or a Git address. A program is turned on by the user, who is told that it gets full access to Termux.
+- [x] In the app: commands and menus of extensions, messages, pickers, status items, text behind a line, output, their settings, choice of the formatter, format and fix on save. Settings of extensions are only changed in `settings.json`, the settings screen does not list them.
+- [x] ESLint, Prettier, and Git Blame from Open VSX work on real projects. Tried in Termux without the app, on small projects. The owner accepted dev-80 without naming single extensions.
+- [x] Panels made of fixed UI parts (tree views).
+- [x] A guide and a template for writing extensions, with a check that runs in Termux. An agent wrote a working extension from it, checked in Termux and not in the app. It needed knowledge of VS Code that the guide lacked, so the guide has tested examples for that now.
+- [x] User guide, licenses screen, release process.
 
 **Done when** the three extensions above work on the phone, an agent can write a working plugin from the documentation alone, and a stranger can set up the app without help.
 
