@@ -463,8 +463,8 @@
     <string name="panel_agent_help">Agent yang mendukung Agent Client Protocol (ACP). Dipakai untuk sesi baru.</string>
     <string name="agent_needs_trust">Agent bisa mengubah berkas dan menjalankan perintah, jadi hanya bisa dipakai di folder yang Anda percayai.</string>
     <string name="agent_explained">Agent berjalan di Termux dengan akses penuh ke berkas Anda di sana. Agent hanya meminta izin jika aturannya sendiri mengharuskan. Ini bukan sandbox.</string>
-    <string name="new_session">Sesi baru</string>
-    <string name="all_sessions">Semua sesi</string>
+    <string name="new_session">Obrolan baru</string>
+    <string name="all_sessions">Riwayat obrolan</string>
     <string name="stop_agent">Hentikan agent</string>
     <string name="delete_session">Hapus sesi</string>
     <string name="delete_session_question">Hapus sesi ini?</string>
@@ -553,7 +553,6 @@
     <string name="context_terminal">Output terminal yang dipilih</string>
     <string name="context_image">Gambar</string>
     <string name="remove_context">Hapus lampiran</string>
-    <string name="context_waits">Terlampir untuk pesan berikutnya. Pilih percakapan.</string>
     <string name="terminal_output">Output terminal</string>
     <string name="context_too_long">Pilihan ini terlalu panjang untuk dilampirkan. Lampirkan file-nya saja.</string>
     <string name="agent_takes_no_images">Agent ini tidak menerima gambar. Hapus gambarnya, lalu kirim lagi.</string>
@@ -593,4 +592,14 @@
     <string name="agent_is_working">Agent sedang bekerja</string>
     <string name="install_in_terminal">Pasang di terminal</string>
     <string name="sign_in_in_terminal">Masuk lewat terminal</string>
+    <string name="agent_welcome">Mau mengerjakan apa?</string>
+    <string name="suggest_explain_file">Jelaskan berkas ini</string>
+    <string name="suggest_fix_file">Cari dan perbaiki bug di berkas ini</string>
+    <string name="suggest_test_file">Tulis tes untuk berkas ini</string>
+    <string name="suggest_explain_project">Jelaskan cara kerja project ini</string>
+    <string name="suggest_improve_project">Beri saran perbaikan untuk project ini</string>
+    <string name="no_sessions">Belum ada obrolan sebelumnya di project ini.</string>
+    <string name="host_is_older">Program Lace Code versi lama (%1$s) masih berjalan di Termux karena ada terminal yang terbuka. Fitur baru seperti panel agent membutuhkan %2$s. Memperbarui akan menutup terminal dan agent yang sedang berjalan.</string>
+    <string name="update_host">Tutup terminal dan perbarui</string>
+    <string name="reason_host_is_older">Program di Termux lebih lama dari aplikasi. Perbarui dahulu.</string>
 </resources>

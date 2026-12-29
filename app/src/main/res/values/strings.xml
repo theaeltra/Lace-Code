@@ -463,8 +463,8 @@
     <string name="panel_agent_help">An agent that speaks the Agent Client Protocol (ACP). New sessions use it.</string>
     <string name="agent_needs_trust">Agents can change files and run commands, so they only start in folders that you trust.</string>
     <string name="agent_explained">The agent runs in Termux with full access to your files there. It asks before an action only when its own rules say so. This is not a sandbox.</string>
-    <string name="new_session">New session</string>
-    <string name="all_sessions">All sessions</string>
+    <string name="new_session">New chat</string>
+    <string name="all_sessions">Chat history</string>
     <string name="stop_agent">Stop agent</string>
     <string name="delete_session">Delete session</string>
     <string name="delete_session_question">Delete this session?</string>
@@ -553,7 +553,6 @@
     <string name="context_terminal">Selected terminal output</string>
     <string name="context_image">Image</string>
     <string name="remove_context">Remove attachment</string>
-    <string name="context_waits">Attached to your next message. Choose a conversation.</string>
     <string name="terminal_output">Terminal output</string>
     <string name="context_too_long">This selection is too long to attach. Attach the file instead.</string>
     <string name="agent_takes_no_images">This agent does not accept images. Remove the image, then send again.</string>
@@ -593,4 +592,14 @@
     <string name="agent_is_working">The agent is working</string>
     <string name="install_in_terminal">Install in a terminal</string>
     <string name="sign_in_in_terminal">Sign in in a terminal</string>
+    <string name="agent_welcome">What should we work on?</string>
+    <string name="suggest_explain_file">Explain this file</string>
+    <string name="suggest_fix_file">Find and fix bugs in this file</string>
+    <string name="suggest_test_file">Write tests for this file</string>
+    <string name="suggest_explain_project">Explain how this project works</string>
+    <string name="suggest_improve_project">Suggest what to improve in this project</string>
+    <string name="no_sessions">No earlier chats in this project.</string>
+    <string name="host_is_older">An older Lace Code program (%1$s) is still running in Termux, because a terminal is open. New features such as the agent panel need %2$s. Updating closes the running terminals and agents.</string>
+    <string name="update_host">Close terminals and update</string>
+    <string name="reason_host_is_older">The program in Termux is older than the app. Update it first.</string>
 </resources>

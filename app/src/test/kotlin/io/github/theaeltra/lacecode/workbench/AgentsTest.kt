@@ -160,6 +160,7 @@ class AgentsTest {
     private val notices = Notices()
     private val opened = mutableListOf<String>()
     private var isTrusted = true
+    private var command = "my agent 'a b'"
 
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
@@ -169,7 +170,7 @@ class AgentsTest {
     private fun run(test: suspend Setup.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val editors = Editors(scope, files, storage, notices, disk) { bytes, _ -> FakeText(bytes) }
-        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { "my agent 'a b'" }, { opened += it })
+        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { command }, { opened += it })
         try {
             editors.restore(storage.session())
             Setup(scope, agents, editors).test()
@@ -211,16 +212,77 @@ class AgentsTest {
     @Test
     fun aMessageWaitsForTheAgentToStart() = run {
         agents.start()
-        until { agents.active?.isLoaded == true }
-        val session = agents.active!!
+        val session = agents.active
+        delay(20)
+        assertTrue(host.calls.isEmpty())
         type(session, "hello")
+        until { session.isLoaded }
         delay(50)
         assertTrue(session.isSending)
+        assertEquals("hello", session.pending)
         assertTrue(host.prompts.isEmpty())
         host.event(session.id, """{"kind": "state", "state": "ready"}""")
         until { host.prompts == listOf("hello") && !session.isSending }
         assertEquals("", session.draft.text)
+        assertNull(session.pending)
         assertEquals(listOf("open [my, agent, a b]"), host.calls)
+        assertEquals(listOf(session), agents.sessions.toList())
+    }
+
+    @Test
+    fun typingStartsTheAgentOnce() = run {
+        val session = agents.active
+        agents.prepare(session)
+        agents.prepare(session)
+        until { session.isLoaded }
+        host.event(session.id, """{"kind": "state", "state": "ready"}""")
+        type(session, "hello")
+        until { host.prompts == listOf("hello") }
+        assertEquals(1, host.calls.size)
+    }
+
+    @Test
+    fun anOlderHostIsNamedAndTheMessageStays() = run {
+        host.failure = HostException("unsupported", "")
+        val session = agents.active
+        type(session, "hello")
+        until { notices.current != null && !session.isSending }
+        assertEquals(listOf<Any>(Message(R.string.reason_host_is_older)), notices.current?.message?.args)
+        assertEquals("hello", session.draft.text)
+        assertTrue(session.isNew)
+    }
+
+    @Test
+    fun aDraftStaysWhileAnotherConversationIsOpen() = run {
+        host.add("a", "ready")
+        val blank = agents.active
+        blank.draft = TextFieldValue("later")
+        openFirst()
+        assertFalse(agents.active === blank)
+        agents.start()
+        assertTrue(agents.active === blank)
+        assertEquals("later", agents.active.draft.text)
+    }
+
+    @Test
+    fun aConversationThatHasNotBegunMovesToTheChosenAgent() = run {
+        val first = agents.active
+        first.draft = TextFieldValue("hi")
+        agents.prepare(first)
+        until { first.isLoaded }
+        command = "other"
+        agents.onAgentChosen()
+        val second = agents.active
+        assertTrue(second.isNew)
+        assertEquals("hi", second.draft.text)
+        until { host.entries.isEmpty() }
+        // Chosen again before the host has opened it.
+        agents.prepare(second)
+        command = "third"
+        agents.onAgentChosen()
+        until { host.calls.size == 2 && host.entries.isEmpty() }
+        assertEquals("hi", agents.active.draft.text)
+        assertTrue(agents.active.isNew)
     }
 
     @Test
@@ -360,7 +422,7 @@ class AgentsTest {
         val session = openFirst()
         agents.delete(session)
         until { agents.sessions.map { it.id } == listOf("b") }
-        assertNull(agents.active)
+        assertTrue(agents.active.isNew)
     }
 
     @Test

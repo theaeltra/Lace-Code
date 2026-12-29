@@ -6,10 +6,11 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
-- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images. The panel has never been seen on a phone.
-- **Next task:** the phone test of Phase 5. All its tasks are built.
+- **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images.
+- **Feedback on dev-46:** the owner could not start a session in the panel ("Terjadi kesalahan di Termux"), so he only used the agent in the terminal, and the notification he saw was OpenCode's own. Cause: the host dev-37 was kept because a terminal was open, and it does not know `agent.*`. He also expected a chat like GitHub Copilot Chat in VS Code. The app now names an older host and offers to update it, and the panel opens as a chat with the input ready. Neither was seen on a phone yet.
+- **Next task:** the phone test of Phase 5 with the new build.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** the list "Phase 5, from dev-46" below. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** the list "Phase 5, first build after dev-46" below. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -69,9 +70,10 @@ After all phases, as the owner decided:
 - A day of work on a real project without losing text.
 - A full storage while saving. It was not simulated anywhere yet.
 
-Phase 5, from dev-46:
+Phase 5, first build after dev-46:
 
-1. The sparkle button opens the agent panel. New session, and wait: with three OpenCode plugins the start took about two minutes in Termux.
+0. With a terminal still open in an older host, a banner offers "Close terminals and update". After that the log shows the host with the same version as the app. This ends the running terminals.
+1. The sparkle button opens a chat with the input ready. Write a message and send it: with three OpenCode plugins the start took about two minutes in Termux, and the message waits in the conversation meanwhile. Agent, model, and mode are chosen below the input. Older conversations are behind the history button.
 2. Send a message. The answer streams, and reading further up is not interrupted. Stop ends the turn.
 3. Ask for a change in a file. The permission card shows the path and the diff. Try Reject and Once.
 4. Ask for a command. The card shows the full command.
@@ -81,7 +83,7 @@ Phase 5, from dev-46:
 8. Select text in the editor, then "Ask agent". Attach a file with `@`, selected terminal output, and an image. Only what the chips show is sent.
 9. After a turn that changed files, open one from "Changed during this turn". Revert one change, undo it, revert the file. Back in the list, revert everything and use Undo.
 10. Send a longer task. Android asks once about notifications. Leave the app: an ongoing notification shows the agent at work, then "done". Try it with a request in between: tapping "needs your answer" opens the full request. Try Stop in the notification, and swiping the app away during a turn.
-11. "Choose agent" offers OpenCode and Gemini CLI. With Gemini CLI, a new session offers to install it, then to sign in. Only if he wants to use it.
+11. "Choose agent" offers OpenCode and Gemini CLI. With Gemini CLI, a new chat offers to install it, then to sign in. Only if he wants to use it.
 
 From earlier phases:
 

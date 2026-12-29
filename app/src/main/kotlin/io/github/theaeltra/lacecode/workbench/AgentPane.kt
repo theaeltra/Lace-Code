@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,24 +86,24 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AgentPane(workbench: Workbench, project: Project, modifier: Modifier = Modifier) {
     val agents = project.agents
-    val session = agents.active
     Column(modifier.fillMaxHeight().background(LaceTheme.colors["sideBar.background"])) {
-        Header(workbench, agents, session)
+        Header(workbench, agents)
+        if (!workbench.hasRoom || workbench.keptHost != null) OldHostBanner(workbench, mayHide = false)
         when {
             !workbench.state.trusts(project.root) -> Lead(R.string.agent_needs_trust, R.string.trust_folder) {
                 workbench.trust(project.root)
             }
-            session == null -> SessionList(agents)
-            else -> key(session.id) { Conversation(workbench, project, session) }
+            agents.isListed -> SessionList(agents)
+            else -> key(agents.active) { Conversation(workbench, project, agents.active) }
         }
     }
 }
 
 @Composable
-private fun Lead(text: Int, action: Int, isEnabled: Boolean = true, onAction: () -> Unit) {
+private fun Lead(text: Int, action: Int, onAction: () -> Unit) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(text), color = LaceTheme.colors["descriptionForeground"])
-        PanelButton(action, enabled = isEnabled, onClick = onAction)
+        PanelButton(action, onClick = onAction)
     }
 }
 
@@ -110,20 +112,23 @@ private fun titleOf(session: AgentSession) =
     session.title?.takeIf { it.isNotBlank() }?.let(::visible) ?: stringResource(R.string.new_session)
 
 @Composable
-private fun Header(workbench: Workbench, agents: Agents, session: AgentSession?) {
+private fun Header(workbench: Workbench, agents: Agents) {
+    val session = agents.active
+    val isListed = agents.isListed
     var isMenuOpen by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        if (session != null) IconAction(Codicon.ArrowLeft, R.string.all_sessions) { agents.showList() }
+        if (isListed) IconAction(Codicon.ArrowLeft, R.string.back) { agents.closeList() }
         Text(
-            text = if (session == null) stringResource(R.string.agent) else titleOf(session),
-            modifier = Modifier.weight(1f).padding(start = if (session == null) 16.dp else 0.dp),
+            text = if (isListed) stringResource(R.string.all_sessions) else titleOf(session),
+            modifier = Modifier.weight(1f).padding(start = if (isListed) 0.dp else 16.dp),
             color = LaceTheme.colors["foreground"],
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconAction(Codicon.Add, R.string.new_session, enabled = !agents.isStarting) { agents.start() }
+        IconAction(Codicon.Add, R.string.new_session, width = 40.dp) { agents.start() }
+        if (!isListed) IconAction(Codicon.History, R.string.all_sessions, width = 40.dp) { agents.showList() }
         Box {
             IconAction(Codicon.More, R.string.more) { isMenuOpen = true }
             DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
@@ -135,7 +140,7 @@ private fun Header(workbench: Workbench, agents: Agents, session: AgentSession?)
                         run()
                     },
                 )
-                if (session != null) {
+                if (!isListed && !session.isNew) {
                     val state = session.transcript.state
                     if (state == AgentState.Ready || state == AgentState.Starting) {
                         Entry(R.string.stop_agent) { agents.stop(session) }
@@ -148,7 +153,7 @@ private fun Header(workbench: Workbench, agents: Agents, session: AgentSession?)
         }
         IconAction(Codicon.Close, R.string.close) { agents.isOpen = false }
     }
-    if (isDeleting && session != null) DeleteDialog(agents, session) { isDeleting = false }
+    if (isDeleting) DeleteDialog(agents, session) { isDeleting = false }
 }
 
 @Composable
@@ -172,18 +177,13 @@ private fun SessionList(agents: Agents) {
     var deleting by remember { mutableStateOf<AgentSession?>(null) }
     val colors = LaceTheme.colors
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-        item(key = "start") {
-            Lead(R.string.agent_explained, R.string.new_session, !agents.isStarting) { agents.start() }
-        }
-        if (agents.context.isNotEmpty()) {
-            item(key = "context") {
+        if (agents.sessions.isEmpty()) {
+            item(key = "empty") {
                 Text(
-                    text = stringResource(R.string.context_waits),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    text = stringResource(R.string.no_sessions),
+                    modifier = Modifier.padding(16.dp),
                     color = colors["descriptionForeground"],
-                    fontSize = 12.sp,
                 )
-                ContextChips(agents)
             }
         }
         items(agents.sessions, key = { it.id }) { session ->
@@ -241,8 +241,12 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
         followed.key = newest
     }
 
-    OptionRow(agents, session)
+    // The host repeats the message as soon as the turn runs.
+    val pending = session.pending?.takeIf { !session.isRunning }
+    val isEmpty = pending == null && rows.isEmpty() && (session.isNew || session.isLoaded)
     Box(Modifier.fillMaxWidth().weight(1f)) {
+        // Not below the list, which would take the taps.
+        if (isEmpty) return@Box Welcome(workbench, agents, session)
         // The list starts at its end, so new text does not move what is being read above it.
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -250,6 +254,7 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
             reverseLayout = true,
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            if (pending != null) item(key = "pending") { UserRow(UserMessage(-1, pending, emptyList())) }
             items(rows, key = { it.key }, contentType = { it::class }) { row ->
                 when (row) {
                     is AgentRow.Part -> MessageBlock(row.block, place)
@@ -297,45 +302,104 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
     Composer(workbench, project, session) { list.requestScrollToItem(0) }
 }
 
-/** The settings that the agent offers, such as its model and mode. */
+/** Shown until the first message. A suggestion only fills the input. */
 @Composable
-private fun OptionRow(agents: Agents, session: AgentSession) {
-    val transcript = session.transcript
-    if (transcript.options.isEmpty()) return
-    var picking by remember { mutableStateOf<String?>(null) }
+private fun Welcome(workbench: Workbench, agents: Agents, session: AgentSession) {
+    val colors = LaceTheme.colors
+    val file = workbench.activeFile
+    val suggestions = if (file != null) {
+        listOf(R.string.suggest_explain_file, R.string.suggest_fix_file, R.string.suggest_test_file)
+    } else {
+        listOf(R.string.suggest_explain_project, R.string.suggest_improve_project)
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Glyph(Codicon.Sparkle, size = 40.dp, color = colors["descriptionForeground"])
+        Text(
+            text = stringResource(R.string.agent_welcome),
+            color = colors["foreground"],
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.agent_explained),
+            color = colors["descriptionForeground"],
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+        )
+        for (suggestion in suggestions) {
+            val text = stringResource(suggestion)
+            Box(
+                modifier = Modifier
+                    .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button) {
+                        if (file != null) agents.attach(FileContext(file.path))
+                        session.draft = TextFieldValue(text, TextRange(text.length))
+                        agents.prepare(session)
+                    }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(text, color = colors["textLink.foreground"], textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+@Composable
+private fun Picker(name: String, value: String, isEnabled: Boolean, hasList: Boolean, onClick: () -> Unit) {
     val colors = LaceTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "$name: $value" }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text(
+            text = value,
+            modifier = Modifier.widthIn(max = 160.dp),
+            color = colors["descriptionForeground"],
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (hasList) Glyph(Codicon.ChevronDown, size = 12.dp, color = colors["descriptionForeground"])
+    }
+}
+
+/** The agent, and the settings that it offers, such as its model and mode. */
+@Composable
+private fun Pickers(workbench: Workbench, agents: Agents, session: AgentSession, modifier: Modifier) {
+    val transcript = session.transcript
+    var picking by remember { mutableStateOf<String?>(null) }
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val command = if (session.isNew) agents.nextCommand else session.entry.command
+        val hasBegun = session.isSending || session.hasBegun || !session.isNew && !session.isLoaded
+        val agent = transcript.agentName ?: knownAgent(command)?.name ?: command.firstOrNull().orEmpty()
+        Picker(stringResource(R.string.agent), visible(agent), isEnabled = !hasBegun, hasList = !hasBegun) {
+            workbench.isAgentOpen = true
+        }
         for (option in transcript.options) {
+            val name = visible(option.name)
             val value = if (option.isSwitch) {
-                stringResource(if (option.current == "true") R.string.switched_on else R.string.switched_off)
+                name + ": " + stringResource(
+                    if (option.current == "true") R.string.switched_on else R.string.switched_off,
+                )
             } else {
                 visible(option.currentName)
             }
-            Row(
-                modifier = Modifier
-                    .clickable(enabled = transcript.state == AgentState.Ready, role = Role.Button) {
-                        if (option.isSwitch) {
-                            agents.setOption(session, option.id, option.current != "true")
-                        } else {
-                            picking = option.id
-                        }
-                    }
-                    .heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(visible(option.name) + ": ", color = colors["descriptionForeground"], fontSize = 12.sp)
-                Text(
-                    text = value,
-                    modifier = Modifier.widthIn(max = 200.dp),
-                    color = colors["foreground"],
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!option.isSwitch) Glyph(Codicon.ChevronDown, size = 12.dp)
+            Picker(name, value, isEnabled = transcript.state == AgentState.Ready, hasList = !option.isSwitch) {
+                if (option.isSwitch) {
+                    agents.setOption(session, option.id, option.current != "true")
+                } else {
+                    picking = option.id
+                }
             }
         }
     }
@@ -406,7 +470,17 @@ private fun OptionDialog(option: AgentOption, onClose: () -> Unit, onPick: (Stri
 private fun StatusRow(agents: Agents, session: AgentSession) {
     val transcript = session.transcript
     val colors = LaceTheme.colors
-    if (!session.isLoaded) return
+    if (!session.isLoaded) {
+        if (session.isSending) {
+            Text(
+                text = stringResource(R.string.agent_starts),
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = colors["descriptionForeground"],
+                fontSize = 12.sp,
+            )
+        }
+        return
+    }
     val text = when (transcript.state) {
         AgentState.Starting -> R.string.agent_starts
         AgentState.Ready -> if (session.isRunning) R.string.agent_works else null
@@ -473,20 +547,23 @@ private fun Composer(workbench: Workbench, project: Project, session: AgentSessi
     }
     CommandList(session)
     FileList(workbench, project, session)
-    ContextChips(agents)
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).padding(top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.Bottom,
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .border(1.dp, colors["input.border"], MaterialTheme.shapes.medium)
+            .background(colors["input.background"], MaterialTheme.shapes.medium),
     ) {
-        AddContext(workbench, session)
+        ContextChips(agents)
         BasicTextField(
             value = draft,
-            onValueChange = { session.draft = it },
+            onValueChange = {
+                session.draft = it
+                if (it.text.isNotBlank()) agents.prepare(session)
+            },
             modifier = Modifier
-                .weight(1f)
-                .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
-                .background(colors["input.background"], MaterialTheme.shapes.small)
-                .padding(12.dp)
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
                 .onPreviewKeyEvent { event ->
                     val isSend = event.isCtrlPressed && event.key == Key.Enter
                     if (isSend && event.type == KeyEventType.KeyDown && !isBusy) send()
@@ -495,7 +572,8 @@ private fun Composer(workbench: Workbench, project: Project, session: AgentSessi
                 .semantics { contentDescription = name },
             textStyle = TextStyle(color = colors["input.foreground"], fontSize = 14.sp),
             cursorBrush = SolidColor(colors["editorCursor.foreground"]),
-            maxLines = 6,
+            minLines = 2,
+            maxLines = 8,
             decorationBox = { field ->
                 Box {
                     if (draft.text.isEmpty()) Text(name, color = colors["descriptionForeground"], maxLines = 1)
@@ -503,17 +581,21 @@ private fun Composer(workbench: Workbench, project: Project, session: AgentSessi
                 }
             },
         )
-        if (isBusy) {
-            IconAction(Codicon.Stop, R.string.stop, color = colors["errorForeground"]) { agents.cancel(session) }
-        } else {
-            val canSend = draft.text.isNotBlank()
-            IconAction(
-                icon = Codicon.Send,
-                label = R.string.send,
-                enabled = canSend,
-                color = colors[if (canSend) "textLink.foreground" else "descriptionForeground"],
-                onClick = send,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AddContext(workbench, session)
+            Pickers(workbench, agents, session, Modifier.weight(1f))
+            if (isBusy) {
+                IconAction(Codicon.Stop, R.string.stop, color = colors["errorForeground"]) { agents.cancel(session) }
+            } else {
+                val canSend = draft.text.isNotBlank()
+                IconAction(
+                    icon = Codicon.Send,
+                    label = R.string.send,
+                    enabled = canSend,
+                    color = colors[if (canSend) "textLink.foreground" else "descriptionForeground"],
+                    onClick = send,
+                )
+            }
         }
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.theme.LaceTheme
@@ -148,6 +149,29 @@ internal fun ConnectionBanner(workbench: Workbench) {
         )
         if (!isConnecting) TextAction(R.string.try_again) { workbench.host.connect() }
         TextAction(R.string.details) { workbench.page = Page.Connection }
+    }
+}
+
+/** A host with running terminals stays when the app is updated, and does not know what is new. */
+@Composable
+internal fun OldHostBanner(workbench: Workbench, mayHide: Boolean = true) {
+    val host = workbench.oldHost ?: return
+    if (mayHide && host.pid == workbench.keptHost) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .padding(start = 16.dp, top = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.host_is_older, host.version, BuildConfig.VERSION_NAME),
+            modifier = Modifier.padding(end = 16.dp),
+            color = LaceTheme.colors["foreground"],
+        )
+        Row(modifier = Modifier.align(Alignment.End)) {
+            if (mayHide) TextAction(R.string.not_now) { workbench.keptHost = host.pid }
+            TextAction(R.string.update_host) { workbench.host.updateHost() }
+        }
     }
 }
 

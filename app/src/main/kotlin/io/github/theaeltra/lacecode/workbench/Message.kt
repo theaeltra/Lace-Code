@@ -35,6 +35,7 @@ internal data class Message(@StringRes val id: Int, val args: List<Any>) {
                 "folder_read_only" -> R.string.reason_folder_read_only
                 "inside_itself" -> R.string.reason_inside_itself
                 "disconnected", "host_outdated" -> R.string.reason_disconnected
+                "unsupported" -> R.string.reason_host_is_older
                 else -> R.string.reason_unknown
             },
         )

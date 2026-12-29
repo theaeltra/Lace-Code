@@ -8,9 +8,9 @@ use std::time::Duration;
 use lace_client::{Connection, Launch};
 use lace_link::{Exchange, Output, Pending, Sender};
 use lace_proto::{
-    Empty, ErrorCode, Expected, FsWrite, FsWriteParams, FsWriteResult, HostPing, HostShutdown,
-    Method, PtyAttach, PtyAttachParams, PtyAttachResult, PtyClose, PtyEntry, PtyExit, PtyHeader,
-    PtyList, PtyOpen, PtyOpenParams, PtyParams, PtyResize, PtyResizeParams,
+    Empty, ErrorCode, Expected, FsWrite, FsWriteParams, FsWriteResult, HostInfo, HostPing,
+    HostShutdown, Method, PtyAttach, PtyAttachParams, PtyAttachResult, PtyClose, PtyEntry, PtyExit,
+    PtyHeader, PtyList, PtyOpen, PtyOpenParams, PtyParams, PtyResize, PtyResizeParams,
 };
 use phone::{Phone, TIMEOUT};
 use tokio::process::Child;
@@ -398,4 +398,21 @@ async fn shutting_down_ends_the_programs() {
     let _ = connection.link.call::<HostShutdown>(&Empty {}).await;
     ended(child).await;
     wait_until("the end", || !is_running(pid)).await;
+}
+
+/// This is how the app replaces a host that is older than itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_with_terminals_is_replaced_after_a_shutdown() {
+    let phone = Phone::new();
+    let (connection, child) = phone.start().await;
+    let old = connection.link.call::<HostInfo>(&Empty {}).await.unwrap();
+    open(&phone, &connection).await;
+    let _ = connection.link.call::<HostShutdown>(&Empty {}).await;
+    in_time(connection.link.closed()).await;
+
+    let (next, _child) = phone.start().await;
+    let new = next.link.call::<HostInfo>(&Empty {}).await.unwrap();
+    assert_ne!(old.pid, new.pid);
+    assert!(list(&next).await.is_empty());
+    ended(child).await;
 }

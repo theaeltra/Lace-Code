@@ -103,7 +103,7 @@ The day of real use and the full storage are still open. The owner tests them af
 **Gate passed.** OpenCode 2.5.1 finished a full turn through the host in Termux with a free model: prompt, permission request, file change, end. The test is `opencode_finishes_a_turn` in `crates/lace-host/tests/agents.rs` and runs only by hand. `session/new` is slow, not stuck: 112 seconds with the owner's three plugins, 15 seconds without.
 
 - [x] ACP client in the host, with stored transcripts and replay (AGT-2, CON-6)
-- [ ] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4). Built, waiting for the phone test.
+- [ ] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4). Built, and changed into a chat that is ready for input after the feedback on dev-46. Waiting for the phone test.
 - [ ] Permission requests and questions (AGT-5). Built, waiting for the phone test.
 - [ ] Context chips, `@file`, images, "Ask agent" from editor and terminal (AGT-3). Built, waiting for the phone test. Problems follow with the language servers in Phase 7.
 - [ ] Baselines, review, revert by file and hunk (AGT-6). Built, waiting for the phone test.

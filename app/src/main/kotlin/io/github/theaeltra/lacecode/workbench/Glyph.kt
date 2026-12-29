@@ -96,6 +96,7 @@ internal enum class Codicon(val code: Int) {
     Dot(0xEB8A),
     Comments(0xEAC7),
     Question(0xEB32),
+    History(0xEA82),
 }
 
 private val Codicons = FontFamily(Font(R.font.codicon))

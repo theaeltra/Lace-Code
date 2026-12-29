@@ -36,7 +36,7 @@ A VS Code user should find everything on the first try. Keep the names, icons, p
 | ☰ | Opens the drawer |
 | File name ▾ | Quick Open. Long press copies the path. |
 | ▷ | Saves all files and runs the last task in its own terminal. Long press lists the saved commands and, in a trusted folder, those of `.vscode/tasks.json`. |
-| ✦ | Opens the Agent panel. A dot means it needs an answer. Until that panel exists, it opens the agent's own interface in a terminal. |
+| ✦ | Opens the Agent panel. A dot means it needs an answer. |
 | ⋮ | Save, find, split, share, all commands |
 | Status bar | The whole bar is one target. It opens a sheet with branch, problems, language, indentation, encoding, and line endings as large rows. |
 
@@ -90,12 +90,11 @@ A terminal tab shows the running program. Its header has a keyboard button, beca
 
 ### Agent panel
 
-VS Code's secondary side bar. Full screen on a phone, a right column on wide screens.
+VS Code's secondary side bar. Full screen on a phone, a right column on wide screens. It works like Copilot Chat: it opens with the input ready, and the first message starts the session.
 
 ```text
 ┌──────────────────────────────┐
-│ ←  Fix path parsing      ⋮   │
-│ OpenCode · model ▾ · mode ▾  │
+│ Fix path parsing   +  ↺  ⋮ × │  new, history
 ├──────────────────────────────┤
 │ You: the test fails on …     │
 │                              │
@@ -109,11 +108,15 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 ├──────────────────────────────┤
 │ 3 files changed  +42 −7  ▸   │
 ├──────────────────────────────┤
-│ lib.rs ×   14–20 ×        +  │  context chips
-│ Ask anything, @ for files  ■ │  ■ stop, ➤ send
+│ lib.rs ×   14–20 ×           │  context chips
+│ Ask anything, @ for files    │
+│ + OpenCode ▾ model ▾ mode ▾ ■│  ■ stop, ➤ send
 └──────────────────────────────┘
 ```
 
+- An empty chat shows suggestions. They fill the input and do not send.
+- A sent message appears at once, also while the agent still starts. If it does not arrive, its text returns to the input.
+- If the host in Termux is older than the app, a banner says so and offers the update. It names what the update closes.
 - Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
 - Show the full command. Long ones scroll, and are never cut without a sign.
 - Text streams in without moving what the user is reading. Follow the end only if the user is at the end.

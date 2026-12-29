@@ -130,6 +130,7 @@ private fun Shell(
     Column(Modifier.fillMaxSize()) {
         TitleBar(workbench, project)
         ConnectionBanner(workbench)
+        OldHostBanner(workbench)
         SharedStorageBanner(workbench, project.root)
         TrustBanner(workbench, project.root)
         Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -163,7 +164,7 @@ private fun Shell(
     if (!isWide) Drawer(workbench, project, lists, drawerWidth)
     if (project.agents.isOpen && !hasRoom) {
         BackHandler {
-            if (project.agents.active != null) project.agents.showList() else project.agents.isOpen = false
+            if (project.agents.isListed) project.agents.closeList() else project.agents.isOpen = false
         }
         AgentPane(workbench, project, Modifier.fillMaxSize().pointerInput(Unit) {})
     }

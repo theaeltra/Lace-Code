@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
@@ -18,6 +19,7 @@ import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.Question
 import io.github.theaeltra.lacecode.agent.SignIn
 import io.github.theaeltra.lacecode.agent.Transcript
+import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.promptOf
 import io.github.theaeltra.lacecode.host.AgentEnd
 import io.github.theaeltra.lacecode.host.AgentEntry
@@ -74,7 +76,9 @@ internal fun words(line: String): List<String> {
 internal enum class Decision { Kept, Reverted }
 
 internal class AgentSession(entry: AgentEntry) {
-    val id = entry.id
+    /** Empty until the host knows the conversation. */
+    val id get() = entry.id
+    val isNew get() = id.isEmpty()
     val transcript = Transcript()
 
     /** What the host said about the session when it was last asked. */
@@ -84,6 +88,10 @@ internal class AgentSession(entry: AgentEntry) {
     var isSending by mutableStateOf(false)
         internal set
 
+    /** The message that is on its way. It returns to the draft when it does not arrive. */
+    var pending by mutableStateOf<String?>(null)
+        internal set
+
     /** The request whose answer is on its way. */
     var answering by mutableStateOf<Long?>(null)
         internal set
@@ -91,6 +99,11 @@ internal class AgentSession(entry: AgentEntry) {
     /** What the user decided about changed files, by the turn and the path. Only remembered while the app runs. */
     val decisions = mutableStateMapOf<Pair<Long, String>, Decision>()
 
+    internal val opening = Mutex()
+    internal var wasPrepared = false
+
+    /** Given up before the host had opened it. */
+    internal var isAbandoned = false
     internal var following: Job? = null
     internal var sending: Job? = null
 
@@ -98,6 +111,7 @@ internal class AgentSession(entry: AgentEntry) {
     internal val changes = MutableStateFlow(0)
 
     val isLoaded get() = transcript.last > 0
+    val hasBegun get() = !isNew && isSending || transcript.items.any { it is UserMessage }
     val title get() = transcript.title ?: entry.title
     val isRunning get() = if (isLoaded) transcript.isRunning else entry.isRunning
     val isWaiting get() = if (isLoaded) transcript.waiting.isNotEmpty() else entry.waiting > 0
@@ -122,12 +136,20 @@ internal class Agents(
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
 
-    /** Null while the list is shown. */
-    var active by mutableStateOf<AgentSession?>(null)
+    /** The conversation that has not begun. It keeps its draft while others are open. */
+    private var fresh = blank()
+
+    /** The conversation on the screen. */
+    var active by mutableStateOf(fresh)
+        private set
+
+    /** Whether the earlier conversations are shown instead. */
+    var isListed by mutableStateOf(false)
         private set
     var isOpen by mutableStateOf(false)
-    var isStarting by mutableStateOf(false)
-        private set
+
+    /** The arguments that start the agent of the next conversation. */
+    val nextCommand get() = words(command())
     val needsAnswer get() = sessions.any { it.isWaiting }
 
     /** Goes with the next message, in whichever conversation that is. */
@@ -168,35 +190,68 @@ internal class Agents(
         val listed = entries.map { entry -> known[entry.id]?.also { it.entry = entry } ?: AgentSession(entry) }
         sessions.clear()
         sessions += listed
-        if (active != null && active !in listed) active = null
+        for (session in setOf(active, fresh)) if (!session.isNew && session !in listed) replace(session)
+    }
+
+    private fun blank(draft: TextFieldValue = TextFieldValue()) =
+        AgentSession(AgentEntry("", root, emptyList(), null, "stopped", false, 0, 0)).also { it.draft = draft }
+
+    private fun replace(session: AgentSession) {
+        if (session !== active && session !== fresh) return
+        if (session === fresh || fresh.draft.text.isBlank()) fresh = blank(session.draft)
+        if (session === active) active = fresh
     }
 
     fun showList() {
-        active = null
+        isListed = true
         refresh()
+    }
+
+    fun closeList() {
+        isListed = false
     }
 
     fun open(session: AgentSession) {
         active = session
+        isListed = false
         follow(session)
     }
 
+    /** Shows an empty conversation. The agent learns of it when something is typed. */
     fun start() {
-        if (!isTrusted() || isStarting) return
-        isStarting = true
-        val words = words(command())
+        isListed = false
+        if (fresh.hasBegun) fresh = blank()
+        active = fresh
+    }
+
+    /** Lets the agent start while the first message is being typed, because starting can take minutes. */
+    fun prepare(session: AgentSession) {
+        if (!session.isNew || session.wasPrepared || !isTrusted()) return
+        session.wasPrepared = true
         attempt(R.string.could_not_start_agent) {
-            try {
-                val session = turns.withLock {
-                    val id = agents.open(root, words)
-                    AgentSession(AgentEntry(id, root, words, null, "starting", false, 0, System.currentTimeMillis()))
-                        .also { sessions.add(0, it) }
-                }
-                open(session)
-            } finally {
-                isStarting = false
-            }
+            create(session)
+            if (session.isAbandoned) delete(session)
         }
+    }
+
+    private suspend fun create(session: AgentSession) = session.opening.withLock {
+        if (!session.isNew) return@withLock
+        val words = nextCommand
+        turns.withLock {
+            val id = agents.open(root, words)
+            session.entry = AgentEntry(id, root, words, null, "starting", false, 0, System.currentTimeMillis())
+            sessions.add(0, session)
+        }
+        follow(session)
+    }
+
+    /** A conversation that has not begun moves to the agent that was chosen now. */
+    fun onAgentChosen() {
+        val session = fresh
+        if (!session.wasPrepared || session.isSending || session.hasBegun) return
+        if (!session.isNew && session.entry.command == nextCommand) return
+        replace(session)
+        if (session.isNew) session.isAbandoned = true else delete(session)
     }
 
     /** Sends the draft. Unsaved text is saved first, because the agent reads and writes the files on the disk. */
@@ -204,20 +259,32 @@ internal class Agents(
         val text = session.draft.text.trim()
         if (text.isEmpty() || session.isSending || session.isRunning || !isTrusted()) return
         val attached = context.toList()
+        var hasArrived = false
         session.isSending = true
+        session.pending = text
+        session.draft = TextFieldValue()
         session.sending = attempt(R.string.could_not_send) {
-            if (!saveAll() || !makeReady(session)) return@attempt
+            if (!saveAll()) return@attempt
+            create(session)
+            if (!makeReady(session)) return@attempt
             if (attached.any { it is ImageContext } && !session.transcript.takesImages) {
                 notices.show(Message(R.string.agent_takes_no_images))
                 return@attempt
             }
             agents.prompt(session.id, promptOf(text, attached, session.transcript.takesFiles))
+            hasArrived = true
             context.removeAll(attached)
-            if (session.draft.text.trim() == text) session.draft = TextFieldValue()
             refresh()
         }.also { job ->
             // A job that is cancelled before it runs never reaches a finally block.
-            job.invokeOnCompletion { session.isSending = false }
+            job.invokeOnCompletion {
+                session.isSending = false
+                session.pending = null
+                if (!hasArrived) {
+                    val whole = listOf(text, session.draft.text).filter { it.isNotBlank() }.joinToString("\n")
+                    session.draft = TextFieldValue(whole, TextRange(whole.length))
+                }
+            }
         }
     }
 
@@ -381,7 +448,7 @@ internal class Agents(
     private fun remove(session: AgentSession) {
         session.sending?.cancel()
         sessions -= session
-        if (active === session) active = null
+        replace(session)
         session.following?.cancel()
     }
 

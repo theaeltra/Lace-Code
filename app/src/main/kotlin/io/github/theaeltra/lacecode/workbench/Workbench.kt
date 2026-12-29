@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
@@ -149,6 +150,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     val isConnected get() = hostState.connection is Connection.Connected
     val isConnecting get() = hostState.connection == Connection.Connecting
+
+    /** The connected host, when an earlier version of the app started it. */
+    val oldHost
+        get() = (hostState.connection as? Connection.Connected)?.info?.takeIf { it.version != BuildConfig.VERSION_NAME }
+
+    /** The process of the older host that the user wants to keep for now. */
+    var keptHost by mutableStateOf<Long?>(null)
 
     /** Only until the first connection. Later a lost connection must not take the text away. */
     val needsSetup get() = !hostState.readyToConnect || (state.home == null && !isConnected)
@@ -724,7 +732,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     fun chooseAgent(command: String?) = update { copy(agent = command) }
 
     /** The same for the agent of the panel. It counts from the next session on. */
-    fun choosePanelAgent(command: String?) = update { copy(panelAgent = command) }
+    fun choosePanelAgent(command: String?) {
+        update { copy(panelAgent = command) }
+        project?.agents?.onAgentChosen()
+    }
 
     fun showTerminalKeyboard() {
         terminalView?.showKeyboard()

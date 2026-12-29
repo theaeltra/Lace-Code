@@ -209,6 +209,22 @@ class HostClient(private val context: Context) {
         Problem.of(result)?.let { outcome.complete(Outcome.Failed(it)) }
     }
 
+    /**
+     * Ends a host that is older than the app, and its terminals and agents with it. The lost connection comes back
+     * with the host that belongs to this app.
+     */
+    fun updateHost() {
+        val host = ready() ?: return
+        log("Ending the older host")
+        scope.launch {
+            try {
+                host.request("host.shutdown")
+            } catch (e: HostException) {
+                if (e.code != "disconnected") log("The host did not end: ${e.code}: ${e.message}")
+            }
+        }
+    }
+
     private fun ready(): HostConnection? = connection.takeIf { state.value.connection is Connection.Connected }
 
     private suspend fun onClosed(host: HostConnection) {
