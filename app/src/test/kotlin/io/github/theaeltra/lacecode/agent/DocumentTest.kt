@@ -124,7 +124,11 @@ class DocumentTest {
 
     @Test(timeout = 20_000)
     fun strangeTextIsReadInTime() {
-        for (part in listOf("[", "<a ", "![", "`", "<!--", "&", "[a][", "| ", "> ", "<div", "![a](b ", "\\")) {
+        val parts = listOf(
+            "[", "<a ", "![", "`", "<!--", "&", "[a][",
+            "| ", "> ", "<div", "![a](b ", "![a](", "[![a](b)](", "\\",
+        )
+        for (part in parts) {
             readDocument(part.repeat(20_000))
         }
     }

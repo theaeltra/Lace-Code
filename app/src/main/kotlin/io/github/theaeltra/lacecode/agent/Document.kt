@@ -199,8 +199,10 @@ private class HtmlReader {
     }
 }
 
+/** Every part has a limit and is never read twice, so that a long text full of brackets takes no time. */
 private val PICTURE = Regex(
-    "(\\[)?\\s*!\\[([^\\]\\n]*)\\]\\(\\s*<?([^)\\s>]+)>?([^)\\n]*)\\)(?:\\s*\\]\\(\\s*<?([^)\\s>]+)>?[^)\\n]*\\))?",
+    "(\\[)?\\s{0,99}+!\\[([^\\]\\n]{0,500}+)\\]\\(\\s{0,99}+<?([^)\\s>]{1,2000}+)(?=[)\\s>])>?([^)\\n]{0,300}+)\\)" +
+        "(?:\\s{0,99}+\\]\\(\\s{0,99}+<?([^)\\s>]{1,2000}+)(?=[)\\s>])>?[^)\\n]{0,300}+\\))?",
 )
 private val WIDTH = Regex("\"=(\\d{1,5})\"")
 
