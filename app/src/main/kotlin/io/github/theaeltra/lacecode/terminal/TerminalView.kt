@@ -87,6 +87,8 @@ internal class TerminalView(context: Context, colors: WorkbenchColors) : View(co
     private var pointerX = 0f
     private var pointerY = 0f
 
+    private val redraw = { postInvalidateOnAnimation() }
+
     /** What a swipe has not yet passed on to a program that scrolls itself. */
     private var wheel = 0f
 
@@ -103,14 +105,15 @@ internal class TerminalView(context: Context, colors: WorkbenchColors) : View(co
 
     fun show(session: TerminalSession?) {
         if (session === this.session) return
-        this.session?.onOutput = null
+        // Another view may have taken over already.
+        this.session?.let { if (it.onOutput === redraw) it.onOutput = null }
         stopScrolling()
         hideMenu()
         pixels = 0
         this.session = session
         screen = session?.grid as? TerminalScreen
         screen?.setPalette(palette)
-        session?.onOutput = { postInvalidateOnAnimation() }
+        session?.onOutput = redraw
         fit()
         inputMethods.restartInput(this)
         invalidate()

@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,15 +53,17 @@ internal fun EditorPane(workbench: Workbench, project: Project, modifier: Modifi
             // Read here, so that a reload from outside runs the update below.
             val revision = file?.revision
             val content = file?.content
-            AndroidView(
-                factory = { context -> EditorView(context, colors, tokens) },
-                modifier = Modifier.fillMaxSize().clipToBounds(),
-                onRelease = workbench::release,
-                update = { view ->
-                    view.tag = revision to content
-                    workbench.show(view, file)
-                },
-            )
+            key(colors) {
+                AndroidView(
+                    factory = { context -> EditorView(context, colors, tokens) },
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
+                    onRelease = workbench::release,
+                    update = { view ->
+                        view.tag = revision to content
+                        workbench.show(view, file)
+                    },
+                )
+            }
             when (content) {
                 Content.Waiting, Content.Loading -> Cover { Loading() }
                 is Content.Problem -> Cover {

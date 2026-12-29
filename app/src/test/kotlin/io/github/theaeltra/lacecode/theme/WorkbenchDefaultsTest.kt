@@ -1,0 +1,88 @@
+package io.github.theaeltra.lacecode.theme
+
+import androidx.compose.ui.graphics.Color
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorkbenchDefaultsTest {
+    @Test
+    fun everyKindHasEveryColorOfTheApp() {
+        for (kind in ThemeKind.entries) {
+            val colors = workbenchColors(kind, emptyMap())
+            assertEquals("$kind", emptySet<String>(), LaceDark.colors.ids - colors.ids)
+            assertEquals(kind.isLight, colors.isLight)
+        }
+    }
+
+    @Test
+    fun colorsOfTheThemeAreKeptAndPassedOn() {
+        val colors = workbenchColors(
+            ThemeKind.Dark,
+            mapOf("editor.background" to Color(0xFF282A36), "editorIndentGuide.background" to Color.Red),
+        )
+        assertEquals(Color(0xFF282A36), colors["editor.background"])
+        assertEquals(Color(0xFF282A36), colors["tab.activeBackground"])
+        assertEquals(Color(0xFF282A36), colors["terminal.background"])
+        assertEquals(Color.Red, colors["editorIndentGuide.background1"])
+        assertEquals(Color(0xFF252526), colors["sideBar.background"])
+    }
+
+    @Test
+    fun surfacesLetNothingShineThrough() {
+        val colors = workbenchColors(
+            ThemeKind.Light,
+            mapOf("sideBar.background" to Color(0x80000000), "editor.background" to Color.White),
+        )
+        assertEquals(1f, colors["sideBar.background"].alpha, 0f)
+        assertEquals(0.5f, colors["sideBar.background"].red, 0.01f)
+    }
+
+    @Test
+    fun textOfTheAppStaysReadable() {
+        val colors = workbenchColors(
+            ThemeKind.Dark,
+            mapOf(
+                "button.background" to Color.White,
+                "button.foreground" to Color(0xFFEEEEEE),
+                "sideBar.background" to Color.Black,
+                "foreground" to Color(0xFF0A0A0A),
+                "menu.background" to Color(0xFFDDDDDD),
+            ),
+        )
+        assertEquals(Color.Black, colors["button.foreground"])
+        assertTrue(contrast(colors["foreground"], Color.Black) >= 4.5f)
+        assertTrue(contrast(colors["foreground"], colors["menu.background"]) >= 4.5f)
+    }
+
+    @Test
+    fun theThemesOfTheAppLoadAndCanBeRead() {
+        val themes = BUILT_IN_THEMES.map { theme -> theme.load { File("src/main/assets/themes", it).readText() } } + LaceDark
+        for (theme in themes) {
+            val colors = theme.colors
+            assertEquals(theme.kind.isLight, colors.isLight)
+            val pairs = listOf(
+                "foreground" to "sideBar.background",
+                "foreground" to "menu.background",
+                "foreground" to "editor.background",
+                "descriptionForeground" to "sideBar.background",
+                "button.foreground" to "button.background",
+                "tab.inactiveForeground" to "tab.inactiveBackground",
+                "statusBar.foreground" to "statusBar.background",
+                "terminal.foreground" to "terminal.background",
+            )
+            for ((text, surface) in pairs) {
+                val value = contrast(colors[text], colors[surface])
+                assertTrue("${theme.id}: $text has only $value", value >= 4.4f)
+            }
+            for (scope in listOf("comment", "string", "keyword", "entity.name.function", "variable", "source")) {
+                val value = contrast(theme.tokens[scope].color, colors["editor.background"])
+                assertTrue("${theme.id}: $scope has only $value", value >= 3f)
+            }
+        }
+        val light = themes.first { it.id == "lace-light" }
+        assertEquals(Color(0xFF008000), light.tokens["comment"].color)
+        assertEquals(Color(0xFFA31515), light.tokens["string"].color)
+    }
+}

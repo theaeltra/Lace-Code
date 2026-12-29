@@ -59,6 +59,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (question != null) ConflictDialog(question)
     workbench.transfers.question?.let { ExportDialog(workbench.transfers, it) }
     if (workbench.isStatusOpen) StatusSheet(workbench)
+    if (workbench.themes.isOpen) ThemeSheet(workbench.themes)
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isKeysOpen) ServicesDialog(workbench)

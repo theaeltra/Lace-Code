@@ -27,6 +27,7 @@ class AppStorageTest {
             keyRow = "Tab =>",
             agent = "claude --continue",
             panelAgent = "other acp",
+            themes = ThemeChoice("a", followsSystem = true, light = "b", dark = "c"),
             askedToNotify = true,
             accepted = setOf(root),
             trusted = setOf(root),

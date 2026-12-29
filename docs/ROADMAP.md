@@ -117,10 +117,10 @@ The day of real use and the full storage are still open. The owner tests them af
 
 ## Phase 6: appearance and settings
 
-- [ ] VS Code color themes, with scope mapping and workbench colors (EXT-2, EXT-3)
+- [ ] VS Code color themes, with scope mapping and workbench colors (EXT-2, EXT-3). Reading and drawing them is built, installing them comes with Open VSX.
 - [ ] Icon themes, snippets, language configuration
 - [ ] Open VSX: search, details, install, update, remove. Install from `.vsix`.
-- [ ] Light and high-contrast themes (EXT-1)
+- [ ] Light and high-contrast themes (EXT-1). Built, waiting for the phone test.
 - [ ] Settings screen, `settings.json`, shortcut editor (EXT-4)
 
 **Done when** ten popular themes from Open VSX look right next to VS Code on the same file, and a broken or hostile `.vsix` does no harm.

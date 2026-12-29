@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import android.text.format.Formatter
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ internal fun PanelButton(
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
         shape = MaterialTheme.shapes.small,
+        border = LaceTheme.colors["contrastBorder"].takeIf { it.alpha > 0 }?.let { BorderStroke(1.dp, it) },
     ) {
         Text(stringResource(label))
     }

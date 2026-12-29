@@ -224,6 +224,8 @@ Default theme, "Lace Dark", close to VS Code's Dark Modern:
 
 If a theme leaves out a color, derive it as VS Code does. If text contrast falls under 4.5:1 in the app's own controls, use the default instead. Code colors stay as the theme author chose.
 
+The theme list ("Color Theme" in the gear menu) opens at the bottom without darkening the app. A tap uses a theme at once. The built-in themes are Lace Dark, Lace Light, High Contrast Dark, and High Contrast Light. The app can follow the dark mode of the phone, with one theme for each.
+
 | Item | Choice |
 |---|---|
 | Interface font | System font, 14sp body, 11sp section headers |

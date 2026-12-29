@@ -20,6 +20,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.core.content.IntentCompat
 import io.github.theaeltra.lacecode.editor.EditorTestScreen
 import io.github.theaeltra.lacecode.editor.EditorTestViewModel
@@ -27,6 +30,7 @@ import io.github.theaeltra.lacecode.host.Termux
 import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.contrast
 import io.github.theaeltra.lacecode.workbench.Page
 import io.github.theaeltra.lacecode.workbench.SystemScreens
 import io.github.theaeltra.lacecode.workbench.WorkbenchScreen
@@ -88,13 +92,17 @@ class MainActivity : ComponentActivity(), SetupActions {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        showBars(isOnLight = false)
         super.onCreate(savedInstanceState)
         workbench.transfers.system = screens
         if (savedInstanceState == null) receive(intent)
         setContent {
-            LaceTheme {
+            val themes = workbench.themes
+            val isSystemDark = isSystemInDarkTheme()
+            LaunchedEffect(isSystemDark) { themes.onSystem(isSystemDark) }
+            val behindBars = themes.current.colors["titleBar.activeBackground"]
+            LaunchedEffect(behindBars) { showBars(isOnLight = contrast(ComposeColor.Black, behindBars) > 9) }
+            LaceTheme(themes.current) {
                 when {
                     workbench.page == Page.EditorTest -> {
                         val leave = {
@@ -115,6 +123,16 @@ class MainActivity : ComponentActivity(), SetupActions {
                 }
             }
         }
+    }
+
+    /** The clock and the buttons of Android are drawn on the app, dark on a light color. */
+    private fun showBars(isOnLight: Boolean) {
+        val bars = if (isOnLight) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
     }
 
     override fun onDestroy() {

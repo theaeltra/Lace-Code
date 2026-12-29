@@ -75,7 +75,7 @@
     <string name="about">Tentang</string>
     <string name="about_version">Versi %1$s</string>
     <string name="about_license">Kode terbuka dengan lisensi MIT.</string>
-    <string name="about_credits">Ikon: Codicons dari Microsoft, CC BY 4.0. Font kode: JetBrains Mono, SIL Open Font License 1.1.</string>
+    <string name="about_credits">Ikon: Codicons dari Microsoft, CC BY 4.0. Font kode: JetBrains Mono, SIL Open Font License 1.1. Warna terang dan kontras tinggi: Visual Studio Code, MIT License.</string>
 
     <!-- Shell -->
     <string name="more">Tindakan lain</string>
@@ -622,4 +622,11 @@
     <string name="agent_needs_key">Agent Lace memerlukan API key dari Claude, OpenAI, Gemini, atau layanan yang kompatibel.</string>
     <string name="agent_key_failed">Agent gagal masuk dengan API key Anda.</string>
     <string name="built_in_agent_help">Agent bawaan Lace tidak perlu dipasang, cukup API key.</string>
+    <string name="color_theme">Color Theme</string>
+    <string name="follow_system">Ikuti mode gelap HP</string>
+    <string name="follow_system_help">Anda memilih satu tema untuk terang dan satu untuk gelap. Ketukan di bawah mengubah tema yang sedang dipakai.</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_high_contrast">Kontras tinggi</string>
+    <string name="theme_failed">Gagal memuat tema %1$s. Lace Dark dipakai sebagai gantinya.</string>
 </resources>

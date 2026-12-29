@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.workbench
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -36,7 +37,6 @@ import io.github.theaeltra.lacecode.terminal.TerminalScreen
 import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.terminal.TerminalView
 import io.github.theaeltra.lacecode.terminal.terminalPalette
-import io.github.theaeltra.lacecode.theme.LaceDark
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -109,6 +109,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         project?.agents?.onKeysChanged()
     }
 
+    val themes = Themes(
+        scope = scope,
+        worker = Dispatchers.IO,
+        notices = notices,
+        readAsset = { path -> context.assets.open("themes/$path").use { it.readBytes().decodeToString() } },
+        isSystemDark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES,
+        onChosen = { update { copy(themes = it) } },
+    )
+
     var isTrustOpen by mutableStateOf(false)
     var isCloneOpen by mutableStateOf(false)
 
@@ -172,6 +182,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     init {
         scope.launch {
             state = withContext(disk) { storage.load() }
+            themes.start(state.themes)
             state.last?.let { open(it) }
             isLoaded = true
             var connection: Connection? = null
@@ -244,7 +255,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             disk = disk,
             openText = ::openText,
             taskValues = { TaskValues(root, state.home, activeFile?.path, document?.caretLine ?: 1) },
-            newGrid = { TerminalScreen(terminalPalette(LaceDark)) },
+            newGrid = { TerminalScreen(terminalPalette(themes.current.colors)) },
             onCopied = ::copyFromProgram,
         ).also {
             it.editors.capturePlace = ::capture

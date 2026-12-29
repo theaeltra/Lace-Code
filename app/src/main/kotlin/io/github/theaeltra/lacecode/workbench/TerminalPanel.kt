@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -50,12 +51,14 @@ internal fun TerminalPanel(workbench: Workbench, terminals: Terminals, modifier:
         Header(workbench, terminals)
         session?.end?.let { EndBanner(terminals, session, it) }
         // Always present, so that switching tabs keeps the view and its keyboard.
-        AndroidView(
-            factory = { context -> TerminalView(context, colors) },
-            modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
-            onRelease = workbench::releaseTerminal,
-            update = { workbench.showTerminal(it, session) },
-        )
+        key(colors) {
+            AndroidView(
+                factory = { context -> TerminalView(context, colors) },
+                modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds(),
+                onRelease = workbench::releaseTerminal,
+                update = { workbench.showTerminal(it, session) },
+            )
+        }
     }
 }
 
