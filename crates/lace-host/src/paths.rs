@@ -53,6 +53,21 @@ impl Paths {
         self.data().join("conversations")
     }
 
+    /// Extensions with a program.
+    pub fn extensions(&self) -> PathBuf {
+        self.data().join("extensions")
+    }
+
+    /// The program that runs them.
+    pub fn extension_host(&self) -> PathBuf {
+        self.data().join("extension-host")
+    }
+
+    /// What they store.
+    pub fn extension_storage(&self) -> PathBuf {
+        self.data().join("extension-storage")
+    }
+
     pub fn staging(&self) -> PathBuf {
         self.data().join("staging")
     }

@@ -9,6 +9,7 @@ mod git;
 mod host;
 mod lsp;
 mod paths;
+mod plugins;
 mod start;
 mod terminals;
 mod watch;

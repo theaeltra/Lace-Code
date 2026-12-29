@@ -51,6 +51,8 @@ pub enum ErrorCode {
     InsideItself,
     /// A regular expression has a mistake. The message says which.
     BadPattern,
+    /// An extension cannot be used. The message says why, for the user to read.
+    BadExtension,
     /// Git refused. The message is what Git printed, for the user to read.
     GitFailed,
     /// Git wanted to ask for a password, a passphrase, or trust in a server.

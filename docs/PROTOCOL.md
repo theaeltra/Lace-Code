@@ -133,7 +133,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, terminals, finding, Git, agents, and language servers. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, finding, Git, agents, language servers, and extensions with a program. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -144,6 +144,7 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 | Git | `git.status`, `git.content`, `git.stage`, `git.unstage`, `git.stage_content`, `git.discard`, `git.commit`, `git.branches`, `git.switch`, `git.run` (init, fetch, pull, push, publish, abort, continue, with progress), `git.clone` |
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.find`, `lsp.run`, `lsp.rest` |
+| Extensions with a program | `plugin.list`, `plugin.install`, `plugin.link`, `plugin.clone`, `plugin.remove` |
 | Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
 
 ### Rules by area
@@ -185,13 +186,16 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 - **`lsp.find`** tells which of the given programs are installed.
 - **`lsp.run`** is one language server for as long as the request lasts. Input and output are one JSON message per line, at most 32 MB each. The host adds and removes the `Content-Length` framing and does not look at the content, because the app is the LSP client. The answer comes when the server has ended: its exit code or signal, and the last words of its error output. A missing program is `tool_missing`. The end of the input, a cancel, or a lost connection ends the server and its child processes.
 - **`lsp.rest`** ends the servers of this connection after the given number of seconds, unless it is called again without one. The app calls it when it leaves the screen, because Android may freeze the app and its timers. A server that ended this way says `rested`.
+- **`plugin.list`** gives each installed extension with its id, version, folder, `package.json`, and texts, and the path of the program that runs them. The host carries that program (`extension-host/` in the repository) and writes it out here, so it always matches the app. The app starts it as `node <program>` with `lsp.run`, only in a trusted folder and only for extensions the user turned on. Installing never runs anything.
+- **`plugin.install`** takes a `.vsix` file as input. It refuses unsafe names, too many or too large files, and packages without a program. The old version stays until the new one is complete. A package that cannot be used is `bad_extension`.
+- **`plugin.link`** uses a folder in place, so the author of a plugin sees changes at the next start. **`plugin.clone`** gets one from a Git address, with Git's progress as output. **`plugin.remove`** deletes an installed extension, and only the link of a linked one.
 - **Cancelling** a request stops the work in the host, not only the display.
 
 ### Errors
 
-An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees. The exceptions are `git_failed`, `agent_failed`, and `bad_pattern`, whose message explains the cause and is shown.
+An error has a `code`, a `message` for logs, and optional `details`. The app writes the text the user sees. The exceptions are `git_failed`, `agent_failed`, `bad_extension`, and `bad_pattern`, whose message explains the cause and is shown.
 
-`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `git_failed`, `credentials_needed`, `agent_failed`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
+`not_found`, `exists`, `conflict`, `permission_denied`, `no_space`, `not_a_directory`, `not_a_file`, `not_empty`, `folder_read_only`, `inside_itself`, `too_large`, `untrusted`, `bad_pattern`, `bad_extension`, `git_failed`, `credentials_needed`, `agent_failed`, `unsupported`, `cancelled`, `tool_missing`, `host_outdated`, `internal`
 
 ## Changing the protocol
 

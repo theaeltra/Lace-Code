@@ -17,8 +17,9 @@ use lace_proto::{
     FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
     GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
     GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, LspFind,
-    LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult, PtyAttach, PtyClose,
-    PtyList, PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
+    LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult, PluginClone,
+    PluginInstall, PluginLink, PluginList, PluginRemove, PtyAttach, PtyClose, PtyList, PtyOpen,
+    PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -29,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::Agents;
 use crate::paths::{Lock, Paths};
+use crate::plugins::Plugins;
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
@@ -46,6 +48,7 @@ struct Shared {
     paths: Paths,
     trash: files::Trash,
     staging: files::Staging,
+    plugins: Plugins,
     terminals: Terminals,
     agents: Agents,
     lock: Mutex<Option<Lock>>,
@@ -59,6 +62,11 @@ impl Host {
         Self(Arc::new(Shared {
             trash: files::Trash::new(paths.trash(), paths.protected()),
             staging: files::Staging::new(paths.staging()),
+            plugins: Plugins::new(
+                paths.extensions(),
+                paths.extension_host(),
+                paths.extension_storage(),
+            ),
             terminals: Terminals::new(),
             agents: Agents::new(paths.agents(), paths.conversations(), paths.home.clone()),
             paths,
@@ -127,6 +135,7 @@ impl Host {
         if guard(&self.0.lock).is_some() {
             let _ = self.0.paths.remove_other_versions();
             let _ = self.0.staging.remove_abandoned();
+            let _ = self.0.plugins.remove_abandoned();
         }
     }
 
@@ -700,6 +709,37 @@ impl Handler for Methods {
             LspRest::NAME => {
                 answer::<LspRest, _>(params, |params| async move {
                     self.servers.rest(params.seconds);
+                    Ok(Empty {})
+                })
+                .await
+            }
+            PluginList::NAME => files::<PluginList>(params, move |_| host.0.plugins.list()).await,
+            PluginInstall::NAME => {
+                files::<PluginInstall>(params, move |_| {
+                    let runtime = Handle::current();
+                    let next = || runtime.block_on(input.next());
+                    host.0.plugins.install(&cancel, next)
+                })
+                .await
+            }
+            PluginLink::NAME => {
+                files::<PluginLink>(params, move |params| {
+                    let folder = files::expand(host.home(), params.path.as_path())?;
+                    host.0.plugins.link(&folder)
+                })
+                .await
+            }
+            PluginClone::NAME => {
+                answer::<PluginClone, _>(params, |params| async move {
+                    let place = host.0.plugins.reserve()?;
+                    git::clone(&params.url, place.path(), &output, &cancel).await?;
+                    tokio::task::block_in_place(|| host.0.plugins.adopt(&place))
+                })
+                .await
+            }
+            PluginRemove::NAME => {
+                files::<PluginRemove>(params, move |params| {
+                    host.0.plugins.remove(&params.id)?;
                     Ok(Empty {})
                 })
                 .await

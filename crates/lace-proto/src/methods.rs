@@ -126,6 +126,15 @@ methods! {
     LspRun = "lsp.run" (LspRunParams) -> LspRunResult;
     /// Ends the language servers of this connection after a time.
     LspRest = "lsp.rest" (LspRestParams) -> Empty;
+    /// The installed extensions with a program, and what runs them.
+    PluginList = "plugin.list" (Empty) -> PluginListResult;
+    /// Installs a `.vsix` file, which is the input.
+    PluginInstall = "plugin.install" (Empty) -> PluginEntry;
+    /// Uses an extension from the folder it is written in.
+    PluginLink = "plugin.link" (PathParams) -> PluginEntry;
+    /// Installs an extension from a Git repository. The output is progress.
+    PluginClone = "plugin.clone" (PluginCloneParams) -> PluginEntry;
+    PluginRemove = "plugin.remove" (PluginRemoveParams) -> Empty;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -951,4 +960,38 @@ pub struct LspRestParams {
     /// `None` keeps the servers running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PluginListResult {
+    pub plugins: Vec<PluginEntry>,
+    /// What Node has to start.
+    pub program: WirePath,
+    /// Where the program keeps what extensions store.
+    pub storage: WirePath,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PluginEntry {
+    /// `publisher.name` in lower case.
+    pub id: String,
+    pub version: String,
+    pub folder: WirePath,
+    /// Its folder belongs to the user. Removing it leaves the folder alone.
+    pub linked: bool,
+    /// Its `package.json`.
+    pub manifest: Value,
+    /// Its `package.nls.json`, which has the texts for `%name%`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PluginCloneParams {
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PluginRemoveParams {
+    pub id: String,
 }
