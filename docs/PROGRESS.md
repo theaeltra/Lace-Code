@@ -10,7 +10,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **TypeScript:** version 7 is a native program without a package for Android and without `tsserver.js`, so `typescript-language-server` refuses to start with it. The test above used TypeScript 4.9.5, which another package had brought. The app offers `typescript@6` for the installation. That version was not tried yet.
 - **Next task:** the phone test of Phase 7 (list below), then the gate of Phase 8 with the owner.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** nothing now. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** the list "Phase 7, from dev-69" below. He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -43,6 +43,7 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 | 2026-12 | APK size with all Phase 5 features except the built-in agent | CI, dev-48 | 18.9 MB |
 | 2026-12 | APK size with the built-in agent | CI, dev-53 | 20.2 MB |
 | 2026-12 | APK size with themes, extensions, and settings | CI, dev-64 | 20.4 MB |
+| 2026-12 | APK size with language server support | CI, dev-69 | 20.5 MB |
 | 2026-12 | `find.files` over 20,000 names, one query | Termux, release build | 6 to 26 ms, 64 ms for three words with 2,294 results |
 | 2026-12 | Scrolling the 20,000-line file, 120 Hz screen, 726 frames | Phone, dev-22 | median 7.6 ms, 95th percentile 9.8 ms, 0% over 16.7 ms, 0 missed deadlines |
 | 2026-12 | Typing in it, 358 frames | Phone, dev-22 | median 11.9 ms, 95th percentile 14.5 ms, 0.6% over 16.7 ms, 171 missed deadlines |
@@ -68,7 +69,7 @@ Builds dev-4 to dev-64, Termux 0.118.3, Android 16:
 
 ## Waiting for phone test
 
-Phase 7, first build after dev-64:
+Phase 7, from dev-69:
 
 1. Open a trusted project and a Python or C file. The status sheet names the language server and its state. For a missing server it shows the command and offers to run it in a terminal.
 2. Make a mistake: a wavy line appears under it, the status bar names it at the cursor, and Problems lists it. It goes away after the correction.
