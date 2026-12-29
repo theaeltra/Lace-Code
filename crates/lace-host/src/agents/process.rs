@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::ffi::OsString;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -15,17 +16,24 @@ use tokio::process::{Child, Command};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use super::rpc::{AgentError, GONE, Incoming, METHOD_NOT_FOUND, Peer};
 use super::session::{Session, refusal};
 use super::{Failure, guard};
 use crate::VERSION;
-use crate::group::Group;
+use lace_agent::group::Group;
+use lace_agent::rpc::{AgentError, GONE, Incoming, METHOD_NOT_FOUND, Peer};
 
 const MAX_LOG: u64 = 1 << 20;
 const MAX_DETAIL: usize = 2_000;
 /// Broken lines are reported, but not without end.
 const MAX_FAULTS: u32 = 5;
-const PATIENCE: Duration = Duration::from_secs(2);
+const PATIENCE: Duration = Duration::from_secs(4);
+
+/// Stands for the agent that is part of this program.
+const BUILT_IN: &str = "lace";
+
+pub fn is_built_in(command: &[String]) -> bool {
+    command == [BUILT_IN]
+}
 
 /// A running agent. All sessions with the same folder and command share it,
 /// because some agents take minutes to start.
@@ -53,7 +61,14 @@ impl Agent {
         home: &Path,
         log: PathBuf,
     ) -> Result<Arc<Self>, Failure> {
-        let (program, arguments) = command
+        let line: Vec<OsString> = if is_built_in(command) {
+            let itself = std::env::current_exe()
+                .map_err(|error| Failure::new("not_started", &error.to_string()))?;
+            vec![itself.into(), "agent".into()]
+        } else {
+            command.iter().map(OsString::from).collect()
+        };
+        let (program, arguments) = line
             .split_first()
             .ok_or_else(|| Failure::new("tool_missing", "no command"))?;
         let mut child = Command::new(program)
@@ -67,7 +82,7 @@ impl Agent {
             .env_remove("LACE_HOST_IDLE_MS")
             .spawn()
             .map_err(|error| match error.kind() {
-                io::ErrorKind::NotFound => Failure::new("tool_missing", program),
+                io::ErrorKind::NotFound => Failure::new("tool_missing", &program.to_string_lossy()),
                 _ => Failure::new("not_started", &error.to_string()),
             })?;
         let group = Group::of(&child);

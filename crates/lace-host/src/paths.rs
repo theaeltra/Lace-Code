@@ -47,6 +47,11 @@ impl Paths {
         self.data().join("agents")
     }
 
+    /// What the built-in agent remembers.
+    pub fn conversations(&self) -> PathBuf {
+        self.data().join("conversations")
+    }
+
     pub fn staging(&self) -> PathBuf {
         self.data().join("staging")
     }

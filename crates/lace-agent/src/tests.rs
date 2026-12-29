@@ -174,7 +174,7 @@ impl Setup {
     }
 }
 
-fn says(text: &str) -> Answer {
+pub fn says(text: &str) -> Answer {
     events(&[
         json!({"choices": [{"index": 0, "delta": {"content": text}}]}),
         json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
@@ -202,7 +202,7 @@ fn raw_calls(calls: &[(&str, String)]) -> Answer {
     ])
 }
 
-fn calls(calls: &[(&str, Value)]) -> Answer {
+pub fn calls(calls: &[(&str, Value)]) -> Answer {
     let calls: Vec<_> = calls
         .iter()
         .map(|(name, input)| (*name, input.to_string()))

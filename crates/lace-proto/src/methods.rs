@@ -460,6 +460,19 @@ pub struct AgentId {
 pub struct AgentAuthenticateParams {
     pub id: String,
     pub method: String,
+    /// The keys for the built-in agent. The host passes them on and keeps nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<AgentSecret>,
+}
+
+/// Something that must not appear in a log.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct AgentSecret(pub Value);
+
+impl std::fmt::Debug for AgentSecret {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("AgentSecret(..)")
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

@@ -34,6 +34,7 @@ Android isolates apps from each other, so Lace cannot open files in Termux's hom
 | `crates/lace-jni` | Conversion between Kotlin and Rust types | Logic. If it needs a test, it belongs elsewhere. |
 | `crates/lace-editor` | Text buffer, undo, cursors, selections, IME edits, wrapping, rows and hit testing on a grid of cells, find, folding, highlighting | Android types, pixels, I/O |
 | `crates/lace-find` | What a search matches and what replaces it, the same for the open file and the project | I/O |
+| `crates/lace-agent` | The built-in agent: services and their formats, tools, permissions, stored conversations | API keys on disk, the app's transcripts |
 | `crates/lace-term` | Terminal grid, scrollback, selection, key encoding | PTYs, drawing |
 | `crates/lace-client` | Starting the host, handing over the binary, accepting the connection. `Session` turns it into events for `lace-jni`. | UI state |
 | `crates/lace-link` | Handshake, requests, and streams, shared by client and host | Methods |
@@ -161,7 +162,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D11 | Text is laid out on a grid of cells in Rust, like a terminal | Wrapping, cursor movement, and hit testing run and are tested in Termux. Kotlin only draws. | The code font must be monospaced. Scripts whose letters join, such as Arabic, are drawn as one run, and the cursor inside them is approximate. |
 | D12 | The open project, tabs, and connection belong to the application object, not to a view model | Unsaved text survives when Android recreates or destroys the activity | Views must be released explicitly |
 | D13 | While an agent works, the app runs a foreground service of the type `specialUse` | The connection stays, so the notification can say "done" or "needs your answer". `dataSync` ends after 6 hours a day. Chosen by the owner. | An ongoing notification and three permissions. A store may ask for a reason. Agents of a project that is not open are not followed. |
-| D14 | The built-in agent is a mode of the host's program (`lace-host agent`) that speaks ACP over its input and output, like any other agent | Chat, permissions, transcripts, baselines, and notifications work without a second path. A crash does not end the host. | The host needs an HTTP client with TLS, which makes it larger. Programs of the same Termux user could read the key from the agent's memory. |
+| D14 | The built-in agent is a mode of the host's program (`lace-host agent`) that speaks ACP over its input and output, like any other agent | Chat, permissions, transcripts, baselines, and notifications work without a second path. A crash does not end the host. | The host needs an HTTP client with TLS, which makes it larger. The keys are in the memory of a Termux process. It is marked as not dumpable, which should keep other programs of the same user out, but root can still read them. |
 
 ### Rejected
 

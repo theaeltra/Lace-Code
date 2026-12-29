@@ -12,7 +12,7 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
 use crate::files;
-use crate::group::Group;
+use lace_agent::group::Group;
 
 /// Larger output is cut off. See [`Done::is_cut`].
 pub const MAX_OUTPUT: usize = 64 << 20;

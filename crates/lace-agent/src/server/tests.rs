@@ -1,0 +1,295 @@
+//! An app that talks to the server over a pair of pipes.
+
+use std::fs;
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::{io::duplex, sync::mpsc, time::timeout};
+
+use super::*;
+use crate::{
+    fake::{Answer, Fake, KEY, answer, events},
+    tests::{calls, says},
+};
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+struct App {
+    peer: Peer,
+    incoming: mpsc::UnboundedReceiver<Incoming>,
+}
+
+/// A home folder with a project, and the place for conversations.
+fn home() -> TempDir {
+    let home = TempDir::new().unwrap();
+    fs::create_dir(home.path().join("p")).unwrap();
+    fs::write(home.path().join("p/a.txt"), "one\n").unwrap();
+    home
+}
+
+fn models(ids: &[&str]) -> Answer {
+    let models: Vec<Value> = ids.iter().map(|id| json!({"id": id})).collect();
+    answer(200, "", json!({"data": models}))
+}
+
+fn service(fake: &Fake) -> Value {
+    json!({"id": "other", "name": "Other", "wire": "completions", "url": fake.url, "key": KEY})
+}
+
+impl App {
+    fn start(home: &TempDir) -> Self {
+        let (output, server_input) = duplex(1 << 20);
+        let (server_output, input) = duplex(1 << 20);
+        let store = Store::new(home.path().join("conversations")).unwrap();
+        let own = Peer::new(server_output);
+        let server = Server::new(own.clone(), "1", store, home.path().into());
+        tokio::spawn(async move {
+            own.read(server_input, |incoming| server.receive(incoming))
+                .await;
+        });
+        let peer = Peer::new(output);
+        let (sender, incoming) = mpsc::unbounded_channel();
+        let reader = peer.clone();
+        tokio::spawn(async move {
+            reader
+                .read(input, |incoming| {
+                    let _ = sender.send(incoming);
+                })
+                .await;
+        });
+        Self { peer, incoming }
+    }
+
+    async fn call(&self, method: &str, params: Value) -> Result<Value, AgentError> {
+        timeout(TIMEOUT, self.peer.call(method, params))
+            .await
+            .expect("no answer")
+    }
+
+    async fn sign_in(&self, services: Value) -> Result<Value, AgentError> {
+        let params = json!({"methodId": "key", "_meta": {"services": services}});
+        self.call("authenticate", params).await
+    }
+
+    async fn open(&self, home: &TempDir) -> (String, Value) {
+        let params = json!({"cwd": home.path().join("p"), "mcpServers": []});
+        let answer = self.call("session/new", params).await.unwrap();
+        (
+            answer["sessionId"].as_str().unwrap().into(),
+            answer["configOptions"].clone(),
+        )
+    }
+
+    /// Sends a message without waiting for the end of the turn.
+    fn prompt(&self, id: &str, text: &str) -> tokio::task::JoinHandle<Result<Value, AgentError>> {
+        let peer = self.peer.clone();
+        let params = json!({"sessionId": id, "prompt": [{"type": "text", "text": text}]});
+        tokio::spawn(async move { peer.call("session/prompt", params).await })
+    }
+
+    /// The next message that contains this text.
+    async fn until(&mut self, text: &str) -> Incoming {
+        loop {
+            let incoming = timeout(TIMEOUT, self.incoming.recv())
+                .await
+                .expect("nothing came")
+                .expect("the server has ended");
+            let is_wanted = match &incoming {
+                Incoming::Request { method, params, .. }
+                | Incoming::Notification { method, params } => {
+                    method.contains(text) || params.to_string().contains(text)
+                }
+                Incoming::Noise(line) => panic!("noise: {line}"),
+            };
+            if is_wanted {
+                return incoming;
+            }
+        }
+    }
+}
+
+async fn ended(turn: tokio::task::JoinHandle<Result<Value, AgentError>>) -> Value {
+    let answer = timeout(TIMEOUT, turn).await.expect("the turn goes on");
+    answer.unwrap().unwrap()["stopReason"].clone()
+}
+
+fn option<'a>(options: &'a Value, id: &str) -> &'a Value {
+    let mut options = options.as_array().unwrap().iter();
+    options.find(|option| option["id"] == id).unwrap()
+}
+
+/// Every stored byte below a folder.
+fn stored(folder: &Path) -> String {
+    let mut text = String::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let bytes = fs::read(entry.unwrap().path()).unwrap();
+        text += &String::from_utf8_lossy(&bytes);
+    }
+    text
+}
+
+#[tokio::test]
+async fn a_conversation_goes_on_after_a_restart() {
+    let home = home();
+    let fake = Fake::new([
+        models(&["m"]),
+        calls(&[("write_file", json!({"path": "new.txt", "content": "x"}))]),
+        says("Written."),
+        models(&["m"]),
+        says("I know."),
+    ])
+    .await;
+    let mut app = App::start(&home);
+    let about = app.call("initialize", json!({})).await.unwrap();
+    assert_eq!(about["authMethods"][0]["id"], METHOD);
+    let params = json!({"cwd": home.path().join("p"), "mcpServers": []});
+    let refused = app.call("session/new", params).await.unwrap_err();
+    assert_eq!(refused.code, AUTH_REQUIRED);
+
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, options) = app.open(&home).await;
+    assert_eq!(option(&options, "model")["currentValue"], "other/m");
+    assert_eq!(option(&options, "mode")["currentValue"], "ask");
+
+    let turn = app.prompt(&id, "Write a file.");
+    let Incoming::Request {
+        id: question,
+        params,
+        ..
+    } = app.until("request_permission").await
+    else {
+        panic!("no question")
+    };
+    assert_eq!(params["toolCall"]["content"][0]["type"], "diff");
+    assert!(!home.path().join("p/new.txt").exists());
+    let answer = json!({"outcome": {"outcome": "selected", "optionId": "once"}});
+    app.peer.answer(&question, &answer);
+    app.until("Written.").await;
+    assert_eq!(ended(turn).await, "end_turn");
+    let written = fs::read_to_string(home.path().join("p/new.txt")).unwrap();
+    assert_eq!(written, "x");
+    drop(app);
+
+    let app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let params = json!({"sessionId": id, "cwd": home.path().join("p"), "mcpServers": []});
+    app.call("session/resume", params).await.unwrap();
+    assert_eq!(ended(app.prompt(&id, "What did I ask?")).await, "end_turn");
+    assert!(
+        fake.body(4)["messages"]
+            .to_string()
+            .contains("Write a file.")
+    );
+
+    let stored = stored(&home.path().join("conversations"));
+    assert!(stored.contains("Write a file.") && !stored.contains(KEY));
+}
+
+#[tokio::test]
+async fn a_wrong_key_is_named_and_other_services_still_work() {
+    let home = home();
+    let refusal = || answer(401, "", json!({"error": {"message": format!("bad {KEY}")}}));
+    let bad = Fake::new([refusal(), refusal()]).await;
+    let good = Fake::new([models(&["m"])]).await;
+    let mut app = App::start(&home);
+    let mut wrong = service(&bad);
+    wrong["id"] = json!("wrong");
+    wrong["name"] = json!("Wrong");
+
+    let error = app.sign_in(json!([wrong])).await.unwrap_err();
+    assert_eq!(error.code, AUTH_REQUIRED);
+    assert!(error.message.starts_with("Wrong: ") && !error.message.contains(KEY));
+
+    app.sign_in(json!([wrong, service(&good)])).await.unwrap();
+    let (_, options) = app.open(&home).await;
+    assert_eq!(
+        option(&options, "model")["options"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    app.until("Wrong: ").await;
+
+    // Without services, nothing can be used any more.
+    app.sign_in(json!([])).await.unwrap();
+    let params = json!({"cwd": home.path().join("p")});
+    let error = app.call("session/new", params).await.unwrap_err();
+    assert_eq!(error.code, AUTH_REQUIRED);
+}
+
+#[tokio::test]
+async fn a_model_can_be_named_when_there_is_no_list() {
+    let home = home();
+    let fake = Fake::new([answer(404, "", json!({}))]).await;
+    let app = App::start(&home);
+    let mut own = service(&fake);
+    own["model"] = json!("mine");
+    app.sign_in(json!([own])).await.unwrap();
+    let (_, options) = app.open(&home).await;
+    assert_eq!(option(&options, "model")["currentValue"], "other/mine");
+}
+
+#[tokio::test]
+async fn choices_are_checked_and_remembered_except_for_rights() {
+    let home = home();
+    let fake = Fake::new([models(&["a", "b"])]).await;
+    let app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let choose = |option: &str, value: &str| {
+        let params = json!({"sessionId": id, "configId": option, "value": value});
+        app.call("session/set_config_option", params)
+    };
+    choose("model", "other/none").await.unwrap_err();
+    choose("model", "other/a").await.unwrap();
+    let options = choose("model", "other/b").await.unwrap()["configOptions"].clone();
+    assert_eq!(option(&options, "model")["currentValue"], "other/b");
+    let options = choose("mode", "edit").await.unwrap()["configOptions"].clone();
+    assert_eq!(option(&options, "mode")["currentValue"], "edit");
+
+    let (_, options) = app.open(&home).await;
+    assert_eq!(option(&options, "model")["currentValue"], "other/b");
+    assert_eq!(option(&options, "mode")["currentValue"], "ask");
+}
+
+#[tokio::test]
+async fn a_cancelled_turn_ends_and_the_next_one_starts() {
+    let home = home();
+    let start = json!({"choices": [{"index": 0, "delta": {"content": "Well"}}]});
+    let fake = Fake::new([
+        models(&["m"]),
+        events(&[start]).hanging(),
+        says("Here again."),
+    ])
+    .await;
+    let mut app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let turn = app.prompt(&id, "Go.");
+    app.until("Well").await;
+    let params = json!({"sessionId": id, "prompt": [{"type": "text", "text": "More."}]});
+    app.call("session/prompt", params).await.unwrap_err();
+    app.peer.notify("session/cancel", json!({"sessionId": id}));
+    assert_eq!(ended(turn).await, "cancelled");
+    assert_eq!(ended(app.prompt(&id, "Again.")).await, "end_turn");
+}
+
+#[test]
+fn attachments_become_text() {
+    let parts = parts(&json!([
+        {"type": "text", "text": "Look."},
+        {"type": "resource_link", "uri": "file:///h/a%20b.rs", "name": "a b.rs"},
+        {"type": "resource", "resource": {"uri": "file:///h/c.md", "text": "```\nx\n```"}},
+        {"type": "audio", "data": ""},
+    ]));
+    let Part::Text(link) = &parts[1] else {
+        panic!("no text")
+    };
+    assert_eq!(link, "Attached file: /h/a b.rs");
+    let Part::Text(content) = &parts[2] else {
+        panic!("no text")
+    };
+    assert_eq!(content, "From /h/c.md:\n````\n```\nx\n```\n````");
+    assert_eq!(parts.len(), 3);
+}

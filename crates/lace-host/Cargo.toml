@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 ignore = "0.4.35"
+lace-agent.workspace = true
 lace-find.workspace = true
 lace-link.workspace = true
 lace-proto.workspace = true

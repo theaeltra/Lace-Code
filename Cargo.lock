@@ -665,6 +665,7 @@ dependencies = [
  "hyper-util",
  "ignore",
  "lace-find",
+ "lace-proto",
  "rustix",
  "rustls",
  "serde",
@@ -725,6 +726,7 @@ name = "lace-host"
 version = "0.1.0"
 dependencies = [
  "ignore",
+ "lace-agent",
  "lace-client",
  "lace-find",
  "lace-link",

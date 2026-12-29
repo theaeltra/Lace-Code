@@ -6,7 +6,6 @@ mod control;
 mod files;
 mod find;
 mod git;
-mod group;
 mod host;
 mod paths;
 mod start;
@@ -30,6 +29,7 @@ Usage: lace-host <command>
 
   status     Show the running host
   shutdown   End the running host with its terminals and agents
+  agent      The built-in agent. Used by the host
   connect    Used by the app. Reads a port and a secret from stdin
   --version  Show the version";
 
@@ -38,6 +38,7 @@ async fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let result = match (args.next().as_deref(), args.next()) {
         (Some("connect"), None) => start::connect().await,
+        (Some("agent"), None) => agent().await,
         (Some("status"), None) => ask(Command::Status).await,
         (Some("shutdown"), None) => ask(Command::Shutdown).await,
         (Some("--version"), None) => {
@@ -56,6 +57,13 @@ async fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+async fn agent() -> std::io::Result<()> {
+    let paths = Paths::find()?;
+    lace_agent::run(VERSION, paths.conversations(), paths.home).await?;
+    // Ends at once, although a thread may still wait for input.
+    std::process::exit(0)
 }
 
 async fn ask(command: Command) -> std::io::Result<()> {

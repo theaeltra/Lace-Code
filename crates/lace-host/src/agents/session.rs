@@ -17,9 +17,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::baseline;
 use super::process::Agent;
-use super::rpc::{AgentError, INVALID, REQUEST_CANCELLED};
 use super::{Failure, guard};
 use crate::files;
+use lace_agent::rpc::{AgentError, INVALID, REQUEST_CANCELLED};
 
 const EVENTS: &str = "events.jsonl";
 const INFO: &str = "info.json";
@@ -645,7 +645,11 @@ impl Session {
         };
         if has_only_modes {
             let params = json!({"sessionId": id, "modeId": value});
-            agent.peer.call("session/set_mode", params).await?;
+            agent
+                .peer
+                .call("session/set_mode", params)
+                .await
+                .map_err(super::refused)?;
             let update = json!({"sessionUpdate": "current_mode_update", "currentModeId": value});
             self.on_update(json!({"update": update}));
             return Ok(());
@@ -654,7 +658,11 @@ impl Session {
         if value.is_boolean() {
             params["type"] = json!("boolean");
         }
-        let mut answer = agent.peer.call("session/set_config_option", params).await?;
+        let mut answer = agent
+            .peer
+            .call("session/set_config_option", params)
+            .await
+            .map_err(super::refused)?;
         let options = json!({"config_options": answer["configOptions"].take()});
         self.append(&mut self.lock(), "options", options)?;
         Ok(())

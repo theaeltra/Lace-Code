@@ -3,7 +3,6 @@
 
 mod baseline;
 mod process;
-mod rpc;
 mod session;
 
 use std::collections::HashMap;
@@ -24,8 +23,8 @@ use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
-use process::Agent;
-use rpc::{AgentError, GONE};
+use lace_agent::rpc::{AgentError, GONE};
+use process::{Agent, is_built_in};
 use session::Session;
 
 use crate::files::Trash;
@@ -42,6 +41,8 @@ pub struct Agents(Arc<Shared>);
 
 struct Shared {
     root: PathBuf,
+    /// Where the built-in agent keeps its own side of each session.
+    conversations: PathBuf,
     home: PathBuf,
     /// Those that were used since the host started.
     sessions: Mutex<HashMap<String, Arc<Session>>>,
@@ -80,16 +81,16 @@ impl From<AgentError> for Failure {
     }
 }
 
-impl From<AgentError> for RpcError {
-    fn from(error: AgentError) -> Self {
-        RpcError::new(ErrorCode::AgentFailed, error.message)
-    }
+/// The agent's own words, for the user.
+fn refused(error: AgentError) -> RpcError {
+    RpcError::new(ErrorCode::AgentFailed, error.message)
 }
 
 impl Agents {
-    pub fn new(root: PathBuf, home: PathBuf) -> Self {
+    pub fn new(root: PathBuf, conversations: PathBuf, home: PathBuf) -> Self {
         Self(Arc::new(Shared {
             root,
+            conversations,
             home,
             sessions: Mutex::default(),
             agents: Mutex::default(),
@@ -128,10 +129,22 @@ impl Agents {
     }
 
     pub fn authenticate(&self, params: AgentAuthenticateParams) -> Result<(), RpcError> {
-        self.start(&self.find(&params.id)?, Some(params.method))
+        let session = self.find(&params.id)?;
+        let mut request = json!({"methodId": params.method});
+        if let Some(secret) = params.secret {
+            // Keys are for the agent that belongs to the app, never for another program.
+            if !is_built_in(&session.command) {
+                return Err(RpcError::new(
+                    ErrorCode::Untrusted,
+                    "this agent signs in by itself",
+                ));
+            }
+            request["_meta"] = secret.0;
+        }
+        self.start(&session, Some(request))
     }
 
-    fn start(&self, session: &Arc<Session>, method: Option<String>) -> Result<(), RpcError> {
+    fn start(&self, session: &Arc<Session>, sign_in: Option<Value>) -> Result<(), RpcError> {
         let start = session.starting()?;
         let agents = self.clone();
         let session = session.clone();
@@ -144,7 +157,7 @@ impl Agents {
                 }
             };
             tokio::select! {
-                result = connect(&session, start, &agent, method) => {
+                result = connect(&session, start, &agent, sign_in) => {
                     let Err(failure) = result else {
                         return;
                     };
@@ -249,6 +262,11 @@ impl Agents {
         let session = self.find(id)?;
         self.halt(&session, "stopped").await;
         guard(&self.0.sessions).remove(id);
+        if is_built_in(&session.command)
+            && let Some(known) = session.known()
+        {
+            lace_agent::forget(&self.0.conversations, &known)?;
+        }
         Ok(session.delete()?)
     }
 
@@ -339,12 +357,11 @@ async fn connect(
     session: &Arc<Session>,
     start: u64,
     agent: &Arc<Agent>,
-    method: Option<String>,
+    sign_in: Option<Value>,
 ) -> Result<(), Failure> {
     let about = agent.about().await?;
-    if let Some(method) = method {
-        let params = json!({"methodId": method});
-        agent.peer.call("authenticate", params).await?;
+    if let Some(sign_in) = sign_in {
+        agent.peer.call("authenticate", sign_in).await?;
     }
     let methods = about["authMethods"].clone();
     let (sender, connected) = oneshot::channel();

@@ -60,7 +60,7 @@ impl Host {
             trash: files::Trash::new(paths.trash(), paths.protected()),
             staging: files::Staging::new(paths.staging()),
             terminals: Terminals::new(),
-            agents: Agents::new(paths.agents(), paths.home.clone()),
+            agents: Agents::new(paths.agents(), paths.conversations(), paths.home.clone()),
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),

@@ -14,12 +14,14 @@ use lace_proto::{
     AgentAnswer, AgentAnswerParams, AgentAttach, AgentAttachParams, AgentAuthenticate,
     AgentAuthenticateParams, AgentCancel, AgentDelete, AgentEntry, AgentId, AgentList,
     AgentListParams, AgentOpen, AgentOpenParams, AgentOriginal, AgentOriginalParams, AgentPrompt,
-    AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult,
+    AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult, AgentSecret,
     AgentSetOption, AgentSetOptionParams, AgentState, AgentStop, Empty, ErrorCode, HostShutdown,
     Method,
 };
 use phone::{Phone, TIMEOUT};
 use serde_json::{Value, json, to_value};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
 use tokio::process::Child;
 use tokio::time::timeout;
 
@@ -386,9 +388,111 @@ async fn signing_in_starts_the_session() {
     let params = AgentAuthenticateParams {
         id: session.clone(),
         method: "key".into(),
+        secret: None,
     };
     setup.call::<AgentAuthenticate>(params).await.unwrap();
     events.state("ready").await;
+}
+
+/// A provider that gives these answers, one per request.
+async fn provider(answers: Vec<String>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        for answer in answers {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                assert_ne!(stream.read_line(&mut head).await.unwrap(), 0);
+            }
+            let head = head.to_lowercase();
+            assert!(head.contains("authorization: bearer sk-secret"));
+            let length = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok());
+            let mut body = vec![0; length.unwrap_or(0)];
+            stream.read_exact(&mut body).await.unwrap();
+            let answer = format!("HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{answer}");
+            stream.write_all(answer.as_bytes()).await.unwrap();
+            stream.shutdown().await.unwrap();
+        }
+    });
+    url
+}
+
+/// One streamed answer of a model.
+fn streamed(delta: &Value, reason: &str) -> String {
+    let events = [
+        json!({"choices": [{"index": 0, "delta": delta}]}),
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]}),
+    ];
+    let events = events.iter().map(|event| format!("data: {event}\n\n"));
+    events.collect::<String>() + "data: [DONE]\n\n"
+}
+
+/// Whether a file below this folder contains the text. The installed host is left out: its debug
+/// build is so large that searching it takes a minute.
+fn holds(folder: &Path, text: &str) -> bool {
+    fs::read_dir(folder).unwrap().any(|entry| {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            return !path.ends_with("lace-code/bin") && holds(&path, text);
+        }
+        fs::read(&path).is_ok_and(|content| String::from_utf8_lossy(&content).contains(text))
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_built_in_agent_works_with_a_key() {
+    let setup = Setup::new().await;
+    let call = json!({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {
+        "name": "run_command",
+        "arguments": json!({"command": "echo made > made.txt; env"}).to_string(),
+    }}]});
+    let url = provider(vec![
+        json!({"data": [{"id": "m"}]}).to_string(),
+        streamed(&call, "tool_calls"),
+        streamed(&json!({"content": "Done."}), "stop"),
+    ])
+    .await;
+    let session = setup.open_command(vec!["lace".into()]).await.unwrap();
+    let mut events = setup.follow(&session, 0);
+    let failed = events.state("failed").await;
+    assert_eq!(failed["code"], "auth_required");
+
+    let services = json!([{
+        "id": "own", "name": "Own", "wire": "completions", "url": url, "key": "sk-secret",
+    }]);
+    let params = AgentAuthenticateParams {
+        id: session.clone(),
+        method: "key".into(),
+        secret: Some(AgentSecret(json!({"services": services}))),
+    };
+    setup.call::<AgentAuthenticate>(params).await.unwrap();
+    events.state("ready").await;
+
+    setup.prompt(&session, "Make a file.").await.unwrap();
+    let request = events.until("request").await.pop().unwrap();
+    let shown = request["params"].to_string();
+    assert!(shown.contains("echo made > made.txt"), "{shown}");
+    assert!(!setup.phone.at("p/made.txt").exists());
+    setup.answer(&session, &request, "once").await.unwrap();
+    let turn = events.until("turn_end").await;
+    assert_eq!(turn.last().unwrap()["stop_reason"], "end_turn");
+    assert_eq!(said(&turn), "Done.");
+    let changes = events.until("changes").await.pop().unwrap();
+    assert_eq!(changes["files"][0]["path"], "made.txt");
+
+    // The key is neither stored nor given to commands, whose output is stored.
+    let data = setup.phone.at(".local");
+    assert!(holds(&data, "Make a file."));
+    assert!(!holds(&data, "sk-secret"));
+
+    let conversations = data.join("share/lace-code/conversations");
+    assert!(holds(&conversations, "Make a file."));
+    setup.call::<AgentDelete>(id(&session)).await.unwrap();
+    assert!(!holds(&conversations, "Make a file."));
 }
 
 #[tokio::test(flavor = "multi_thread")]
