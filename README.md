@@ -82,7 +82,7 @@ The app brings `lace-host` with it, installs it, and starts it when needed. Typi
 
 ## Project status
 
-Version 0.1.0 is the first public release. It has been tested on one phone with Android 16, so problems on other devices are likely.
+The current version is 0.2.0. The app has been tested on one phone with Android 16, so problems on other devices are likely.
 
 Known limits:
 
