@@ -107,7 +107,7 @@ The day of real use and the full storage are still open. The owner tests them af
 - [ ] Permission requests and questions (AGT-5). Built, waiting for the phone test.
 - [ ] Context chips, `@file`, images, "Ask agent" from editor and terminal (AGT-3). Built, waiting for the phone test. Problems follow with the language servers in Phase 7.
 - [ ] Baselines, review, revert by file and hunk (AGT-6). Built, waiting for the phone test.
-- [ ] Background turns with notifications (AGT-7). Choose the Android service type here.
+- [ ] Background turns with notifications (AGT-7). Built with the service type `specialUse` (D13), waiting for the phone test.
 - [ ] Session list, resume, parallel sessions, agent options (AGT-8, AGT-9). Built with the chat view, waiting for the phone test.
 - [ ] Setup for OpenCode, and at least one other ACP agent (AGT-10)
 

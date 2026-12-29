@@ -11,6 +11,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
@@ -45,10 +46,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class Page { Main, Connection, EditorTest }
 
@@ -65,6 +69,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     val notices = Notices()
     val transfers = Transfers(context, scope, this)
+    val agentWork = AgentWork(context, scope, this)
     var hostState by mutableStateOf(HostState())
         private set
     var state by mutableStateOf(AppState())
@@ -174,6 +179,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                 if (isAffected) review.load()
             }
         }
+        agentWork.start()
     }
 
     private fun onConnected(connection: Connection.Connected) {
@@ -682,6 +688,30 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         agents.isOpen = !agents.isOpen
     }
 
+    /** Opens a conversation from a notification. The app may still be starting. */
+    fun showAgent(id: String?) {
+        scope.launch {
+            val agents = withTimeoutOrNull(START_MS) {
+                snapshotFlow {
+                    project?.agents?.takeIf { agents -> id == null || agents.sessions.any { it.id == id } }
+                }.filterNotNull().first()
+            } ?: return@launch
+            page = Page.Main
+            closeDrawer()
+            hideKeyboard()
+            agents.sessions.firstOrNull { it.id == id }?.let(agents::open)
+            agents.isOpen = true
+        }
+    }
+
+    /** Only when an agent starts to work, because that is what the notifications are for. */
+    fun askToNotify() {
+        if (state.askedToNotify || AgentWork.mayNotify(context)) return
+        val system = transfers.system ?: return
+        update { copy(askedToNotify = true) }
+        system.askNotifications()
+    }
+
     /** Runs the agent's own interface in a terminal. */
     fun openAgent() {
         closeDrawer()
@@ -809,6 +839,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     private companion object {
         const val DOUBLE_TAP_MS = 250L
+
+        /** How long a notification waits for the app to start and connect. */
+        const val START_MS = 30_000L
 
         /** Characters of attached text. */
         const val MAX_CONTEXT = 100_000

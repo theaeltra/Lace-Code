@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -7,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
@@ -37,6 +39,11 @@ class MainActivity : ComponentActivity(), SetupActions {
     private val permissionRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             host.onPermissionAnswer(granted, shouldShowRequestPermissionRationale(Termux.PERMISSION))
+        }
+
+    private val notificationRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) workbench.agentWork.onAllowed()
         }
 
     private val pickFiles =
@@ -70,6 +77,12 @@ class MainActivity : ComponentActivity(), SetupActions {
         override fun createFile(name: String) = orExplain { createFile.launch(name) }
 
         override fun openLink(url: String) = this@MainActivity.openLink(url)
+
+        override fun askNotifications() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
 
         override fun share(intent: Intent) = open(Intent.createChooser(intent, null))
     }
@@ -115,10 +128,14 @@ class MainActivity : ComponentActivity(), SetupActions {
         receive(intent)
     }
 
-    /** Files or text that another app shares with this one. */
+    /** A tap on a notification, or files or text that another app shares with this one. */
     private fun receive(intent: Intent) {
         // Opening the app from Recents repeats the intent that started it.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == SHOW_AGENT) {
+            workbench.showAgent(intent.getStringExtra(EXTRA_SESSION))
+            return
+        }
         val uris = when (intent.action) {
             Intent.ACTION_SEND ->
                 listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
@@ -145,11 +162,13 @@ class MainActivity : ComponentActivity(), SetupActions {
     override fun onStart() {
         super.onStart()
         host.visible = true
+        workbench.agentWork.onVisible(true)
     }
 
     override fun onStop() {
         workbench.flush()
         host.visible = false
+        workbench.agentWork.onVisible(false)
         super.onStop()
     }
 
@@ -200,5 +219,11 @@ class MainActivity : ComponentActivity(), SetupActions {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.nothing_opens_this, Toast.LENGTH_LONG).show()
         }
+    }
+
+    companion object {
+        /** Opens a conversation with an agent, named by [EXTRA_SESSION]. */
+        const val SHOW_AGENT = "io.github.theaeltra.lacecode.SHOW_AGENT"
+        const val EXTRA_SESSION = "session"
     }
 }

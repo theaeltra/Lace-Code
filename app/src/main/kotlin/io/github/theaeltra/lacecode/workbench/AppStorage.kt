@@ -27,6 +27,8 @@ internal data class AppState(
     val agent: String? = null,
     /** The command of the agent in the panel, or null for the usual one. */
     val panelAgent: String? = null,
+    /** Android's question about notifications was shown. It is only asked once. */
+    val askedToNotify: Boolean = false,
     /** Projects on shared storage whose limits the user has seen. */
     val accepted: Set<HostPath> = emptySet(),
     /** Folders that may make Git and other tools run programs, with everything in them. */
@@ -82,6 +84,7 @@ internal class AppStorage(private val folder: File) {
             keyRow = if (json.has("keyRow")) json.getString("keyRow") else null,
             agent = if (json.has("agent")) json.getString("agent") else null,
             panelAgent = if (json.has("panelAgent")) json.getString("panelAgent") else null,
+            askedToNotify = json.optBoolean("askedToNotify"),
             accepted = json.paths("accepted").toSet(),
             trusted = json.paths("trusted").toSet(),
             restricted = json.paths("restricted").toSet(),
@@ -99,6 +102,7 @@ internal class AppStorage(private val folder: File) {
             .putOpt("keyRow", state.keyRow)
             .putOpt("agent", state.agent)
             .putOpt("panelAgent", state.panelAgent)
+            .put("askedToNotify", state.askedToNotify)
             .put("accepted", state.accepted.json())
             .put("trusted", state.trusted.json())
             .put("restricted", state.restricted.json())

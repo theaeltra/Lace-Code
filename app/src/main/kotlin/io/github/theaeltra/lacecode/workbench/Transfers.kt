@@ -41,6 +41,8 @@ internal interface SystemScreens {
 
     fun openLink(url: String)
 
+    fun askNotifications()
+
     fun share(intent: Intent)
 }
 

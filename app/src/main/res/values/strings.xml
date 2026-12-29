@@ -580,4 +580,15 @@
     <string name="reverted_some">Reverted: %1$d. Left alone: %2$d, because they changed again after the turn.</string>
     <string name="not_reverted">Nothing was reverted, because it changed again after the turn. Open the changes to revert parts.</string>
     <string name="could_not_revert">Couldn\'t revert. %1$s</string>
+    <string name="agents_work">%1$d agents are working</string>
+    <string name="agent_needs_answer">The agent needs your answer</string>
+    <string name="agent_is_done">The agent is done</string>
+    <string name="agent_has_problem">The agent stopped with a problem</string>
+    <string name="agent_lost">Lost the connection to the agent</string>
+    <string name="agent_lost_help">It may still be working in Termux. Open Lace Code to connect again.</string>
+    <string name="files_changed_short">Files changed: %1$d</string>
+    <string name="stop_all">Stop all</string>
+    <string name="channel_agent_work">Agent at work</string>
+    <string name="channel_agent_news">Agent is done or needs an answer</string>
+    <string name="agent_is_working">The agent is working</string>
 </resources>

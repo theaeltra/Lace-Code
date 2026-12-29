@@ -58,12 +58,21 @@ class HostClient(private val context: Context) {
     private var launchId = SystemClock.elapsedRealtime().toInt()
     private var outcome = CompletableDeferred<Outcome>()
 
-    /** A lost connection only comes back by itself while somebody is looking. */
+    /** A lost connection only comes back by itself while somebody is looking or an agent works. */
     var visible = false
         set(value) {
             field = value
-            if (!value) retry?.cancel()
+            if (!isWanted) retry?.cancel()
         }
+
+    /** Whether an agent is in the middle of something. */
+    var working = false
+        set(value) {
+            field = value
+            if (!isWanted) retry?.cancel()
+        }
+
+    private val isWanted get() = visible || working
 
     init {
         log("Lace Code ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
@@ -136,7 +145,7 @@ class HostClient(private val context: Context) {
 
     private fun retryLater(problem: Problem) {
         val pointless = problem == Problem.ExternalAppsOff || problem == Problem.StartRefused
-        if (!wasConnected || !visible || pointless) return
+        if (!wasConnected || !isWanted || pointless) return
         retry?.cancel()
         retry = scope.launch {
             delay(RETRY_DELAYS_MS[failures.coerceAtMost(RETRY_DELAYS_MS.lastIndex)])

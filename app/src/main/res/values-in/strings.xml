@@ -580,4 +580,15 @@
     <string name="reverted_some">Dikembalikan: %1$d. Dibiarkan: %2$d, karena berubah lagi setelah giliran.</string>
     <string name="not_reverted">Tidak ada yang dikembalikan, karena sudah berubah lagi setelah giliran. Buka perubahannya untuk mengembalikan sebagian.</string>
     <string name="could_not_revert">Tidak bisa mengembalikan. %1$s</string>
+    <string name="agents_work">%1$d agent sedang bekerja</string>
+    <string name="agent_needs_answer">Agent butuh jawaban Anda</string>
+    <string name="agent_is_done">Agent selesai</string>
+    <string name="agent_has_problem">Agent berhenti karena ada masalah</string>
+    <string name="agent_lost">Koneksi ke agent terputus</string>
+    <string name="agent_lost_help">Agent mungkin masih bekerja di Termux. Buka Lace Code untuk menyambung lagi.</string>
+    <string name="files_changed_short">File berubah: %1$d</string>
+    <string name="stop_all">Hentikan semua</string>
+    <string name="channel_agent_work">Agent sedang bekerja</string>
+    <string name="channel_agent_news">Agent selesai atau butuh jawaban</string>
+    <string name="agent_is_working">Agent sedang bekerja</string>
 </resources>
