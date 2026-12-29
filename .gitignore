@@ -4,3 +4,10 @@ build/
 app/src/main/jniLibs/
 app/src/main/assets/host/
 *.p12
+
+# Notes and instructions for AI agents, kept on the device only
+/AGENTS.md
+/.agents/
+/.opencode/
+/docs/PROGRESS.md
+/docs/ROADMAP.md

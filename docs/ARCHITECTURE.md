@@ -1,6 +1,6 @@
 # Architecture
 
-Statements marked **[phone]** were tested on the owner's phone inside Termux in December 2026. Results from the app itself are in `docs/PROGRESS.md`.
+Statements marked **[phone]** were tested on the owner's phone inside Termux in December 2026.
 
 ## Overview
 
@@ -45,12 +45,10 @@ Everything except `lace-jni` and `app/` builds and tests inside Termux. An end-t
 
 ```text
 Lace-Code/
-  AGENTS.md  Cargo.toml  settings.gradle.kts
+  README.md  Cargo.toml  settings.gradle.kts
   app/                      Android app
   crates/lace-{proto,link,client,host,editor,term,jni}/
   docs/
-  .agents/skills/           Skills for AI agents
-  .opencode/commands/       /lanjut
   .github/workflows/        CI
 ```
 
@@ -188,4 +186,4 @@ If the native editor view fails the Phase 1 gate, use `sora-editor` (Kotlin and 
 | Host with client | End-to-end over loopback, with kill and reconnect | Termux, CI |
 | Terminal | Recorded byte streams compared with the expected grid | Termux, CI |
 | Kotlin logic | JVM unit tests | CI |
-| Cross-app start, IME, touch, battery | Checklist in the roadmap phase | Owner's phone |
+| Cross-app start, IME, touch, battery | Manual checklist | Owner's phone |

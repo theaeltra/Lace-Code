@@ -4,7 +4,7 @@ A release is made only when the owner asks for it.
 
 ## Before
 
-1. The lists under "Waiting for phone test" in `docs/PROGRESS.md` are done, or the release notes name what was not tested.
+1. What the version changes was tried on a phone, or the release notes name what was not tested.
 2. `main` is green in CI, and that build was installed over the previous one on a phone.
 3. `node tools/licenses.mjs` was run when Rust packages changed. CI checks the list.
 4. `docs/GUIDE.md`, `README.md`, and the guide for extensions match the app.
@@ -33,6 +33,6 @@ The notes say what is new, what does not work, the oldest Android and Termux ver
 ## After
 
 - Install the published file on a phone that has the version before it. Text, settings, and trusted folders are still there.
-- Write the version into the status line of `README.md` and into `docs/PROGRESS.md`.
+- Write the version into the status line of `README.md`.
 
 A broken release is not replaced. Make a new one with a higher number, because phones do not install a lower version code.

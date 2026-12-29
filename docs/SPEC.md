@@ -43,7 +43,7 @@ When two goals conflict, the higher one wins.
 
 ## Requirements
 
-**P** is the roadmap phase that delivers the requirement.
+**P** is the development phase that delivers the requirement.
 
 ### Connection
 
@@ -147,7 +147,7 @@ When two goals conflict, the higher one wins.
 
 ## Performance targets
 
-These are goals, not measurements. Measure on the owner's phone and record results in `docs/PROGRESS.md`.
+These are goals, not measurements. Measure on a real phone.
 
 | Situation | Target |
 |---|---|
