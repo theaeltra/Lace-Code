@@ -7,6 +7,7 @@ use crate::folds::Folds;
 use crate::highlight::{self, Highlighter, Language, Link, Symbol};
 use crate::history::{Edit, EditKind, History};
 use crate::indent::Indentation;
+use crate::language::{Marked, Pending};
 use crate::layout::Layout;
 use crate::movement::{self, Motion};
 use crate::position::{CharPos, Utf16Pos};
@@ -149,6 +150,9 @@ pub struct Document {
     /// The pair at the cursor, for one version and cursor position.
     pub(crate) brackets: Cell<Option<(u64, CharPos, Option<Pair>)>>,
     pub(crate) matches: Vec<Range<CharPos>>,
+    pub(crate) problems: Vec<Marked>,
+    /// What a language server has to be told.
+    pub(crate) pending: Pending,
     /// Lines that differ from another version, with the flags of `Rows`.
     pub(crate) changes: Vec<(usize, i32)>,
     pub(crate) symbols: Vec<Symbol>,
@@ -192,6 +196,8 @@ impl Document {
             by_word: false,
             brackets: Cell::new(None),
             matches: Vec::new(),
+            problems: Vec::new(),
+            pending: Pending::default(),
             changes: Vec::new(),
             symbols: Vec::new(),
             outline_revision: 0,
@@ -490,6 +496,9 @@ impl Document {
             }
             found.end <= start
         });
+        self.problems
+            .retain_mut(|problem| problem.shift(start, end, added));
+        self.pending.add(&splice, insert);
         self.shift_symbols(start, end, added);
         if let Some(session) = &mut self.snippet {
             session.shift(start, end, added);
@@ -957,6 +966,7 @@ impl Document {
             others: &self.others,
             composition: self.composition.as_ref(),
             matches: &self.matches,
+            problems: &self.problems,
             changes: &self.changes,
             brackets: pair,
         };

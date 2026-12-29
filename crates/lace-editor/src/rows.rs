@@ -5,6 +5,7 @@ use crate::cells::{self, Kind, RowStart};
 use crate::document::Selection;
 use crate::folds::{self, Folds};
 use crate::highlight::Style;
+use crate::language::{Marked, Severity};
 use crate::layout::Layout;
 use crate::position::{CharPos, Utf16Pos};
 use crate::spans::Spans;
@@ -47,6 +48,12 @@ impl Rows {
     pub const MATCH: i32 = 1;
     pub const BRACKET: i32 = 2;
     pub const CURSOR: i32 = 3;
+    /// What a language server found.
+    pub const ERROR: i32 = 4;
+    pub const WARNING: i32 = 5;
+    pub const INFORMATION: i32 = 6;
+    pub const HINT: i32 = 7;
+    pub const UNUSED: i32 = 8;
 }
 
 /// What is drawn behind and around the text.
@@ -56,6 +63,8 @@ pub(crate) struct Marks<'a> {
     pub others: &'a [Selection],
     pub composition: Option<&'a Range<CharPos>>,
     pub matches: &'a [Range<CharPos>],
+    /// Sorted by their start. They can overlap.
+    pub problems: &'a [Marked],
     pub changes: &'a [(usize, i32)],
     pub brackets: Option<(CharPos, CharPos)>,
 }
@@ -256,6 +265,21 @@ impl Grid<'_> {
                 out.mark(row, [x0, x1, kind]);
             }
         };
+        let last = marks
+            .problems
+            .partition_point(|problem| problem.range.start <= to);
+        for problem in &marks.problems[..last] {
+            if problem.range.end > from {
+                let kind = match problem.severity {
+                    Severity::Error => Rows::ERROR,
+                    Severity::Warning => Rows::WARNING,
+                    Severity::Information => Rows::INFORMATION,
+                    Severity::Hint => Rows::HINT,
+                    Severity::Unused => Rows::UNUSED,
+                };
+                add(&problem.range, kind);
+            }
+        }
         let first = marks.matches.partition_point(|found| found.end <= from);
         for found in &marks.matches[first..] {
             if found.start > to {

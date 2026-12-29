@@ -7,6 +7,7 @@ use std::ops::Range;
 use crate::buffer::normalize;
 use crate::document::{Change, Cursors, Document, Selection};
 use crate::history::EditKind;
+use crate::lines::mapped;
 use crate::movement;
 use crate::position::CharPos;
 
@@ -390,13 +391,25 @@ impl Document {
         prefix: usize,
         variable: &dyn Fn(&str) -> Option<String>,
     ) {
-        self.end_composition();
-        self.seal();
-        self.snippet = None;
         let mut range = self.selection.range();
         if self.selection.is_empty() {
             range.start = CharPos(range.start.0.saturating_sub(prefix));
         }
+        self.put_snippet(range, body, Vec::new(), variable);
+    }
+
+    /// Puts a snippet in place of `range`. `more` are changes elsewhere, in the
+    /// order of the text, that belong to the same undo step.
+    pub(crate) fn put_snippet(
+        &mut self,
+        range: Range<CharPos>,
+        body: &str,
+        mut more: Vec<Change>,
+        variable: &dyn Fn(&str) -> Option<String>,
+    ) {
+        self.end_composition();
+        self.seal();
+        self.snippet = None;
         let line = self.buffer.line_of(range.start);
         let column = range.start.0 - self.buffer.line_start(line).0;
         let indent: String = movement::indent(&self.buffer, line)
@@ -405,17 +418,17 @@ impl Document {
             .collect();
         let new = expand(body, &indent, &self.indentation.unit(), variable);
 
-        let start = range.start.0;
+        let start = mapped(&more, range.start, |_| false).0;
         let end = CharPos(start + new.text.chars().count());
-        let change = Change {
-            range,
-            insert: new.text,
-        };
-        self.apply(
-            vec![change],
-            EditKind::Single,
-            Cursors::one(Selection::caret(end)),
+        let index = more.partition_point(|change| change.range.start < range.start);
+        more.insert(
+            index,
+            Change {
+                range,
+                insert: new.text,
+            },
         );
+        self.apply(more, EditKind::Single, Cursors::one(Selection::caret(end)));
         self.seal();
         let stops = new.stops.into_iter().map(|ranges| {
             ranges

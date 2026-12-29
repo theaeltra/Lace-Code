@@ -1,6 +1,7 @@
 //! `NativeEditor.kt`: open documents. Positions are UTF-16 offsets.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use jni::errors::Result;
@@ -8,10 +9,11 @@ use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JObjectArray, JSt
 use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{Env, NativeMethod, native_method};
 use lace_editor::{
-    Comment, Diff, Document, Highlighter, Language, LineEnding, Motion, Step, Style, Utf16Pos,
+    Comment, Diff, Document, Highlighter, Language, LineEnding, Motion, Point, Problem, Severity,
+    Step, Style, TextChange, TextChanges, Utf16Pos,
 };
 use lace_find::Query;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{failed, next_handle};
 
@@ -904,6 +906,255 @@ fn insert_snippet<'local>(
         });
     });
     Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn take_changes(handle: jlong) -> JString,
+};
+
+/// What happened since the last call, for a language server: JSON with the
+/// version and either `text` or `changes`. Empty when the document is closed.
+fn take_changes<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> Result<JString<'local>> {
+    let taken = with(handle, |document| {
+        Some((document.take_changes(), document.version()))
+    });
+    let told = match taken {
+        None => String::new(),
+        Some((TextChanges::All(text), version)) => {
+            json!({ "version": version, "text": text }).to_string()
+        }
+        Some((TextChanges::Some(changes), version)) => {
+            let changes: Vec<_> = changes
+                .iter()
+                .map(|change| {
+                    json!({
+                        "range": {
+                            "start": point_json(change.range.start),
+                            "end": point_json(change.range.end),
+                        },
+                        "text": change.text,
+                    })
+                })
+                .collect();
+            json!({ "version": version, "changes": changes }).to_string()
+        }
+    };
+    env.new_string(told)
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn forget_changes(handle: jlong),
+};
+
+fn forget_changes<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> Result<()> {
+    with(handle, |document| document.forget_changes());
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn set_problems(handle: jlong, version: jlong, problems: jint[]) -> jboolean,
+};
+
+/// Five numbers for each: start line and column, end line and column, all from
+/// 0 and in UTF-16, and the severity.
+fn set_problems<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    version: jlong,
+    problems: JIntArray<'local>,
+) -> Result<jboolean> {
+    let mut numbers = vec![0; problems.len(env)?];
+    problems.get_region(env, 0, &mut numbers)?;
+    let problems: Vec<_> = numbers
+        .as_chunks::<5>()
+        .0
+        .iter()
+        .enumerate()
+        .map(|(index, numbers)| Problem {
+            range: point(numbers[0], numbers[1])..point(numbers[2], numbers[3]),
+            severity: match numbers[4] {
+                0 => Severity::Error,
+                1 => Severity::Warning,
+                2 => Severity::Information,
+                3 => Severity::Hint,
+                _ => Severity::Unused,
+            },
+            index,
+        })
+        .collect();
+    Ok(with(handle, |document| {
+        document.set_problems(version.cast_unsigned(), &problems)
+    }))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn problems(handle: jlong) -> jint[],
+};
+
+/// Where the problems are now, five numbers for each: its number in the last
+/// `set_problems`, start line and column, end line and column.
+fn problems<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+) -> Result<JIntArray<'local>> {
+    let numbers: Vec<jint> = with(handle, |document| {
+        let problems = document.problems();
+        problems
+            .iter()
+            .flat_map(|problem| {
+                let Range { start, end } = problem.range;
+                [
+                    problem.index,
+                    start.line,
+                    start.character,
+                    end.line,
+                    end.character,
+                ]
+            })
+            .map(int)
+            .collect()
+    });
+    let array = env.new_int_array(numbers.len())?;
+    array.set_region(env, 0, &numbers)?;
+    Ok(array)
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn apply_edits(handle: jlong, version: jlong, edits: JString) -> jboolean,
+};
+
+/// The edits are a JSON array of LSP text edits.
+fn apply_edits<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    version: jlong,
+    edits: JString<'local>,
+) -> Result<jboolean> {
+    let edits = text_edits(&edits.try_to_string(env)?);
+    Ok(with(handle, |document| {
+        document.apply_edits(version.cast_unsigned(), &edits)
+    }))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn complete(
+        handle: jlong,
+        start: jint,
+        end: jint,
+        text: JString,
+        is_snippet: jboolean,
+        edits: JString,
+        variables: JString,
+    ),
+};
+
+#[expect(clippy::too_many_arguments, reason = "the call from Kotlin")]
+fn complete<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    start: jint,
+    end: jint,
+    text: JString<'local>,
+    is_snippet: jboolean,
+    edits: JString<'local>,
+    variables: JString<'local>,
+) -> Result<()> {
+    let text = text.try_to_string(env)?;
+    let edits = text_edits(&edits.try_to_string(env)?);
+    let variables: Value = serde_json::from_str(&variables.try_to_string(env)?).unwrap_or_default();
+    with(handle, |document| {
+        document.complete(pos(start)..pos(end), &text, is_snippet, &edits, &|name| {
+            variables[name].as_str().map(String::from)
+        });
+    });
+    Ok(())
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn point_of(handle: jlong, position: jint) -> jlong,
+};
+
+/// The line in the upper half and the UTF-16 column in the lower one, from 0.
+fn point_of<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    position: jint,
+) -> Result<jlong> {
+    let point = with(handle, |document| Some(document.point_of(pos(position)))).unwrap_or_default();
+    Ok(jlong::from(int(point.line)) << 32 | jlong::from(int(point.character)))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.editor.NativeEditor",
+    extern fn at_point(handle: jlong, line: jint, character: jint) -> jint,
+};
+
+fn at_point<'local>(
+    _env: &mut Env<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    line: jint,
+    character: jint,
+) -> Result<jint> {
+    Ok(with(handle, |document| {
+        int(document.at_point(point(line, character)).0)
+    }))
+}
+
+fn point(line: jint, character: jint) -> Point {
+    Point {
+        line: count(line),
+        character: count(character),
+    }
+}
+
+fn point_json(point: Point) -> Value {
+    json!({ "line": point.line, "character": point.character })
+}
+
+/// Reads LSP text edits. Those without a range are left out.
+fn text_edits(text: &str) -> Vec<TextChange> {
+    let edits: Vec<Value> = serde_json::from_str(text).unwrap_or_default();
+    let point = |value: &Value| {
+        let number = |name| {
+            let number = value[name].as_u64()?;
+            Some(usize::try_from(number).unwrap_or(usize::MAX))
+        };
+        Some(Point {
+            line: number("line")?,
+            character: number("character")?,
+        })
+    };
+    edits
+        .iter()
+        .filter_map(|edit| {
+            let range = &edit["range"];
+            Some(TextChange {
+                range: point(&range["start"])?..point(&range["end"])?,
+                text: edit["newText"].as_str()?.into(),
+            })
+        })
+        .collect()
 }
 
 const _: NativeMethod = native_method! {
