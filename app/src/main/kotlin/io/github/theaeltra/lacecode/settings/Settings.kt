@@ -66,6 +66,18 @@ internal object Settings {
         "lace.languageServers.enabled", true, SettingGroup.Editor, Control.Switch,
         R.string.setting_language_servers, R.string.setting_language_servers_help,
     ) { it as? Boolean }
+    val DefaultFormatter = Setting(
+        "editor.defaultFormatter", "", SettingGroup.Editor, Control.Text,
+        R.string.setting_formatter, R.string.setting_formatter_help, countsInProjects = true,
+    ) { it as? String }
+    val FormatOnSave = Setting(
+        "editor.formatOnSave", false, SettingGroup.Editor, Control.Switch,
+        R.string.setting_format_on_save, R.string.setting_format_on_save_help, countsInProjects = true,
+    ) { it as? Boolean }
+    val FixOnSave = Setting(
+        "lace.fixOnSave", false, SettingGroup.Editor, Control.Switch,
+        R.string.setting_fix_on_save, R.string.setting_fix_on_save_help, countsInProjects = true,
+    ) { it as? Boolean }
     val DetectIndentation = Setting(
         "editor.detectIndentation", true, SettingGroup.Editor, Control.Switch,
         R.string.setting_detect_indentation, R.string.setting_detect_indentation_help, countsInProjects = true,
@@ -139,6 +151,9 @@ internal object Settings {
         TabCompletion,
         QuickSuggestions,
         LanguageServers,
+        DefaultFormatter,
+        FormatOnSave,
+        FixOnSave,
         ColorTheme,
         FollowsSystem,
         LightTheme,

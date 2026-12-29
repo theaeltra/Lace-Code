@@ -784,8 +784,8 @@
     <string name="setting_language_servers_help">Finds mistakes, definitions, and suggestions with the programs installed in Termux. They run only in trusted folders and need memory.</string>
     <string name="extension_failed">The extension reported a problem: %1$s</string>
     <string name="extension_says">%1$s</string>
-    <string name="could_not_add_program">Couldn\\'t add the extension. %1$s</string>
-    <string name="could_not_install_program">Couldn\\'t install the program of %1$s in Termux. %2$s</string>
+    <string name="could_not_add_program">Couldn\'t add the extension. %1$s</string>
+    <string name="could_not_install_program">Couldn\'t install the program of %1$s in Termux. %2$s</string>
     <string name="program_is_broken">The extension is broken: %1$s</string>
     <string name="programs_in_termux">Programs in Termux</string>
     <string name="folder">Folder</string>
@@ -814,4 +814,13 @@
     <string name="filter">Filter</string>
     <string name="done">Done</string>
     <string name="answer">Answer</string>
+    <string name="no_formatter">Nothing can format this file. Install a formatter such as Prettier, or a language server.</string>
+    <string name="choose_formatter">Choose a formatter</string>
+    <string name="format_document_with">Format Document With…</string>
+    <string name="setting_formatter">Default formatter</string>
+    <string name="setting_formatter_help">Used when several can format a file, for example esbenp.prettier-vscode.</string>
+    <string name="setting_format_on_save">Format on save</string>
+    <string name="setting_format_on_save_help">Uses the default formatter, or the only one there is.</string>
+    <string name="setting_fix_on_save">Fix on save</string>
+    <string name="setting_fix_on_save_help">Lets linters such as ESLint repair what they can.</string>
 </resources>

@@ -545,6 +545,11 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             isEnabled = hasText,
         ) { workbench.tools.format() },
         WorkbenchCommand(
+            "editor.action.formatDocument.multiple",
+            R.string.format_document_with,
+            isEnabled = hasText,
+        ) { workbench.tools.chooseFormatter() },
+        WorkbenchCommand(
             "editor.action.quickFix",
             R.string.quick_fix,
             Shortcut(".", KeyEvent.KEYCODE_PERIOD, ctrl = true),

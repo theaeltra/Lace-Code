@@ -21,11 +21,14 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The open files of a project: loading, saving, unsaved text, and changes from
@@ -63,6 +66,9 @@ internal class Editors(
     var onEdited: (OpenFile) -> Unit = {}
 
     var onSaved: (OpenFile) -> Unit = {}
+
+    /** May change the text once more. Saving goes on when this fails or takes too long. */
+    var beforeSave: suspend (OpenFile) -> Unit = {}
 
     /** Stores the scroll position of the visible file in its tab. */
     var capturePlace: () -> Unit = {}
@@ -332,7 +338,19 @@ internal class Editors(
     // Saving
 
     /** True when the text as it was at the start is on disk. */
-    suspend fun save(file: OpenFile, direct: Boolean = false): Boolean = file.lock.withLock { write(file, direct) }
+    suspend fun save(file: OpenFile, direct: Boolean = false): Boolean {
+        if (file.text?.isSaved == false && file.conflict == null) tidy(file)
+        return file.lock.withLock { write(file, direct) }
+    }
+
+    private suspend fun tidy(file: OpenFile) {
+        try {
+            withTimeoutOrNull(TIDY_MS) { beforeSave(file) }
+        } catch (_: Exception) {
+            // Only the end of the caller may stop saving.
+            currentCoroutineContext().ensureActive()
+        }
+    }
 
     fun saveSoon(file: OpenFile, direct: Boolean = false) {
         scope.launch { save(file, direct) }
@@ -544,6 +562,7 @@ internal class Editors(
         const val MAX_SIZE = 20L * 1024 * 1024
         private const val BACKUP_DELAY_MS = 700L
         private const val SESSION_DELAY_MS = 1_000L
+        private const val TIDY_MS = 4_000L
         private const val MAX_RECENT = 50
 
         /** The same test as Git: a zero byte near the start. */

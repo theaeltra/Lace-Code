@@ -7,6 +7,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -69,6 +70,22 @@ class EditorsTest {
         assertFalse(file.isDirty)
         assertEquals("one two", files["/p/a.rs"])
         until { storage.backups().isEmpty() }
+    }
+
+    @Test
+    fun savesEvenWhenTidyingFailsOrHangs() = run { editors ->
+        files["/p/a.rs"] = "one"
+        val file = editors.opened(a)
+        editors.beforeSave = { error("broken") }
+        editors.type(file, " two")
+        assertTrue(editors.save(file))
+        assertEquals("one two", files["/p/a.rs"])
+
+        editors.beforeSave = { awaitCancellation() }
+        editors.type(file, " three")
+        assertTrue(editors.save(file))
+        assertEquals("one two three", files["/p/a.rs"])
+        assertFalse(file.isDirty)
     }
 
     @Test

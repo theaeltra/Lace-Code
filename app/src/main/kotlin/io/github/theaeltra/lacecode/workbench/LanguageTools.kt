@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
-import io.github.theaeltra.lacecode.agent.fileUri
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorView
 import io.github.theaeltra.lacecode.extension.isWord
@@ -46,7 +45,8 @@ internal class LanguageTools(
     private val file: () -> OpenFile?,
     private val project: () -> Project?,
     private val notices: Notices,
-    private val insertsSpaces: () -> Boolean,
+    /** Remembers the formatter that the user chose. */
+    private val onFormatter: (Formatter) -> Unit,
     private val openAt: (path: HostPath, line: Int, column: Int) -> Unit,
 ) {
     /** Markdown about the place of the cursor. */
@@ -55,6 +55,9 @@ internal class LanguageTools(
     var fixes by mutableStateOf<List<Fix>?>(null)
     private var fixers = emptyList<Pair<Fix, LanguageServer>>()
     var renaming by mutableStateOf<Renaming?>(null)
+
+    /** The user has to choose one of them. */
+    var formatters by mutableStateOf<List<Formatter>?>(null)
     var isProblemsOpen by mutableStateOf(false)
 
     /** The worst problem at the cursor. */
@@ -98,6 +101,7 @@ internal class LanguageTools(
         info = null
         places = null
         fixes = null
+        formatters = null
         renaming = null
         isProblemsOpen = false
         problem = null
@@ -237,23 +241,24 @@ internal class LanguageTools(
     }
 
     fun format() = ask("documentFormattingProvider") { asking ->
-        val usesTabs = usesTabs(asking.document) ?: !insertsSpaces()
-        val options = JSONObject()
-            .put("tabSize", asking.document.indentWidth)
-            .put("insertSpaces", !usesTabs)
-            .put("trimTrailingWhitespace", true)
-        val edits = asking.servers.ask(asking.file, "textDocument/formatting") { put("options", options) }
-        if (edits is JSONArray) change(JSONObject().put("changes", JSONObject().put(fileUri(asking.file.path), edits)))
+        val formatter = project()?.tidying?.formatterOf(asking.file)
+        if (formatter == null) chooseFormatter() else format(asking.file, formatter)
     }
 
-    /** Null when no line says it. */
-    private suspend fun usesTabs(document: EditorDocument): Boolean? {
-        val bytes = document.snapshot()?.bytes ?: return null
-        return withContext(Dispatchers.Default) {
-            val firsts = bytes.decodeToString().lineSequence().mapNotNull { it.firstOrNull() }
-            val (tabs, blanks) = firsts.filter { it == '\t' || it == ' ' }.partition { it == '\t' }
-            if (tabs.isEmpty() && blanks.isEmpty()) null else tabs.size > blanks.size
-        }
+    fun chooseFormatter() {
+        val all = file()?.let { project()?.tidying?.formatters(it) }.orEmpty()
+        if (all.isEmpty()) notices.show(Message(R.string.no_formatter)) else formatters = all
+    }
+
+    fun use(formatter: Formatter) {
+        formatters = null
+        onFormatter(formatter)
+        ask(null) { asking -> format(asking.file, formatter) }
+    }
+
+    private suspend fun format(file: OpenFile, formatter: Formatter) {
+        val tidying = project()?.tidying ?: return
+        if (!tidying.format(file, formatter)) notices.show(Message(R.string.edit_is_old))
     }
 
     fun showFixes() = ask("codeActionProvider") { asking ->

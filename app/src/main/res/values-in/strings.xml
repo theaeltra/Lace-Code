@@ -814,4 +814,13 @@
     <string name="filter">Saring</string>
     <string name="done">Selesai</string>
     <string name="answer">Jawaban</string>
+    <string name="no_formatter">Belum ada yang bisa merapikan berkas ini. Pasang formatter seperti Prettier, atau language server.</string>
+    <string name="choose_formatter">Pilih formatter</string>
+    <string name="format_document_with">Format Document With…</string>
+    <string name="setting_formatter">Formatter utama</string>
+    <string name="setting_formatter_help">Dipakai jika ada beberapa formatter untuk satu berkas, misalnya esbenp.prettier-vscode.</string>
+    <string name="setting_format_on_save">Rapikan saat menyimpan</string>
+    <string name="setting_format_on_save_help">Memakai formatter utama, atau satu-satunya yang ada.</string>
+    <string name="setting_fix_on_save">Perbaiki saat menyimpan</string>
+    <string name="setting_fix_on_save_help">Linter seperti ESLint memperbaiki yang bisa diperbaiki.</string>
 </resources>

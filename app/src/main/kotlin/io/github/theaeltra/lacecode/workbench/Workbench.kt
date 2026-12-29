@@ -211,7 +211,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         file = { shown },
         project = { project },
         notices = notices,
-        insertsSpaces = { settings.values[Settings.InsertSpaces] },
+        onFormatter = { settings.set(Settings.DefaultFormatter, it.id) },
         openAt = { path, line, column ->
             hideKeyboard()
             openAt(path, line, column)
@@ -450,6 +450,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             agentKeys = services::secret,
             isTrusted = { state.trusts(root) },
             isConnected = { isConnected },
+            settings = { settings.values },
             usesServers = { settings.values[Settings.LanguageServers] },
             processOfHost = { (hostState.connection as? Connection.Connected)?.info?.pid },
             languageOf = languages::languageOf,

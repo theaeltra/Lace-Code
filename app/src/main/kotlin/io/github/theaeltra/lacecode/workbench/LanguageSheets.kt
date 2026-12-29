@@ -44,6 +44,7 @@ internal fun LanguageSheets(workbench: Workbench, project: Project) {
     if (tools.info != null) InfoSheet(workbench, project)
     if (tools.places != null) PlacesSheet(workbench, project)
     if (tools.fixes != null) FixesSheet(tools)
+    tools.formatters?.let { FormattersSheet(tools, it) }
     tools.renaming?.let { RenameDialog(tools, it) }
 }
 
@@ -203,6 +204,25 @@ private fun FixesSheet(tools: LanguageTools) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button) { tools.use(fix) }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    color = LaceTheme.colors["foreground"],
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormattersSheet(tools: LanguageTools, formatters: List<Formatter>) {
+    Sheet(R.string.choose_formatter, onClose = { tools.formatters = null }) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+            items(formatters) { formatter ->
+                Text(
+                    text = visibleProse(formatter.name),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) { tools.use(formatter) }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     color = LaceTheme.colors["foreground"],

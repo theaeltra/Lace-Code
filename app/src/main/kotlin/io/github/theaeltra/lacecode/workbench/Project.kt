@@ -14,6 +14,7 @@ import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.host.HostTextSearch
+import io.github.theaeltra.lacecode.settings.SettingValues
 import io.github.theaeltra.lacecode.terminal.TerminalGrid
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,7 @@ internal class Project(
     agentKeys: suspend () -> JSONObject?,
     isTrusted: () -> Boolean,
     isConnected: () -> Boolean,
+    settings: () -> SettingValues,
     /** Whether the user wants language servers. */
     usesServers: () -> Boolean,
     processOfHost: () -> Long?,
@@ -96,6 +98,7 @@ internal class Project(
         usesKnown = usesServers,
     )
     val edits = LanguageEdits(scope, root, files, editors, notices, servers::told)
+    val tidying = Tidying(ServerTidiers(servers), settings, editors::onReplaced)
 
     private suspend fun findPackage(names: List<String>): HostPath? {
         val packages = home()?.parent?.let { HostPath("${it.text}/usr/lib/node_modules") } ?: return null
@@ -119,6 +122,7 @@ internal class Project(
         editors.onLoaded = servers::update
         editors.onEdited = servers::onEdited
         editors.onSaved = servers::onSaved
+        editors.beforeSave = tidying::beforeSave
         servers.onEdit = edits::apply
         editors.expanded = { explorer.expanded }
         explorer.alsoWatched = { git.watched() + listOfNotNull(settingsFile.parent) }
