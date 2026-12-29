@@ -109,7 +109,7 @@ The day of real use and the full storage are still open. The owner tests them af
 - [ ] Baselines, review, revert by file and hunk (AGT-6). Built, waiting for the phone test.
 - [ ] Background turns with notifications (AGT-7). Built with the service type `specialUse` (D13), waiting for the phone test.
 - [ ] Session list, resume, parallel sessions, agent options (AGT-8, AGT-9). Built with the chat view, waiting for the phone test.
-- [ ] Setup for OpenCode, and at least one other ACP agent (AGT-10)
+- [ ] Setup for OpenCode, and at least one other ACP agent (AGT-10). Built for OpenCode and Gemini CLI, waiting for the phone test. In Termux, Gemini CLI 0.74.1 starts and asks for a sign-in; no turn was run with it.
 
 **Done when** the owner completes a real task: he starts it, leaves the app, returns from the notification, reviews the diff, reverts one hunk, and commits.
 

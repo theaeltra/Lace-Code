@@ -9,14 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.KNOWN_AGENTS
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.theme.LaceTheme
@@ -159,6 +164,21 @@ private fun KeyRowDialog(workbench: Workbench) {
 }
 
 @Composable
+private fun ChoiceRow(label: String, isChosen: Boolean, onChoose: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(isChosen, role = Role.RadioButton, onClick = onChoose)
+            .heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = isChosen, onClick = null)
+        Text(label)
+    }
+}
+
+@Composable
 private fun AgentDialog(workbench: Workbench) {
     var command by remember { mutableStateOf(workbench.state.agent ?: DEFAULT_AGENT) }
     var panel by remember { mutableStateOf(workbench.state.panelAgent ?: DEFAULT_PANEL_AGENT) }
@@ -167,7 +187,13 @@ private fun AgentDialog(workbench: Workbench) {
         onDismissRequest = close,
         title = { Text(stringResource(R.string.choose_agent)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (known in KNOWN_AGENTS) {
+                    ChoiceRow(known.name, isChosen = panel == known.command && command == known.terminal) {
+                        panel = known.command
+                        command = known.terminal
+                    }
+                }
                 Text(stringResource(R.string.panel_agent_command))
                 CodeField(panel, R.string.panel_agent_command, maxLines = 1) { panel = it.replace("\n", "") }
                 Hint(R.string.panel_agent_help)

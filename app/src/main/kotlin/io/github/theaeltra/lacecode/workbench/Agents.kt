@@ -305,10 +305,14 @@ internal class Agents(
         if (args == null) {
             attempt(R.string.could_not_sign_in) { agents.authenticate(session.id, method.id) }
         } else {
-            // The terminal would open behind the panel on a phone.
-            isOpen = false
-            openTerminal((session.entry.command + args).joinToString(" ", transform = ::quote))
+            runInTerminal((session.entry.command + args).joinToString(" ", transform = ::quote))
         }
+    }
+
+    /** Signing in and installing happen where the user can see and answer what the program asks. */
+    fun runInTerminal(line: String) {
+        isOpen = false
+        openTerminal(line)
     }
 
     /** The place of a file that a list of changes names. */

@@ -591,4 +591,6 @@
     <string name="channel_agent_work">Agent sedang bekerja</string>
     <string name="channel_agent_news">Agent selesai atau butuh jawaban</string>
     <string name="agent_is_working">Agent sedang bekerja</string>
+    <string name="install_in_terminal">Pasang di terminal</string>
+    <string name="sign_in_in_terminal">Masuk lewat terminal</string>
 </resources>

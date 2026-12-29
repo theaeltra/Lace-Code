@@ -7,7 +7,8 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Phase:** 5, agent panel. The native editor view stays (Phase 1 gate, dev-9).
 - **Phases 2 to 4:** built, and the owner reports that everything works, last in dev-36.
 - **Done in Phase 5:** the gate (one full turn with the real OpenCode and a free model, in Termux), the ACP client in the host (`agent.*`), and the agent panel in the app with chat, permission requests, questions, sessions, and options, with attached files, text, terminal output, and images. The panel has never been seen on a phone.
-- **Next task:** the setup of a second agent (AGT-10). Background turns with notifications (AGT-7) are built.
+- **Next task:** the phone test of Phase 5. All its tasks are built.
+- **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
 - **Waiting for the owner:** nothing now. He said that he tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
@@ -79,6 +80,7 @@ Phase 5, first build after dev-40:
 8. Select text in the editor, then "Ask agent". Attach a file with `@`, selected terminal output, and an image. Only what the chips show is sent.
 9. After a turn that changed files, open one from "Changed during this turn". Revert one change, undo it, revert the file. Back in the list, revert everything and use Undo.
 10. Send a longer task. Android asks once about notifications. Leave the app: an ongoing notification shows the agent at work, then "done". Try it with a request in between: tapping "needs your answer" opens the full request. Try Stop in the notification, and swiping the app away during a turn.
+11. "Choose agent" offers OpenCode and Gemini CLI. With Gemini CLI, a new session offers to install it, then to sign in. Only if he wants to use it.
 
 From earlier phases:
 

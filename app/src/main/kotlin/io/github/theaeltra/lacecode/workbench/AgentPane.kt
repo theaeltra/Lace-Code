@@ -69,6 +69,7 @@ import io.github.theaeltra.lacecode.agent.ToolCall
 import io.github.theaeltra.lacecode.agent.TurnEnd
 import io.github.theaeltra.lacecode.agent.Unrecorded
 import io.github.theaeltra.lacecode.agent.UserMessage
+import io.github.theaeltra.lacecode.agent.knownAgent
 import io.github.theaeltra.lacecode.agent.mentionAt
 import io.github.theaeltra.lacecode.agent.visible
 import io.github.theaeltra.lacecode.agent.visibleProse
@@ -435,6 +436,13 @@ private fun StatusRow(agents: Agents, session: AgentSession) {
         }
         if (transcript.state != AgentState.Failed) return@Column
         transcript.stateMessage?.takeIf { it.isNotBlank() }?.let { ScrollingCode(visible(it)) }
+        val known = knownAgent(session.entry.command)
+        if (known != null && transcript.code == "tool_missing") {
+            TextAction(R.string.install_in_terminal) { agents.runInTerminal(known.install) }
+        }
+        if (known != null && transcript.code == "auth_required") {
+            TextAction(R.string.sign_in_in_terminal) { agents.runInTerminal(known.signIn) }
+        }
         for (method in transcript.signIns) {
             method.description?.let {
                 Text(visibleProse(it), color = colors["descriptionForeground"], fontSize = 12.sp)
