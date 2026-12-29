@@ -602,4 +602,24 @@
     <string name="host_is_older">Program Lace Code versi lama (%1$s) masih berjalan di Termux karena ada terminal yang terbuka. Fitur baru seperti panel agent membutuhkan %2$s. Memperbarui akan menutup terminal dan agent yang sedang berjalan.</string>
     <string name="update_host">Tutup terminal dan perbarui</string>
     <string name="reason_host_is_older">Program di Termux lebih lama dari aplikasi. Perbarui dahulu.</string>
+    <string name="api_keys">API key untuk agent Lace</string>
+    <string name="api_key">API key</string>
+    <string name="api_keys_help">API key disimpan terenkripsi di HP ini. Agent di Termux hanya menerimanya selama berjalan. Pemakaian ditagih penyedia ke akun Anda di sana.</string>
+    <string name="key_is_stored">API key tersimpan</string>
+    <string name="no_key">Tanpa API key</string>
+    <string name="add_service">Tambah layanan lain</string>
+    <string name="other_service">Layanan lain</string>
+    <string name="service_name">Nama</string>
+    <string name="service_address">Alamat</string>
+    <string name="service_address_help">Untuk layanan yang kompatibel dengan OpenAI Chat Completions, misalnya https://openrouter.ai/api/v1. Tanpa https hanya untuk server di HP ini.</string>
+    <string name="service_model">Model (opsional)</string>
+    <string name="service_model_help">Hanya perlu jika layanan tidak menyediakan daftar modelnya.</string>
+    <string name="key_page">API key bisa dibuat di %1$s.</string>
+    <string name="key_stays">API key sudah tersimpan. Kosongkan jika tidak ingin menggantinya.</string>
+    <string name="could_not_store_key">Android gagal menyimpan API key. Coba lagi.</string>
+    <string name="keys_are_lost">Android tidak bisa lagi membaca API key yang tersimpan. Masukkan kembali.</string>
+    <string name="enter_api_key">Masukkan API key</string>
+    <string name="agent_needs_key">Agent Lace memerlukan API key dari Claude, OpenAI, Gemini, atau layanan yang kompatibel.</string>
+    <string name="agent_key_failed">Agent gagal masuk dengan API key Anda.</string>
+    <string name="built_in_agent_help">Agent bawaan Lace tidak perlu dipasang, cukup API key.</string>
 </resources>

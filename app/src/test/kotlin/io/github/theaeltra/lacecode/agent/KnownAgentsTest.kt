@@ -8,9 +8,10 @@ import org.junit.Test
 
 class KnownAgentsTest {
     @Test
-    fun theFirstOneIsTheUsualOne() {
-        assertEquals(DEFAULT_PANEL_AGENT, KNOWN_AGENTS.first().command)
-        assertEquals(DEFAULT_AGENT, KNOWN_AGENTS.first().terminal)
+    fun theUsualOneIsKnown() {
+        val usual = KNOWN_AGENTS.single { it.command == DEFAULT_PANEL_AGENT }
+        assertEquals(DEFAULT_AGENT, usual.terminal)
+        assertEquals("Lace", knownAgent(listOf(BUILT_IN_AGENT))?.name)
     }
 
     @Test

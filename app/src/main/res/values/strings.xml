@@ -602,4 +602,24 @@
     <string name="host_is_older">An older Lace Code program (%1$s) is still running in Termux, because a terminal is open. New features such as the agent panel need %2$s. Updating closes the running terminals and agents.</string>
     <string name="update_host">Close terminals and update</string>
     <string name="reason_host_is_older">The program in Termux is older than the app. Update it first.</string>
+    <string name="api_keys">API keys for Lace\'s agent</string>
+    <string name="api_key">API key</string>
+    <string name="api_keys_help">Keys are stored encrypted on this phone. The agent in Termux gets them only while it runs. The provider bills what you use to your account there.</string>
+    <string name="key_is_stored">Key stored</string>
+    <string name="no_key">No key</string>
+    <string name="add_service">Add another service</string>
+    <string name="other_service">Other service</string>
+    <string name="service_name">Name</string>
+    <string name="service_address">Address</string>
+    <string name="service_address_help">For services that are compatible with OpenAI Chat Completions, for example https://openrouter.ai/api/v1. Without https only for a server on this phone.</string>
+    <string name="service_model">Model (optional)</string>
+    <string name="service_model_help">Only needed when the service does not list its models.</string>
+    <string name="key_page">You get a key at %1$s.</string>
+    <string name="key_stays">A key is stored. Leave this empty to keep it.</string>
+    <string name="could_not_store_key">Android could not store the key. Try again.</string>
+    <string name="keys_are_lost">Android can no longer read the stored keys. Enter them again.</string>
+    <string name="enter_api_key">Enter API key</string>
+    <string name="agent_needs_key">Lace\'s agent needs an API key from Claude, OpenAI, Gemini, or a compatible service.</string>
+    <string name="agent_key_failed">The agent could not sign in with your API keys.</string>
+    <string name="built_in_agent_help">Lace\'s own agent needs nothing installed, only an API key.</string>
 </resources>

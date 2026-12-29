@@ -39,7 +39,8 @@ internal interface HostAgents {
     /** Starts the agent again for a session that has stopped. */
     suspend fun resume(id: String)
 
-    suspend fun authenticate(id: String, method: String)
+    /** Signs in and starts the agent. Only the built-in agent gets a [secret], and the host does not store it. */
+    suspend fun authenticate(id: String, method: String, secret: JSONObject? = null)
 
     /** Gives all events after number [after] to [onEvent] on a worker, then new ones as they come. */
     suspend fun attach(id: String, after: Long, onEvent: (JSONObject) -> Unit): AgentEnd
@@ -85,8 +86,8 @@ internal class RemoteAgents(private val connection: () -> HostConnection?) : Hos
 
     override suspend fun resume(id: String) = send("agent.resume", id)
 
-    override suspend fun authenticate(id: String, method: String) =
-        send("agent.authenticate", id) { put("method", method) }
+    override suspend fun authenticate(id: String, method: String, secret: JSONObject?) =
+        send("agent.authenticate", id) { put("method", method).putOpt("secret", secret) }
 
     override suspend fun attach(id: String, after: Long, onEvent: (JSONObject) -> Unit): AgentEnd {
         val lines = Lines { onEvent(JSONObject(it)) }

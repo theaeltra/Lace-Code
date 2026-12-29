@@ -37,6 +37,7 @@ import io.github.theaeltra.lacecode.terminal.TerminalSession
 import io.github.theaeltra.lacecode.terminal.TerminalView
 import io.github.theaeltra.lacecode.terminal.terminalPalette
 import io.github.theaeltra.lacecode.theme.LaceDark
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -101,6 +102,13 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
     var isAgentOpen by mutableStateOf(false)
+    var isKeysOpen by mutableStateOf(false)
+
+    /** The keys of the built-in agent. */
+    val services = ModelServices(scope, disk, File(context.filesDir, "services"), KeystoreSeal()) {
+        project?.agents?.onKeysChanged()
+    }
+
     var isTrustOpen by mutableStateOf(false)
     var isCloneOpen by mutableStateOf(false)
 
@@ -229,6 +237,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.git,
             host.agents,
             panelAgent = { state.panelAgent ?: DEFAULT_PANEL_AGENT },
+            agentKeys = services::secret,
             isTrusted = { state.trusts(root) },
             storage = files,
             notices = notices,

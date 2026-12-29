@@ -148,6 +148,7 @@ private fun Header(workbench: Workbench, agents: Agents) {
                     Entry(R.string.delete_session) { isDeleting = true }
                 }
                 Entry(R.string.choose_agent) { workbench.isAgentOpen = true }
+                Entry(R.string.api_keys) { workbench.isKeysOpen = true }
                 Entry(R.string.open_agent) { workbench.openAgent() }
             }
         }
@@ -298,7 +299,7 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
             if (index >= 0) scope.launch { list.animateScrollToItem(index) }
         }
     }
-    StatusRow(agents, session)
+    StatusRow(workbench, agents, session)
     Composer(workbench, project, session) { list.requestScrollToItem(0) }
 }
 
@@ -467,7 +468,7 @@ private fun OptionDialog(option: AgentOption, onClose: () -> Unit, onPick: (Stri
 
 /** What the agent is doing, or why it does nothing and what helps. */
 @Composable
-private fun StatusRow(agents: Agents, session: AgentSession) {
+private fun StatusRow(workbench: Workbench, agents: Agents, session: AgentSession) {
     val transcript = session.transcript
     val colors = LaceTheme.colors
     if (!session.isLoaded) {
@@ -481,7 +482,9 @@ private fun StatusRow(agents: Agents, session: AgentSession) {
         }
         return
     }
-    val text = when (transcript.state) {
+    val state = if (session.isWaking && transcript.state != AgentState.Ready) AgentState.Starting else transcript.state
+    val hasKeys = workbench.services.all.isNotEmpty()
+    val text = when (state) {
         AgentState.Starting -> R.string.agent_starts
         AgentState.Ready -> if (session.isRunning) R.string.agent_works else null
         AgentState.Stopped -> when (transcript.code) {
@@ -491,7 +494,11 @@ private fun StatusRow(agents: Agents, session: AgentSession) {
         }
         AgentState.Failed -> when (transcript.code) {
             "tool_missing" -> R.string.agent_missing
-            "auth_required" -> R.string.agent_needs_sign_in
+            "auth_required" -> when {
+                !session.isBuiltIn -> R.string.agent_needs_sign_in
+                hasKeys -> R.string.agent_key_failed
+                else -> R.string.agent_needs_key
+            }
             "cannot_resume" -> R.string.agent_cannot_resume
             else -> R.string.agent_did_not_start
         }
@@ -504,18 +511,26 @@ private fun StatusRow(agents: Agents, session: AgentSession) {
                     text?.let { stringResource(it) },
                     used?.let { stringResource(R.string.context_used, it) },
                 ).joinToString("  "),
-                color = colors[if (transcript.state == AgentState.Failed) "errorForeground" else "descriptionForeground"],
+                color = colors[if (state == AgentState.Failed) "errorForeground" else "descriptionForeground"],
                 fontSize = 12.sp,
             )
         }
-        if (transcript.state != AgentState.Failed) return@Column
+        if (state != AgentState.Failed) return@Column
+        if (session.isBuiltIn && transcript.code == "auth_required") {
+            if (hasKeys) transcript.stateMessage?.let { ScrollingCode(visible(it)) }
+            Row {
+                TextAction(R.string.enter_api_key) { workbench.isKeysOpen = true }
+                if (hasKeys) TextAction(R.string.try_again) { agents.resume(session) }
+            }
+            return@Column
+        }
         transcript.stateMessage?.takeIf { it.isNotBlank() }?.let { ScrollingCode(visible(it)) }
         val known = knownAgent(session.entry.command)
-        if (known != null && transcript.code == "tool_missing") {
-            TextAction(R.string.install_in_terminal) { agents.runInTerminal(known.install) }
+        known?.install?.takeIf { transcript.code == "tool_missing" }?.let { line ->
+            TextAction(R.string.install_in_terminal) { agents.runInTerminal(line) }
         }
-        if (known != null && transcript.code == "auth_required") {
-            TextAction(R.string.sign_in_in_terminal) { agents.runInTerminal(known.signIn) }
+        known?.signIn?.takeIf { transcript.code == "auth_required" }?.let { line ->
+            TextAction(R.string.sign_in_in_terminal) { agents.runInTerminal(line) }
         }
         for (method in transcript.signIns) {
             method.description?.let {

@@ -111,7 +111,7 @@ The day of real use and the full storage are still open. The owner tests them af
 - [ ] Session list, resume, parallel sessions, agent options (AGT-8, AGT-9). Built with the chat view, waiting for the phone test.
 - [ ] Setup for OpenCode, and at least one other ACP agent (AGT-10). Built for OpenCode and Gemini CLI, waiting for the phone test. In Termux, Gemini CLI 0.74.1 starts and asks for a sign-in; no turn was run with it.
 - [x] Built-in agent, host part: an ACP agent in the host's own program, with Claude, Gemini, OpenAI, and compatible services, tools, permissions, and stored conversations (AGT-11)
-- [ ] Built-in agent, app part: API keys in the Android Keystore, choice of service and model (AGT-11, AGT-12)
+- [ ] Built-in agent, app part: API keys in the Android Keystore, choice of service and model (AGT-11, AGT-12). Built, waiting for the phone test.
 
 **Done when** the owner completes a real task: he starts it, leaves the app, returns from the notification, reviews the diff, reverts one hunk, and commits.
 

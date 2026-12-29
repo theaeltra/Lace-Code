@@ -117,6 +117,7 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 - An empty chat shows suggestions. They fill the input and do not send.
 - A sent message appears at once, also while the agent still starts. If it does not arrive, its text returns to the input.
 - If the host in Termux is older than the app, a banner says so and offers the update. It names what the update closes.
+- Lace's own agent needs an API key. The chat has a button for it when the key is missing or refused. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
 - Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
 - Show the full command. Long ones scroll, and are never cut without a sign.
 - Text streams in without moving what the user is reading. Follow the end only if the user is at the end.

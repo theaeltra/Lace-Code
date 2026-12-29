@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.BUILT_IN_AGENT
 import io.github.theaeltra.lacecode.agent.KNOWN_AGENTS
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.terminal.TerminalSession
@@ -60,6 +61,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isStatusOpen) StatusSheet(workbench)
     if (workbench.isKeyRowOpen) KeyRowDialog(workbench)
     if (workbench.isAgentOpen) AgentDialog(workbench)
+    if (workbench.isKeysOpen) ServicesDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
     project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)
@@ -189,11 +191,13 @@ private fun AgentDialog(workbench: Workbench) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (known in KNOWN_AGENTS) {
-                    ChoiceRow(known.name, isChosen = panel == known.command && command == known.terminal) {
+                    val isChosen = panel == known.command && (known.terminal == null || command == known.terminal)
+                    ChoiceRow(known.name, isChosen) {
                         panel = known.command
-                        command = known.terminal
+                        known.terminal?.let { command = it }
                     }
                 }
+                if (panel.trim() == BUILT_IN_AGENT) Hint(R.string.built_in_agent_help)
                 Text(stringResource(R.string.panel_agent_command))
                 CodeField(panel, R.string.panel_agent_command, maxLines = 1) { panel = it.replace("\n", "") }
                 Hint(R.string.panel_agent_help)
@@ -207,6 +211,8 @@ private fun AgentDialog(workbench: Workbench) {
                 close()
                 workbench.chooseAgent(command.trim().takeIf { it.isNotEmpty() && it != DEFAULT_AGENT })
                 workbench.choosePanelAgent(panel.trim().takeIf { it.isNotEmpty() && it != DEFAULT_PANEL_AGENT })
+                val needsKey = panel.trim() == BUILT_IN_AGENT && workbench.services.all.isEmpty()
+                if (needsKey) workbench.isKeysOpen = true
             }
         },
         dismissButton = { TextAction(R.string.cancel, onClick = close) },

@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentState
+import io.github.theaeltra.lacecode.agent.BUILT_IN_AGENT
 import io.github.theaeltra.lacecode.agent.ChangeKind
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.ImageContext
@@ -21,6 +22,7 @@ import io.github.theaeltra.lacecode.agent.SignIn
 import io.github.theaeltra.lacecode.agent.Transcript
 import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.promptOf
+import io.github.theaeltra.lacecode.agent.secretOf
 import io.github.theaeltra.lacecode.host.AgentEnd
 import io.github.theaeltra.lacecode.host.AgentEntry
 import io.github.theaeltra.lacecode.host.HostAgents
@@ -73,6 +75,9 @@ internal fun words(line: String): List<String> {
     return words
 }
 
+/** The name of the built-in agent's only way to sign in. */
+private const val KEY_METHOD = "key"
+
 internal enum class Decision { Kept, Reverted }
 
 internal class AgentSession(entry: AgentEntry) {
@@ -98,6 +103,12 @@ internal class AgentSession(entry: AgentEntry) {
 
     /** What the user decided about changed files, by the turn and the path. Only remembered while the app runs. */
     val decisions = mutableStateMapOf<Pair<Long, String>, Decision>()
+
+    val isBuiltIn get() = entry.command == listOf(BUILT_IN_AGENT)
+
+    /** While the agent is being started for it, so that a missing sign-in on the way is not shown as a failure. */
+    var isWaking by mutableStateOf(false)
+        internal set
 
     internal val opening = Mutex()
     internal var wasPrepared = false
@@ -132,6 +143,8 @@ internal class Agents(
     private val isTrusted: () -> Boolean,
     private val command: () -> String,
     private val openTerminal: (String) -> Unit,
+    /** The keys for the built-in agent. Null when there are none. */
+    private val secret: suspend () -> JSONObject? = { null },
 ) {
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
@@ -162,6 +175,9 @@ internal class Agents(
     fun detach(item: PromptContext) {
         context -= item
     }
+
+    /** The keys changed, and the built-in agent still has the old ones. */
+    private var hasOldKeys = false
 
     /** Keeps a new session from being missed by a list that was asked for before. */
     private val turns = Mutex()
@@ -230,7 +246,7 @@ internal class Agents(
         session.wasPrepared = true
         attempt(R.string.could_not_start_agent) {
             create(session)
-            if (session.isAbandoned) delete(session)
+            if (session.isAbandoned) delete(session) else if (session.isBuiltIn) makeReady(session)
         }
     }
 
@@ -301,19 +317,55 @@ internal class Agents(
 
     /** Waits until the agent takes a prompt. False when it does not come up, which the transcript explains. */
     private suspend fun makeReady(session: AgentSession): Boolean {
+        session.isWaking = true
+        try {
+            return wake(session)
+        } finally {
+            session.isWaking = false
+        }
+    }
+
+    private suspend fun wake(session: AgentSession): Boolean {
         val transcript = session.transcript
         follow(session)
         settle(session, since = if (session.isLoaded) -1 else session.changes.value)
-        if (transcript.state == AgentState.Ready) return true
+        val needsKeys = session.isBuiltIn && hasOldKeys
+        if (transcript.state == AgentState.Ready && !needsKeys) return true
         if (session.following?.isActive != true) return false
+        if (transcript.state == AgentState.Ready) {
+            val before = session.changes.value
+            agents.stop(session.id)
+            settle(session, before)
+        }
         val before = session.changes.value
         try {
-            agents.resume(session.id)
+            launchAgent(session)
         } catch (error: HostException) {
             if (error.code != "conflict") throw error
         }
         settle(session, before)
         return transcript.state == AgentState.Ready
+    }
+
+    /** The built-in agent forgets its keys when it ends, so it gets them with every start. */
+    private suspend fun launchAgent(session: AgentSession) {
+        val keys = if (session.isBuiltIn) secret() else null
+        when {
+            keys != null -> agents.authenticate(session.id, KEY_METHOD, keys)
+            // Takes the deleted keys from an agent that still runs.
+            session.isBuiltIn && hasOldKeys -> agents.authenticate(session.id, KEY_METHOD, secretOf(emptyList()))
+            else -> agents.resume(session.id)
+        }
+        if (session.isBuiltIn) hasOldKeys = false
+    }
+
+    /** The user changed the keys of the built-in agent. */
+    fun onKeysChanged() {
+        hasOldKeys = true
+        val session = active
+        if (session.isNew || !session.isBuiltIn || session.isRunning || session.isSending) return
+        if (session.transcript.state == AgentState.Stopped) return
+        attempt(R.string.could_not_start_agent) { makeReady(session) }
     }
 
     private suspend fun settle(session: AgentSession, since: Int) {
@@ -364,7 +416,7 @@ internal class Agents(
 
     fun resume(session: AgentSession) {
         follow(session)
-        attempt(R.string.could_not_start_agent) { agents.resume(session.id) }
+        attempt(R.string.could_not_start_agent) { launchAgent(session) }
     }
 
     fun signIn(session: AgentSession, method: SignIn) {

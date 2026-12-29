@@ -7,9 +7,11 @@ import io.github.theaeltra.lacecode.agent.ChangeKind
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.ImageContext
+import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
 import io.github.theaeltra.lacecode.agent.SignIn
+import io.github.theaeltra.lacecode.agent.secretOf
 import io.github.theaeltra.lacecode.editor.DiffChange
 import io.github.theaeltra.lacecode.editor.TextDiff
 import io.github.theaeltra.lacecode.host.AgentEnd
@@ -37,6 +39,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+private const val READY = """{"kind": "state", "state": "ready"}"""
+private const val NEEDS_KEY = """{"kind": "state", "state": "failed", "code": "auth_required"}"""
+
 /** Keeps the events of each session, as the host does. */
 private class FakeAgents : HostAgents {
     val entries = mutableListOf<AgentEntry>()
@@ -52,6 +57,10 @@ private class FakeAgents : HostAgents {
     var end: AgentEnd? = null
     var isConnected = true
     val originals = HashMap<String, String>()
+
+    /** The built-in agent, and whether its process has keys. */
+    var needsKeys = false
+    var hasKeys = false
     var onRevert: suspend (List<String>) -> Reverted = { Reverted(emptyList(), emptyList()) }
 
     fun add(id: String, vararg states: String) {
@@ -74,6 +83,9 @@ private class FakeAgents : HostAgents {
         calls += "open $command"
         val id = "new${entries.size}"
         add(id, "starting")
+        if (command == listOf("lace")) {
+            event(id, if (hasKeys) READY else NEEDS_KEY)
+        }
         return id
     }
 
@@ -81,11 +93,15 @@ private class FakeAgents : HostAgents {
         check()
         calls += "resume $id"
         event(id, """{"kind": "state", "state": "starting"}""")
-        event(id, """{"kind": "state", "state": "ready"}""")
+        event(id, if (needsKeys && !hasKeys) NEEDS_KEY else READY)
     }
 
-    override suspend fun authenticate(id: String, method: String) {
+    override suspend fun authenticate(id: String, method: String, secret: JSONObject?) {
         calls += "authenticate $method"
+        if (secret == null) return
+        hasKeys = secret.getJSONArray("services").length() > 0
+        event(id, """{"kind": "state", "state": "starting"}""")
+        event(id, if (hasKeys) READY else NEEDS_KEY)
     }
 
     override suspend fun attach(id: String, after: Long, onEvent: (JSONObject) -> Unit): AgentEnd {
@@ -127,6 +143,7 @@ private class FakeAgents : HostAgents {
 
     override suspend fun stop(id: String) {
         calls += "stop $id"
+        event(id, """{"kind": "state", "state": "stopped", "code": "stopped"}""")
     }
 
     override suspend fun delete(id: String) {
@@ -161,6 +178,7 @@ class AgentsTest {
     private val opened = mutableListOf<String>()
     private var isTrusted = true
     private var command = "my agent 'a b'"
+    private var keys: JSONObject? = null
 
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
@@ -170,7 +188,7 @@ class AgentsTest {
     private fun run(test: suspend Setup.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val editors = Editors(scope, files, storage, notices, disk) { bytes, _ -> FakeText(bytes) }
-        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { command }, { opened += it })
+        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { command }, { opened += it }) { keys }
         try {
             editors.restore(storage.session())
             Setup(scope, agents, editors).test()
@@ -443,6 +461,62 @@ class AgentsTest {
         assertEquals(listOf("agent 'log in'"), opened)
         agents.signIn(session, SignIn("web", "Web", null, null))
         until { host.calls == listOf("authenticate web") }
+    }
+
+    private fun useBuiltIn(vararg names: String) {
+        command = "lace"
+        host.needsKeys = true
+        keys = if (names.isEmpty()) null else secretOf(names.map { ModelService(it, it, "claude", "https://a", "k") })
+    }
+
+    private fun Setup.type(text: String): AgentSession {
+        agents.start()
+        return agents.active.also { it.draft = TextFieldValue(text) }
+    }
+
+    @Test
+    fun theBuiltInAgentGetsTheKeysByItself() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.send(session)
+        until { host.prompts == listOf("Hello") }
+        assertEquals(listOf("open [lace]", "authenticate key"), host.calls)
+        assertEquals(AgentState.Ready, session.transcript.state)
+    }
+
+    @Test
+    fun withoutKeysTheMessageStays() = run {
+        useBuiltIn()
+        val session = type("Hello")
+        agents.send(session)
+        until { !session.isSending }
+        assertEquals("Hello", session.draft.text)
+        assertEquals("auth_required", session.transcript.code)
+        assertTrue(host.prompts.isEmpty())
+        assertTrue("authenticate key" !in host.calls)
+
+        useBuiltIn("claude")
+        agents.onKeysChanged()
+        until { session.transcript.state == AgentState.Ready }
+        agents.send(session)
+        until { host.prompts == listOf("Hello") }
+    }
+
+    @Test
+    fun changedAndDeletedKeysReachARunningAgent() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.prepare(session)
+        until { session.transcript.state == AgentState.Ready && !session.isWaking }
+        host.calls.clear()
+        agents.onKeysChanged()
+        until { host.calls.size == 2 && session.transcript.state == AgentState.Ready && !session.isWaking }
+        assertEquals(listOf("stop ${session.id}", "authenticate key"), host.calls)
+
+        useBuiltIn()
+        agents.onKeysChanged()
+        until { session.transcript.code == "auth_required" && !session.isWaking }
+        assertEquals(false, host.hasKeys)
     }
 
     @Test

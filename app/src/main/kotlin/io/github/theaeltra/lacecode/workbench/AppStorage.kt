@@ -226,7 +226,7 @@ internal class ProjectStorage(private val folder: File) {
 private const val TEMPORARY = ".new"
 
 /** The old content stays until the new one is complete. */
-private fun replace(file: File, vararg parts: ByteArray) {
+internal fun replace(file: File, vararg parts: ByteArray) {
     val folder = file.parentFile!!
     if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) throw IOException("cannot create $folder")
     val temporary = File(folder, file.name + TEMPORARY)

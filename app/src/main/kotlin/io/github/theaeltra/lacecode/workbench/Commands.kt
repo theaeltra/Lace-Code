@@ -479,6 +479,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("lace.askAgent", R.string.ask_agent_about, isEnabled = hasFile) { workbench.askAgent() },
         WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
         WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
+        WorkbenchCommand("lace.apiKeys", R.string.api_keys) { workbench.isKeysOpen = true },
         WorkbenchCommand("lace.keyRow", R.string.key_row) { workbench.isKeyRowOpen = true },
         WorkbenchCommand("lace.showConnection", R.string.connection_and_log) { workbench.page = Page.Connection },
         WorkbenchCommand("lace.testEditor", R.string.test_editor) { workbench.page = Page.EditorTest },

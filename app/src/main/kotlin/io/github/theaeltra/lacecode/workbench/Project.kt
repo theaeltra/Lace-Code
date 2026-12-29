@@ -17,6 +17,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /** An open folder. Only for the main thread. */
 internal class Project(
@@ -29,6 +30,7 @@ internal class Project(
     hostAgents: HostAgents,
     /** The command of the agent in the panel. */
     panelAgent: () -> String,
+    agentKeys: suspend () -> JSONObject?,
     isTrusted: () -> Boolean,
     private val storage: ProjectStorage,
     notices: Notices,
@@ -67,6 +69,7 @@ internal class Project(
         isTrusted,
         panelAgent,
         openTerminal = terminals::openWith,
+        secret = agentKeys,
     )
 
     init {

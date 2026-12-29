@@ -144,6 +144,7 @@ internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Un
             "workbench.trust.manage",
             "lace.keyRow",
             "lace.chooseAgent",
+            "lace.apiKeys",
             "lace.showConnection",
             "lace.testEditor",
             "lace.about",
