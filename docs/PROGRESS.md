@@ -11,9 +11,10 @@ Handover notes between sessions. Keep it short: replace old text instead of addi
 - **Feedback on dev-69:** the owner saw no suggestions in any language. Most likely cause, found by reading: the list only had snippets of installed extensions and answers of servers, so without both it stayed empty, and his TypeScript 7 stops the server. Lace now brings its own snippets, keywords, and words of the file. He said to go on with Phase 8 right after this fix and named no other point of the list.
 - **Gate of Phase 8:** decided by the owner, JavaScript in the style of VS Code (D9). He needs ESLint, Prettier, and Git tools.
 - **Done in Phase 8:** `extension-host/`, a Node program without dependencies that gives extensions a part of the `vscode` API and speaks LSP plus `lace/*` messages with the app. In Termux, Prettier 12.4.0 formats, ESLint 3.0.34 reports problems and fixes, and Git Blame 14.0.0 shows its status item. The host installs, links, clones, lists, and removes such extensions (`plugin.*`).
-- **Next task:** the app part: turning extensions on, starting the program, and showing what they offer.
+- **App part of Phase 8:** installing and turning on extensions with a program, several servers for one file, commands, messages, status items, output, text behind a line, panels, menus, choice of the formatter, tidying before saving, New Extension with a guide and `check.mjs`, licenses page, `docs/GUIDE.md`, `docs/RELEASING.md`. Tested in CI with fakes only. The app and the real extensions never ran together.
+- **Next task:** the phone test of Phase 8, then let an agent write an extension from the guide alone.
 - **Other ACP agents in Termux:** Gemini CLI 0.74.1 answers and asks for a sign-in. The ACP adapters of Claude (0.120.1) and Codex (2.18.0), installed without their optional packages, stop because they need a native program for Linux, and the installed GitHub Copilot CLI (1.0.128) finds no package for Android. They were not tried further, so only OpenCode and Gemini CLI are offered. Any other command can be entered.
-- **Waiting for the owner:** the list "Phase 7, from dev-72" below, above all whether suggestions appear now (point 3). He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
+- **Waiting for the owner:** the lists "Phase 8, first build after dev-72" and "Phase 7, from dev-72" below, above all whether suggestions appear now (point 3). He tests a day of real use, a full storage while saving, and 30 minutes with the screen off after all phases are built. Do not ask again before that.
 - **Signing key:** `~/lace-signing/lace-code.p12` and `lace-code-password.txt` on the phone, with copies in the GitHub secrets. Secrets cannot be read back, so the owner should back up that folder.
 
 ## Measurements
@@ -72,6 +73,18 @@ Builds dev-4 to dev-64, Termux 0.118.3, Android 16:
 - Phase 6 in dev-64: the owner was given a list with the built-in themes, Open VSX, `.vsix` files, icon themes, snippets, settings, `settings.json`, and shortcuts. He answered that it is fine and to go on. No log, and no word on single points. The comparison of ten themes with VS Code side by side was not done.
 
 ## Waiting for phone test
+
+Phase 8, first build after dev-72. It needs `pkg install nodejs` and a trusted project:
+
+1. Extensions, All: install Prettier. A question explains that it gets full access to Termux. After Turn on, its page says that it runs.
+2. Format Document in a JavaScript or CSS file. With a second formatter for the file, a list asks which one to use.
+3. Turn on Format on save in the settings and save. With the extension turned off, saving still works at once.
+4. ESLint in a project with its own `eslint` and configuration: problems, Quick Fix, and Fix on save.
+5. Git Blame in a repository: who changed the line, behind the line and in the status bar.
+6. New Extension in the menu of the view: the example shows its panel with TODO lines. Change it, then Restart Extensions.
+7. The page of a broken extension shows the error and its output. The others go on.
+8. Turn an extension off, remove it, and restart the app: it stays off and gone.
+9. About in the gear menu, Licenses: every entry opens.
 
 Phase 7, from dev-72:
 

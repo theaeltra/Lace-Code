@@ -238,6 +238,8 @@ The theme list ("Color Theme" in the gear menu) opens at the bottom without dark
 
 Extensions is a view in the side bar: what is installed, then what Open VSX offers under Themes, Snippets, or All: the most downloaded ones, or the results of a search. A page shows the publisher, license, version, and what works in Lace Code before anything is installed. Installed extensions are shown from their own files. Updates are looked up only when the user asks, because the registry then learns what is installed. No remote images are loaded.
 
+An extension with a program is installed in Termux too. It stays off until the user turns it on in a dialog that says what the program can do. Its page shows the state: off, starting, running, or failed with the error, and a button for its output. What extensions add looks like the rest of the app: commands in the palette, items in the status bar (at most three, all of them in the status sheet), quiet text behind a line, and their own entry in the activity bar for panels, which only appears while there is one. A question of an extension with buttons stays above the status bar until it is answered. "Extension actions…" lists what extensions offer for a file.
+
 | Item | Choice |
 |---|---|
 | Interface font | System font, 14sp body, 11sp section headers |

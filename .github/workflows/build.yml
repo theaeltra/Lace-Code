@@ -29,6 +29,7 @@ jobs:
           node-version: 24
       - run: npm test
         working-directory: extension-host
+      - run: node tools/licenses.mjs --check
 
   build:
     runs-on: ubuntu-24.04

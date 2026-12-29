@@ -31,6 +31,7 @@ import io.github.theaeltra.lacecode.setup.SetupActions
 import io.github.theaeltra.lacecode.setup.SetupScreen
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.theme.contrast
+import io.github.theaeltra.lacecode.workbench.LicensesScreen
 import io.github.theaeltra.lacecode.workbench.Page
 import io.github.theaeltra.lacecode.workbench.SettingsFileScreen
 import io.github.theaeltra.lacecode.workbench.SettingsScreen
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity(), SetupActions {
                         BackHandler(onBack = workbench::leavePage)
                         ShortcutsScreen(workbench)
                     }
+                    workbench.page == Page.Licenses -> LicensesScreen(workbench)
                     else -> WorkbenchScreen(workbench)
                 }
             }

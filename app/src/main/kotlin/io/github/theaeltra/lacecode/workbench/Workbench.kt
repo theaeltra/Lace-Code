@@ -75,7 +75,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-internal enum class Page { Main, Connection, EditorTest, Settings, SettingsFile, Shortcuts }
+internal enum class Page { Main, Connection, EditorTest, Settings, SettingsFile, Shortcuts, Licenses }
 
 internal enum class SideView { Explorer, Search, SourceControl, Extensions, Panels }
 

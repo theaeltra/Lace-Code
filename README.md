@@ -2,7 +2,7 @@
 
 A code editor for Android that opens Termux projects directly, with no `sshd` and no commands to type. It keeps the layout and habits of VS Code, reshaped for a phone, and treats AI coding agents as a core feature.
 
-**Status: on the way to version 0.1.** The app opens, edits, and saves projects, moves files in and out, and has a terminal. Search, Git, a panel for agents, language servers, and extensions follow. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: on the way to version 0.1.** Projects, editing, search, terminal, Git, agents, themes, language servers, and extensions are built. The newest parts still wait for tests on a phone, and there is no release yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it works
 
@@ -28,7 +28,7 @@ Kotlin + Rust                                    Rust
 
 An update installs over the old version and brings its own host. All builds of this repository have the same signature. Builds of forks do not.
 
-The ✦ button starts an AI agent in a terminal. The default is `opencode`, which has to be installed in Termux. **Agent Command** in the gear menu changes it.
+[docs/GUIDE.md](docs/GUIDE.md) explains how to use the app.
 
 ## License
 
@@ -38,6 +38,8 @@ The ✦ button starts an AI agent in a terminal. The default is `opencode`, whic
 
 | Document | Content |
 |---|---|
+| [docs/GUIDE.md](docs/GUIDE.md) | How to set up and use the app |
+| [Writing extensions](app/src/main/assets/extension/GUIDE.md) | How to write an extension, and what of the VS Code API works |
 | [AGENTS.md](AGENTS.md) | Entry point for AI agents working on this repo |
 | [docs/SPEC.md](docs/SPEC.md) | What the app must do, and what it will not do |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flows, decisions |
@@ -45,3 +47,4 @@ The ✦ button starts an AI agent in a terminal. The default is `opencode`, whic
 | [docs/DESIGN.md](docs/DESIGN.md) | Screens, gestures, colors, wording |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phases with exit criteria |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Current state and handover notes |
+| [docs/RELEASING.md](docs/RELEASING.md) | How a release is made |

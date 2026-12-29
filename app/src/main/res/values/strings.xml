@@ -832,4 +832,5 @@
     <string name="extension_menu_empty">No extension offers anything here.</string>
     <string name="new_extension">New Extension…</string>
     <string name="restart_extensions">Restart Extensions</string>
+    <string name="licenses">Licenses</string>
 </resources>

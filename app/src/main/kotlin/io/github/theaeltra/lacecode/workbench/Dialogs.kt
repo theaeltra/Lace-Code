@@ -89,7 +89,16 @@ internal fun Dialogs(workbench: Workbench) {
     project?.terminals?.active?.let { session ->
         session.pasteQuestion?.let { PasteDialog(workbench, session, it) }
     }
-    if (workbench.isAboutOpen) About { workbench.isAboutOpen = false }
+    if (workbench.isAboutOpen) {
+        val close = { workbench.isAboutOpen = false }
+        About(
+            onLicenses = {
+                close()
+                workbench.openPage(Page.Licenses)
+            },
+            onClose = close,
+        )
+    }
 }
 
 @Composable
@@ -464,7 +473,7 @@ private fun Fact(label: Int, value: String) {
 }
 
 @Composable
-private fun About(onClose: () -> Unit) {
+private fun About(onLicenses: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.app_name)) },
@@ -476,5 +485,6 @@ private fun About(onClose: () -> Unit) {
             }
         },
         confirmButton = { TextAction(R.string.close, onClick = onClose) },
+        dismissButton = { TextAction(R.string.licenses, onClick = onLicenses) },
     )
 }
