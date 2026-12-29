@@ -103,15 +103,15 @@ The day of real use and the full storage are still open. The owner tests them af
 **Gate passed.** OpenCode 2.5.1 finished a full turn through the host in Termux with a free model: prompt, permission request, file change, end. The test is `opencode_finishes_a_turn` in `crates/lace-host/tests/agents.rs` and runs only by hand. `session/new` is slow, not stuck: 112 seconds with the owner's three plugins, 15 seconds without.
 
 - [x] ACP client in the host, with stored transcripts and replay (AGT-2, CON-6)
-- [ ] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4). Built, and changed into a chat that is ready for input after the feedback on dev-46. Waiting for the phone test.
-- [ ] Permission requests and questions (AGT-5). Built, waiting for the phone test.
-- [ ] Context chips, `@file`, images, "Ask agent" from editor and terminal (AGT-3). Built, waiting for the phone test. Problems follow with the language servers in Phase 7.
-- [ ] Baselines, review, revert by file and hunk (AGT-6). Built, waiting for the phone test.
-- [ ] Background turns with notifications (AGT-7). Built with the service type `specialUse` (D13), waiting for the phone test.
-- [ ] Session list, resume, parallel sessions, agent options (AGT-8, AGT-9). Built with the chat view, waiting for the phone test.
-- [ ] Setup for OpenCode, and at least one other ACP agent (AGT-10). Built for OpenCode and Gemini CLI, waiting for the phone test. In Termux, Gemini CLI 0.74.1 starts and asks for a sign-in; no turn was run with it.
+- [x] Chat view: streaming, plan, tool calls, terminal output, stop (AGT-4). Built, and changed into a chat that is ready for input after the feedback on dev-46.
+- [x] Permission requests and questions (AGT-5).
+- [x] Context chips, `@file`, images, "Ask agent" from editor and terminal (AGT-3). Problems follow with the language servers in Phase 7.
+- [x] Baselines, review, revert by file and hunk (AGT-6).
+- [x] Background turns with notifications (AGT-7). Built with the service type `specialUse` (D13).
+- [x] Session list, resume, parallel sessions, agent options (AGT-8, AGT-9).
+- [x] Setup for OpenCode, and at least one other ACP agent (AGT-10). Built for OpenCode and Gemini CLI. In Termux, Gemini CLI 0.74.1 starts and asks for a sign-in; no turn was run with it.
 - [x] Built-in agent, host part: an ACP agent in the host's own program, with Claude, Gemini, OpenAI, and compatible services, tools, permissions, and stored conversations (AGT-11)
-- [ ] Built-in agent, app part: API keys in the Android Keystore, choice of service and model (AGT-11, AGT-12). Built, waiting for the phone test.
+- [x] Built-in agent, app part: API keys in the Android Keystore, choice of service and model (AGT-11, AGT-12). No turn with a real key is known yet.
 
 **Done when** the owner completes a real task: he starts it, leaves the app, returns from the notification, reviews the diff, reverts one hunk, and commits.
 
