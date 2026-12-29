@@ -24,6 +24,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+        working-directory: extension-host
 
   build:
     runs-on: ubuntu-24.04
