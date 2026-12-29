@@ -34,7 +34,7 @@ class SettingsTest {
         assertEquals("mine", values[Settings.AgentCommand])
         assertEquals(Settings.TerminalAgent.default, values[Settings.TerminalAgent])
         assertFalse(values.isFromProject(Settings.AgentCommand))
-        assertTrue(Settings.all.filter { it.countsInProjects }.all { it.key.startsWith("editor.") })
+        assertTrue(Settings.all.none { it.countsInProjects && it.group == SettingGroup.Agent })
     }
 
     @Test

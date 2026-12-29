@@ -5,7 +5,7 @@ import { extname, basename, join } from 'node:path';
 import { createApi } from './api.mjs';
 import { Commands } from './commands.mjs';
 import { Settings } from './config.mjs';
-import { Documents } from './documents.mjs';
+import { Documents, languageIdOf, LANGUAGES } from './documents.mjs';
 import { findFiles } from './glob.mjs';
 import { Languages, later } from './languages.mjs';
 import { Loader } from './loader.mjs';
@@ -13,13 +13,6 @@ import { EventEmitter, Uri, reportListenerErrors } from './types.mjs';
 import { Window, printed } from './window.mjs';
 import { Workspace } from './workspace.mjs';
 
-const LANGUAGES = {
-	js: 'javascript', cjs: 'javascript', mjs: 'javascript', jsx: 'javascriptreact', ts: 'typescript', mts: 'typescript', cts: 'typescript',
-	tsx: 'typescriptreact', json: 'json', jsonc: 'jsonc', html: 'html', htm: 'html', css: 'css', scss: 'scss', less: 'less', vue: 'vue',
-	svelte: 'svelte', md: 'markdown', yml: 'yaml', yaml: 'yaml', py: 'python', rs: 'rust', kt: 'kotlin', java: 'java', c: 'c', h: 'c',
-	cpp: 'cpp', cc: 'cpp', hpp: 'cpp', cs: 'csharp', go: 'go', rb: 'ruby', php: 'php', swift: 'swift', dart: 'dart', lua: 'lua',
-	sh: 'shellscript', bash: 'shellscript', sql: 'sql', xml: 'xml', toml: 'toml', graphql: 'graphql', hbs: 'handlebars',
-};
 const DEACTIVATION_LIMIT = 2000;
 
 export class Session {
@@ -91,7 +84,7 @@ export class Session {
 
 	languageOf(uri) {
 		const name = basename(uri.path).toLowerCase();
-		return this.#ownLanguages.get(name) ?? this.#ownLanguages.get(extname(name)) ?? LANGUAGES[extname(name).slice(1)] ?? 'plaintext';
+		return this.#ownLanguages.get(name) ?? this.#ownLanguages.get(extname(name)) ?? languageIdOf(name);
 	}
 
 	save(uri) { return this.wire.request('lace/save', { uri: uri.toString() }); }

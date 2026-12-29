@@ -1,6 +1,16 @@
 // The open files as the app describes them, and files that extensions read by themselves.
 import { statSync, readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { EventEmitter, Position, Range, Uri } from './types.mjs';
+
+export const LANGUAGES = {
+	js: 'javascript', cjs: 'javascript', mjs: 'javascript', jsx: 'javascriptreact', ts: 'typescript', mts: 'typescript', cts: 'typescript',
+	tsx: 'typescriptreact', json: 'json', jsonc: 'jsonc', html: 'html', htm: 'html', css: 'css', scss: 'scss', less: 'less', vue: 'vue',
+	svelte: 'svelte', md: 'markdown', yml: 'yaml', yaml: 'yaml', py: 'python', rs: 'rust', kt: 'kotlin', java: 'java', c: 'c', h: 'c',
+	cpp: 'cpp', cc: 'cpp', hpp: 'cpp', cs: 'csharp', go: 'go', rb: 'ruby', php: 'php', swift: 'swift', dart: 'dart', lua: 'lua',
+	sh: 'shellscript', bash: 'shellscript', sql: 'sql', xml: 'xml', toml: 'toml', graphql: 'graphql', hbs: 'handlebars',
+};
+export const languageIdOf = (path) => LANGUAGES[extname(path).slice(1).toLowerCase()] ?? 'plaintext';
 
 const WORD = /(-?\d*\.\d\w*)|([^`~!@#%^&*()\-=+[{\]}\\|;:'",.<>/?\s]+)/g;
 const MAX_FILE = 20 * 1024 * 1024;

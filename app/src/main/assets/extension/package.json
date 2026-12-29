@@ -1,0 +1,33 @@
+{
+	"name": "__NAME__",
+	"displayName": "__TITLE__",
+	"description": "Lists the TODO notes of the project.",
+	"version": "0.1.0",
+	"publisher": "local",
+	"license": "MIT",
+	"engines": { "vscode": "^1.90.0" },
+	"main": "./main.js",
+	"activationEvents": ["onStartupFinished"],
+	"contributes": {
+		"commands": [
+			{ "command": "__NAME__.refresh", "title": "Refresh Notes", "category": "__TITLE__" },
+			{ "command": "__NAME__.add", "title": "Add Note", "category": "__TITLE__" }
+		],
+		"menus": {
+			"editor/context": [{ "command": "__NAME__.add" }]
+		},
+		"views": {
+			"explorer": [{ "id": "__NAME__.notes", "name": "Notes" }]
+		},
+		"configuration": {
+			"title": "__TITLE__",
+			"properties": {
+				"__NAME__.word": {
+					"type": "string",
+					"default": "TODO",
+					"description": "The word that starts a note."
+				}
+			}
+		}
+	}
+}

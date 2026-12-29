@@ -92,8 +92,10 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
                 onClose = { isMenuOpen = false },
                 ids = listOf(
                     "workbench.extensions.action.installVSIX",
+                    "lace.newExtension",
                     "lace.linkExtension",
                     "lace.cloneExtension",
+                    "workbench.action.restartExtensionHost",
                     "workbench.action.selectTheme",
                     "workbench.action.selectIconTheme",
                 ),

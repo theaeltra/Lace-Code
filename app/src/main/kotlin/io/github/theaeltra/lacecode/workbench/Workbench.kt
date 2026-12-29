@@ -563,6 +563,41 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         }.also { it.start(listOf(it.projects, home)) }
     }
 
+    /** Makes a folder with a small working extension, opens it, and offers to turn it on. */
+    fun newExtension() {
+        val home = state.home ?: return
+        hideKeyboard()
+        browser = FolderBrowser(
+            scope,
+            host.files,
+            home,
+            R.string.new_extension,
+            R.string.create_here,
+            isNewProject = true,
+        ) { created ->
+            closeBrowser()
+            scope.launch {
+                try {
+                    val files = withContext(Dispatchers.IO) {
+                        extensionFiles(created.name) { name ->
+                            context.assets.open("extension/$name").use { it.readBytes().decodeToString() }
+                        }
+                    }
+                    for ((name, text) in files) {
+                        host.files.write(created.child(name), text.toByteArray(), Expected.Absent)
+                    }
+                } catch (error: HostException) {
+                    notices.show(Message(R.string.could_not_add_program, Message.reason(error)))
+                    return@launch
+                }
+                // Everything in it comes from the app.
+                update { copy(browsed = created.parent, trusted = trusted + created) }
+                openFolder(created)
+                programs.link(created)
+            }
+        }.also { it.start(listOf(it.projects, home)) }
+    }
+
     /** Lets Git and other tools work in [folder] and everything below it. */
     fun trust(folder: HostPath) {
         update { copy(trusted = trusted.filterNot { it.isIn(folder) }.toSet() + folder) }

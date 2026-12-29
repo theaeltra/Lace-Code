@@ -586,6 +586,14 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             isEnabled = { workbench.project?.extensionHost != null },
             isInPalette = false,
         ) { workbench.openExtensionMenu(isInExplorer = true) },
+        WorkbenchCommand("lace.newExtension", R.string.new_extension, isEnabled = { workbench.isConnected }) {
+            workbench.newExtension()
+        },
+        WorkbenchCommand(
+            "workbench.action.restartExtensionHost",
+            R.string.restart_extensions,
+            isEnabled = { workbench.project?.servers?.guestServer != null },
+        ) { workbench.project?.servers?.let { servers -> servers.guestServer?.let { servers.restart(it) } } },
         WorkbenchCommand("lace.linkExtension", R.string.link_extension, isEnabled = { workbench.isConnected }) {
             workbench.linkExtension()
         },

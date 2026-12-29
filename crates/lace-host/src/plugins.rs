@@ -29,8 +29,9 @@ macro_rules! program {
 }
 
 /// The program that runs the extensions. It always fits this host.
-const PROGRAM: [(&str, &str); 17] = program![
+const PROGRAM: [(&str, &str); 18] = program![
     "api.mjs",
+    "check.mjs",
     "commands.mjs",
     "config.mjs",
     "convert.mjs",

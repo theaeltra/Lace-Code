@@ -830,4 +830,6 @@
     <string name="refresh_view">Refresh panel</string>
     <string name="extension_actions">Extension actions…</string>
     <string name="extension_menu_empty">No extension offers anything here.</string>
+    <string name="new_extension">New Extension…</string>
+    <string name="restart_extensions">Restart Extensions</string>
 </resources>
