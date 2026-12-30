@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use jni::errors::{Error, Result};
 use jni::objects::{JByteArray, JObject, JString};
-use jni::sys::jlong;
+use jni::sys::{jint, jlong};
 use jni::{Env, NativeMethod, native_method};
-use lace_client::{HostBinary, Session};
+use lace_client::{HostBinary, ServerBinaries, Session};
 use tokio::runtime::Runtime;
 
 use crate::{failed, next_handle};
@@ -51,16 +51,63 @@ fn start<'local>(
     timeout_ms: jlong,
 ) -> Result<jlong> {
     let version = version.try_to_string(env)?;
-    let bytes = env.convert_byte_array(&binary)?;
-    let host = HostBinary::new(&version, bytes)
-        .map_err(|_| failed(format!("invalid host version: {version}")))?;
-    let timeout = Duration::from_millis(timeout_ms.max(0).unsigned_abs());
-    let session = runtime()?
-        .block_on(Session::start(Arc::new(host), timeout))
-        .map_err(failed)?;
+    let host = program(env, &version, &binary)?;
+    keep(runtime()?.block_on(Session::start(host, duration(timeout_ms))))
+}
+
+fn program(env: &mut Env<'_>, version: &str, bytes: &JByteArray<'_>) -> Result<Arc<HostBinary>> {
+    let bytes = env.convert_byte_array(bytes)?;
+    HostBinary::new(version, bytes)
+        .map(Arc::new)
+        .map_err(|_| failed(format!("invalid host version: {version}")))
+}
+
+fn duration(ms: jlong) -> Duration {
+    Duration::from_millis(ms.max(0).unsigned_abs())
+}
+
+fn keep(session: io::Result<Session>) -> Result<jlong> {
+    let session = session.map_err(failed)?;
     let handle = next_handle();
     sessions().insert(handle, Arc::new(session));
     Ok(handle)
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn serve(
+        version: JString,
+        x86_64: jbyte[],
+        aarch64: jbyte[],
+        timeout_ms: jlong,
+    ) -> jlong,
+};
+
+/// Like `start`, for a host on a server.
+fn serve<'local>(
+    env: &mut Env<'local>,
+    _this: JObject<'local>,
+    version: JString<'local>,
+    x86_64: JByteArray<'local>,
+    aarch64: JByteArray<'local>,
+    timeout_ms: jlong,
+) -> Result<jlong> {
+    let version = version.try_to_string(env)?;
+    let hosts = ServerBinaries {
+        x86_64: program(env, &version, &x86_64)?,
+        aarch64: program(env, &version, &aarch64)?,
+    };
+    keep(runtime()?.block_on(Session::start_for_server(hosts, duration(timeout_ms))))
+}
+
+const _: NativeMethod = native_method! {
+    java_type = "io.github.theaeltra.lacecode.host.NativeHost",
+    extern fn port(handle: jlong) -> jint,
+};
+
+fn port<'local>(_env: &mut Env<'local>, _this: JObject<'local>, handle: jlong) -> Result<jint> {
+    let session = session(handle).ok_or(Error::NullPtr("session"))?;
+    Ok(session.port().into())
 }
 
 const _: NativeMethod = native_method! {

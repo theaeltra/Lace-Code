@@ -1,9 +1,10 @@
-# Starts lace-host in Termux and installs it first if needed. Bash reads this
-# from stdin, so everything is in a function and children get another stdin.
+# Starts lace-host, in Termux or on a server, and installs it first if needed.
+# Bash reads this from stdin, so everything is in a function and children get
+# another stdin.
 lace_main() {
   set -eu
-  local port=@PORT@ secret=@SECRET@ token=@TOKEN@
-  local version=@VERSION@ sha256=@SHA256@
+  local port=@PORT@ secret=@SECRET@ version=@VERSION@ token sha256
+  @PROGRAM@
   local dir="$HOME/.local/share/lace-code/bin/$version"
   local bin="$dir/lace-host"
 
@@ -41,6 +42,6 @@ lace_main() {
     esac
     [ "$code" = 0 ] || exit "$code"
   fi
-  exec "$bin" connect <<<"$port $secret"
+  @RUN@
 }
 lace_main
