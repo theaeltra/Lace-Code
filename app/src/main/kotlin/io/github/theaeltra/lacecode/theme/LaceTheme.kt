@@ -57,7 +57,13 @@ internal fun LaceTheme(theme: ColorTheme, content: @Composable () -> Unit) {
                 surfaceContainerHigh = colors["editorWidget.background"],
                 surfaceContainerHighest = colors["editorWidget.background"],
             ),
-            shapes = Shapes(small = RoundedCornerShape(4.dp), medium = RoundedCornerShape(8.dp)),
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(8.dp),
+                small = RoundedCornerShape(8.dp),
+                medium = RoundedCornerShape(12.dp),
+                large = RoundedCornerShape(16.dp),
+                extraLarge = RoundedCornerShape(20.dp),
+            ),
             typography = Typography(
                 bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
                 labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),

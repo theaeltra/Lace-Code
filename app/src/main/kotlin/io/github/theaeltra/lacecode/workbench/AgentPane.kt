@@ -23,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -131,21 +130,19 @@ private fun Header(workbench: Workbench, agents: Agents) {
         if (!isListed) IconAction(Codicon.History, R.string.all_sessions, width = 40.dp) { agents.showList() }
         Box {
             IconAction(Codicon.More, R.string.more) { isMenuOpen = true }
-            DropdownMenu(expanded = isMenuOpen, onDismissRequest = { isMenuOpen = false }) {
+            Menu(isMenuOpen, onClose = { isMenuOpen = false }) {
                 @Composable
-                fun Entry(label: Int, run: () -> Unit) = DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    onClick = {
-                        isMenuOpen = false
-                        run()
-                    },
-                )
+                fun Entry(label: Int, run: () -> Unit) = MenuEntry(label) {
+                    isMenuOpen = false
+                    run()
+                }
                 if (!isListed && !session.isNew) {
                     val state = session.transcript.state
                     if (state == AgentState.Ready || state == AgentState.Starting) {
                         Entry(R.string.stop_agent) { agents.stop(session) }
                     }
                     Entry(R.string.delete_session) { isDeleting = true }
+                    MenuLine()
                 }
                 Entry(R.string.choose_agent) { workbench.isAgentOpen = true }
                 Entry(R.string.api_keys) { workbench.isKeysOpen = true }
@@ -191,9 +188,11 @@ private fun SessionList(agents: Agents) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .clip(MaterialTheme.shapes.small)
                     .clickable(role = Role.Button) { agents.open(session) }
                     .heightIn(min = 56.dp)
-                    .padding(start = 16.dp),
+                    .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -692,16 +691,12 @@ private fun AddContext(workbench: Workbench, session: AgentSession) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconAction(Codicon.Add, R.string.add_context, width = 40.dp) { isOpen = true }
-        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+        Menu(isOpen, onClose = { isOpen = false }) {
             val entry = @Composable { label: Int, isEnabled: Boolean, run: () -> Unit ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    onClick = {
-                        isOpen = false
-                        run()
-                    },
-                    enabled = isEnabled,
-                )
+                MenuEntry(label, enabled = isEnabled) {
+                    isOpen = false
+                    run()
+                }
             }
             entry(R.string.context_file, workbench.activeFile != null, workbench::askAgentAboutFile)
             entry(R.string.context_selection, workbench.hasEditorSelection, workbench::askAgentAboutSelection)

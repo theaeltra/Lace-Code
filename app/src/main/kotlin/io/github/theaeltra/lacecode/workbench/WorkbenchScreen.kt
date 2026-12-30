@@ -2,21 +2,28 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,8 +42,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,9 +54,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -69,9 +81,20 @@ import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.language.Severity
 import io.github.theaeltra.lacecode.settings.Settings
+import io.github.theaeltra.lacecode.theme.GAP
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.barColor
+import io.github.theaeltra.lacecode.theme.card
+import io.github.theaeltra.lacecode.theme.frameBrush
+import io.github.theaeltra.lacecode.theme.isFrame
+import io.github.theaeltra.lacecode.theme.titleFieldColor
 
-private const val SLIDE_MS = 200
+private const val SHOW_MS = 260
+private const val HIDE_MS = 180
+
+/** Quick at first and slow at the end, as VS Code moves its panels. */
+private val Arriving = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private val Leaving = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 @Composable
 internal fun WorkbenchScreen(workbench: Workbench) {
@@ -86,10 +109,11 @@ private fun Screen(workbench: Workbench) {
         modifier = Modifier
             .fillMaxSize()
             .background(LaceTheme.colors["titleBar.activeBackground"])
+            .then(if (workbench.browser == null) Modifier.background(frameBrush()) else Modifier)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         val isWide = maxWidth >= 600.dp
-        val drawerWidth = min(maxWidth - 56.dp, 400.dp)
+        val drawerWidth = min(maxWidth - 48.dp, 400.dp)
         val hasRoom = maxWidth >= 840.dp
         SideEffect {
             workbench.isWide = isWide
@@ -146,35 +170,50 @@ private fun Shell(
         OldHostBanner(workbench)
         SharedStorageBanner(workbench, project.root)
         TrustBanner(workbench, project.root)
-        Row(Modifier.fillMaxWidth().weight(1f)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(start = if (isWide) 0.dp else GAP, end = GAP, bottom = GAP),
+            horizontalArrangement = Arrangement.spacedBy(GAP),
+        ) {
             if (isWide) {
                 ActivityBar(workbench)
                 if (workbench.isSideBarVisible) {
-                    SideBar(workbench, project, lists, Modifier.width(280.dp))
+                    SideBar(workbench, project, lists, Modifier.width(280.dp).card("sideBar.background"))
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (!isPanelFull && review != null) {
-                    ReviewPane(workbench, review, Modifier.weight(1f))
-                } else if (!isPanelFull) {
-                    if (project.editors.open.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .background(LaceTheme.colors["tab.inactiveBackground"]),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) { Tabs(workbench, project) }
-                            PreviewButton(workbench)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(GAP),
+            ) {
+                if (!isPanelFull) {
+                    Column(Modifier.fillMaxWidth().weight(1f).card("editor.background")) {
+                        if (review != null) {
+                            ReviewPane(workbench, review, Modifier.weight(1f))
+                        } else {
+                            if (project.editors.open.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(40.dp)
+                                        .background(LaceTheme.colors["tab.inactiveBackground"]),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.weight(1f)) { Tabs(workbench, project) }
+                                    PreviewButton(workbench)
+                                }
+                                if (!WindowInsets.isImeVisible) Breadcrumbs(workbench, project)
+                            }
+                            EditorPane(workbench, project, Modifier.weight(1f))
                         }
-                        if (!WindowInsets.isImeVisible) Breadcrumbs(workbench, project)
                     }
-                    EditorPane(workbench, project, Modifier.weight(1f))
                 }
-                if (isPanelOpen) TerminalPanel(workbench, terminals, Modifier.weight(1f))
+                if (isPanelOpen) TerminalPanel(workbench, terminals, Modifier.weight(1f).card("panel.background"))
             }
-            if (project.agents.isOpen && hasRoom) AgentPane(workbench, project, Modifier.width(360.dp))
+            if (project.agents.isOpen && hasRoom) {
+                AgentPane(workbench, project, Modifier.width(360.dp).card("sideBar.background"))
+            }
         }
         if (!WindowInsets.isImeVisible) {
             StatusBar(workbench, project)
@@ -184,10 +223,17 @@ private fun Shell(
     }
 
     if (!isWide) Drawer(workbench, project, lists, drawerWidth)
-    if (project.agents.isOpen && !hasRoom) {
+    val isAgentOnTop = project.agents.isOpen && !hasRoom
+    if (isAgentOnTop) {
         BackHandler {
             if (project.agents.isListed) project.agents.closeList() else project.agents.isOpen = false
         }
+    }
+    AnimatedVisibility(
+        visible = isAgentOnTop,
+        enter = fadeIn(tween(HIDE_MS)) + slideInVertically(tween(SHOW_MS, easing = Arriving)) { it / 12 },
+        exit = fadeOut(tween(HIDE_MS)) + slideOutVertically(tween(HIDE_MS, easing = Leaving)) { it / 12 },
+    ) {
         AgentPane(workbench, project, Modifier.fillMaxSize().pointerInput(Unit) {})
     }
 }
@@ -198,25 +244,50 @@ private fun Drawer(workbench: Workbench, project: Project, lists: SideLists, wid
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = workbench.isDrawerOpen,
-            enter = fadeIn(tween(SLIDE_MS)),
-            exit = fadeOut(tween(SLIDE_MS)),
+            enter = fadeIn(tween(SHOW_MS)),
+            exit = fadeOut(tween(HIDE_MS)),
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
                     .pointerInput(workbench) { detectTapGestures { workbench.closeDrawer() } },
             )
         }
         AnimatedVisibility(
             visible = workbench.isDrawerOpen,
-            enter = slideInHorizontally(tween(SLIDE_MS)) { -it },
-            exit = slideOutHorizontally(tween(SLIDE_MS)) { -it },
+            enter = slideInHorizontally(tween(SHOW_MS, easing = Arriving)) { -it },
+            exit = slideOutHorizontally(tween(HIDE_MS, easing = Leaving)) { -it },
         ) {
-            // Touches between the controls must not reach what is below.
-            Row(Modifier.width(width).fillMaxHeight().pointerInput(Unit) {}) {
+            val colors = LaceTheme.colors
+            val shape = MaterialTheme.shapes.large
+            // A strip with a color of its own gives it to the whole sheet. Otherwise the sheet is a piece of the frame.
+            val surface = if (colors.isFrame("activityBar.background")) {
+                Modifier.background(colors["titleBar.activeBackground"]).background(frameBrush())
+            } else {
+                Modifier.background(colors["activityBar.background"])
+            }
+            Row(
+                Modifier
+                    .width(width)
+                    .fillMaxHeight()
+                    .padding(GAP)
+                    .clip(shape)
+                    .then(surface)
+                    .border(1.dp, colors["contrastBorder"], shape)
+                    // Touches between the controls must not reach what is below.
+                    .pointerInput(Unit) {},
+            ) {
                 ActivityBar(workbench)
-                SideBar(workbench, project, lists, Modifier.weight(1f))
+                SideBar(
+                    workbench = workbench,
+                    project = project,
+                    lists = lists,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = GAP, end = GAP, bottom = GAP)
+                        .card("sideBar.background"),
+                )
             }
         }
     }
@@ -227,11 +298,10 @@ private fun Drawer(workbench: Workbench, project: Project, lists: SideLists, wid
 private fun TitleBar(workbench: Workbench, project: Project) {
     val file = project.editors.active
     var isMenuOpen by remember { mutableStateOf(false) }
+    val touches = remember { MutableInteractionSource() }
+    val field = MaterialTheme.shapes.small
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(LaceTheme.colors["titleBar.activeBackground"]),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconAction(Codicon.Menu, R.string.toggle_side_bar) { workbench.toggleSideBar() }
@@ -240,12 +310,19 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                 .weight(1f)
                 .fillMaxHeight()
                 .combinedClickable(
+                    interactionSource = touches,
+                    indication = null,
                     onLongClickLabel = stringResource(R.string.copy_path),
                     onLongClick = { workbench.copyPath(file?.path ?: project.root) },
                     onClickLabel = stringResource(R.string.go_to_file),
                     onClick = { workbench.openQuick("") },
                 )
-                .padding(horizontal = 4.dp),
+                .padding(vertical = 6.dp)
+                .clip(field)
+                .background(titleFieldColor())
+                .border(1.dp, LaceTheme.colors["contrastBorder"], field)
+                .indication(touches, ripple())
+                .padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -287,23 +364,23 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "workbench.action.files.save",
-                    "workbench.action.files.saveAll",
-                    "workbench.files.action.compareWithSaved",
-                    "undo",
-                    "redo",
-                    "actions.find",
-                    "editor.action.startFindReplaceAction",
-                    "editor.action.toggleWordWrap",
-                    "markdown.showPreview",
-                    "git.openChange",
-                    "lace.extensionActions",
-                    "copyFilePath",
-                    "lace.shareFile",
-                    "workbench.action.closeActiveEditor",
-                    "workbench.action.closeFolder",
-                    "workbench.action.showCommands",
+                groups = listOf(
+                    listOf(
+                        "workbench.action.files.save",
+                        "workbench.action.files.saveAll",
+                        "workbench.files.action.compareWithSaved",
+                    ),
+                    listOf("undo", "redo"),
+                    listOf(
+                        "actions.find",
+                        "editor.action.startFindReplaceAction",
+                        "editor.action.toggleWordWrap",
+                        "markdown.showPreview",
+                    ),
+                    listOf("git.openChange", "lace.extensionActions"),
+                    listOf("copyFilePath", "lace.shareFile"),
+                    listOf("workbench.action.closeActiveEditor", "workbench.action.closeFolder"),
+                    listOf("workbench.action.showCommands"),
                 ),
             )
         }
@@ -330,6 +407,7 @@ private fun Tabs(workbench: Workbench, project: Project) {
             .fillMaxWidth()
             .height(40.dp)
             .background(LaceTheme.colors["tab.inactiveBackground"]),
+        contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
         items(open, key = { it.id }) { file ->
             val isShared = open.any { it !== file && it.path.name == file.path.name }
@@ -362,16 +440,22 @@ private fun Tab(
     val colors = LaceTheme.colors
     var isMenuOpen by remember { mutableStateOf(false) }
     val name = HostText.display(file.path.name)
-    val line = colors[if (isActive) "tab.activeBorderTop" else "tab.border"]
+    val line = colors["tab.activeBorderTop"]
+    // The active tab stands on the editor and has its color. The others lie on the strip.
+    val shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
     Box {
         Row(
             modifier = Modifier
                 .fillMaxHeight()
-                .background(colors[if (isActive) "tab.activeBackground" else "tab.inactiveBackground"])
+                .padding(top = 4.dp)
+                .clip(shape)
+                .background(if (isActive) colors["tab.activeBackground"] else Color.Transparent)
+                .border(1.dp, if (isActive) colors["contrastBorder"] else Color.Transparent, shape)
                 .drawBehind {
-                    val thin = 1.dp.toPx()
-                    if (isActive) drawRect(line, size = Size(size.width, 2 * thin))
-                    else drawRect(line, Offset(size.width - thin, 0f), Size(thin, size.height))
+                    if (!isActive) return@drawBehind
+                    val inset = 12.dp.toPx()
+                    val thick = 2.dp.toPx()
+                    drawRoundRect(line, Offset(inset, 0f), Size(size.width - 2 * inset, thick), CornerRadius(thick / 2))
                 }
                 .combinedClickable(
                     role = Role.Tab,
@@ -408,7 +492,8 @@ private fun Tab(
             }
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .width(40.dp)
+                    .fillMaxHeight()
                     .clickable(role = Role.Button, onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
@@ -425,11 +510,9 @@ private fun Tab(
             workbench = workbench,
             isOpen = isMenuOpen,
             onClose = { isMenuOpen = false },
-            ids = listOf(
-                "workbench.action.closeActiveEditor",
-                "workbench.action.closeUnmodifiedEditors",
-                "copyFilePath",
-                "copyRelativeFilePath",
+            groups = listOf(
+                listOf("workbench.action.closeActiveEditor", "workbench.action.closeUnmodifiedEditors"),
+                listOf("copyFilePath", "copyRelativeFilePath"),
             ),
         )
     }
@@ -441,12 +524,13 @@ private fun StatusBar(workbench: Workbench, project: Project) {
     val branch = project.git.repository?.let { it.branch ?: it.commit?.take(7) }
     if (file == null && branch == null) return
     val color = LaceTheme.colors["statusBar.foreground"]
-    val border = LaceTheme.colors["statusBar.border"]
+    val background = barColor("statusBar.background")
+    val border = if (background.alpha > 0) LaceTheme.colors["statusBar.border"] else Color.Transparent
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(28.dp)
-            .background(LaceTheme.colors["statusBar.background"])
+            .background(background)
             .drawBehind { drawRect(border, size = Size(size.width, 1.dp.toPx())) }
             .clickable(role = Role.Button) {
                 if (file != null) workbench.isStatusOpen = true else workbench.showSideBar(SideView.SourceControl)
@@ -519,7 +603,13 @@ private class SideLists {
 
 @Composable
 private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, modifier: Modifier) {
-    when (workbench.sideView) {
+    // A long list takes a moment to build. The mark in the activity bar shows a frame earlier, so a tap never waits.
+    var shown by remember { mutableStateOf(workbench.sideView) }
+    LaunchedEffect(workbench.sideView) {
+        withFrameNanos {}
+        shown = workbench.sideView
+    }
+    when (shown) {
         SideView.Explorer -> ExplorerPane(workbench, project, lists.explorer, modifier)
         SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
         SideView.SourceControl -> SourceControlPane(workbench, project, lists.sourceControl, modifier)

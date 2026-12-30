@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -128,15 +129,11 @@ private fun Header(workbench: Workbench, git: SourceControl, isTrusted: Boolean)
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "git.pull",
-                    "git.push",
-                    "git.fetch",
-                    "git.checkout",
-                    "git.commitAmend",
-                    "git.stageAll",
-                    "git.unstageAll",
-                    "workbench.trust.manage",
+                groups = listOf(
+                    listOf("git.pull", "git.push", "git.fetch"),
+                    listOf("git.checkout", "git.commitAmend"),
+                    listOf("git.stageAll", "git.unstageAll"),
+                    listOf("workbench.trust.manage"),
                 ),
             )
         }
@@ -420,9 +417,11 @@ private fun FileRow(git: SourceControl, repository: GitState, change: Change, on
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(MaterialTheme.shapes.small)
             .height(40.dp)
             .clickable(onClick = onOpen)
-            .padding(start = 16.dp),
+            .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FileIcon(change.path.name, change.path.parent?.name)

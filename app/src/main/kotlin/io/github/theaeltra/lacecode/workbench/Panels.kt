@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostPath
+import io.github.theaeltra.lacecode.theme.GAP
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.card
 import kotlinx.coroutines.delay
 
 @Composable
@@ -138,8 +140,7 @@ internal fun ConnectionBanner(workbench: Workbench) {
     val isConnecting = workbench.isConnecting
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .banner()
             .heightIn(min = 48.dp)
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -161,8 +162,7 @@ internal fun OldHostBanner(workbench: Workbench, mayHide: Boolean = true) {
     if (mayHide && host.pid == workbench.keptHost) return
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .banner()
             .padding(start = 16.dp, top = 8.dp),
     ) {
         Text(
@@ -184,8 +184,7 @@ internal fun SharedStorageBanner(workbench: Workbench, root: HostPath) {
     if (root in workbench.state.accepted || !isOnSharedStorage(root, home)) return
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .banner()
             .padding(start = 16.dp, top = 8.dp),
     ) {
         Text(
@@ -206,8 +205,7 @@ internal fun TrustBanner(workbench: Workbench, root: HostPath) {
     if (workbench.state.trusts(root) || root in workbench.state.restricted) return
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(LaceTheme.colors["inputValidation.warningBackground"])
+            .banner()
             .padding(start = 16.dp, top = 8.dp),
     ) {
         Text(
@@ -222,12 +220,19 @@ internal fun TrustBanner(workbench: Workbench, root: HostPath) {
     }
 }
 
+/** A message that stays above the cards until it is answered. */
+@Composable
+private fun Modifier.banner() = this
+    .fillMaxWidth()
+    .padding(start = GAP, end = GAP, bottom = GAP)
+    .card("inputValidation.warningBackground")
+
 @Composable
 internal fun Modifier.floating() = this
     .fillMaxWidth()
     .padding(8.dp)
-    .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.small)
-    .background(LaceTheme.colors["notifications.background"], MaterialTheme.shapes.small)
+    .border(1.dp, LaceTheme.colors["notifications.border"], MaterialTheme.shapes.medium)
+    .background(LaceTheme.colors["notifications.background"], MaterialTheme.shapes.medium)
     .padding(start = 16.dp)
 
 /** A running import or export. Quick ones never show up here. */

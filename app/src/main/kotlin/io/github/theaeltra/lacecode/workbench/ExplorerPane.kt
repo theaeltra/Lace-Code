@@ -1,6 +1,8 @@
 package io.github.theaeltra.lacecode.workbench
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -31,9 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,27 +57,22 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.barColor
+import io.github.theaeltra.lacecode.theme.hasOutlines
 import kotlin.math.roundToInt
 
 private val ItemMenu = listOf(
-    "explorer.newFile",
-    "explorer.newFolder",
-    "explorer.upload",
-    "lace.importFolder",
-    "renameFile",
-    "lace.duplicateFile",
-    "lace.selectItems",
-    "lace.moveTo",
-    "filesExplorer.cut",
-    "filesExplorer.copy",
-    "filesExplorer.paste",
-    "deleteFile",
-    "lace.share",
-    "explorer.download",
-    "lace.copySelectedPath",
-    "lace.copySelectedRelativePath",
-    "lace.extensionActionsForFile",
+    listOf("explorer.newFile", "explorer.newFolder", "explorer.upload", "lace.importFolder"),
+    listOf("renameFile", "lace.duplicateFile", "lace.selectItems", "lace.moveTo"),
+    listOf("filesExplorer.cut", "filesExplorer.copy", "filesExplorer.paste"),
+    listOf("deleteFile"),
+    listOf("lace.share", "explorer.download", "lace.copySelectedPath", "lace.copySelectedRelativePath"),
+    listOf("lace.extensionActionsForFile"),
 )
+
+/** The height of an [IconAction]. */
+private val ICON_SLOT = 48.dp
+private const val MARK_MS = 120
 
 private val SideViews = listOf(
     Triple(SideView.Explorer, Codicon.Files, R.string.explorer),
@@ -83,21 +85,20 @@ private val SideViews = listOf(
 @Composable
 internal fun ActivityBar(workbench: Workbench) {
     var isMenuOpen by remember { mutableStateOf(false) }
-    val border = LaceTheme.colors["activityBar.border"]
     val isSideBarShown = if (workbench.isWide) workbench.isSideBarVisible else true
+    val views = SideViews.filter { (view) ->
+        // Only there while an extension has panels.
+        view != SideView.Panels || !workbench.project?.extensionHost?.trees?.views.isNullOrEmpty()
+    }
+    val shown = views.indexOfFirst { it.first == workbench.sideView }
     Column(
         modifier = Modifier
             .width(48.dp)
             .fillMaxHeight()
-            .background(LaceTheme.colors["activityBar.background"])
-            .drawBehind {
-                val thin = 1.dp.toPx()
-                drawRect(border, Offset(size.width - thin, 0f), Size(thin, size.height))
-            },
+            .background(barColor("activityBar.background"), MaterialTheme.shapes.medium)
+            .viewMark(shown.coerceAtLeast(0), isSideBarShown && shown >= 0),
     ) {
-        for ((view, icon, label) in SideViews) {
-            // Only there while an extension has panels.
-            if (view == SideView.Panels && workbench.project?.extensionHost?.trees?.views.isNullOrEmpty()) continue
+        for ((view, icon, label) in views) {
             val isShown = isSideBarShown && workbench.sideView == view
             Box {
                 IconAction(
@@ -122,7 +123,33 @@ internal fun ActivityBar(workbench: Workbench) {
                 label = R.string.manage,
                 color = LaceTheme.colors["activityBar.inactiveForeground"],
             ) { isMenuOpen = true }
-            ManageMenu(workbench, isMenuOpen) { isMenuOpen = false }
+            // Beside the strip, so the icons stay in sight.
+            ManageMenu(workbench, isMenuOpen, DpOffset(52.dp, ICON_SLOT)) { isMenuOpen = false }
+        }
+    }
+}
+
+/** The rounded mark behind the icon of the open view. It is there at once and only grows a little. */
+@Composable
+private fun Modifier.viewMark(index: Int, isVisible: Boolean): Modifier {
+    val colors = LaceTheme.colors
+    val accent = MaterialTheme.colorScheme.primary
+    val outline = colors["focusBorder"]
+    val growth = remember(index, isVisible) { Animatable(0.85f) }
+    LaunchedEffect(growth) { growth.animateTo(1f, tween(MARK_MS)) }
+    if (!isVisible) return this
+    return drawBehind {
+        val side = 40.dp.toPx() * growth.value
+        val inset = (ICON_SLOT.toPx() - side) / 2
+        val start = Offset(inset, ICON_SLOT.toPx() * index + inset)
+        val mark = Size(side, side)
+        val corner = CornerRadius(12.dp.toPx())
+        if (colors.hasOutlines) {
+            drawRoundRect(outline, start, mark, corner, Stroke(1.dp.toPx()))
+        } else {
+            val shades = (if (colors.isLight) listOf(0.24f, 0.10f) else listOf(0.50f, 0.20f)).map { accent.copy(alpha = it) }
+            val fill = Brush.verticalGradient(shades, start.y, start.y + mark.height)
+            drawRoundRect(fill, start, mark, corner)
         }
     }
 }
@@ -143,25 +170,29 @@ private fun Badge(count: Int, modifier: Modifier) {
 }
 
 @Composable
-internal fun ManageMenu(workbench: Workbench, isOpen: Boolean, onClose: () -> Unit) {
+internal fun ManageMenu(
+    workbench: Workbench,
+    isOpen: Boolean,
+    offset: DpOffset = DpOffset.Zero,
+    onClose: () -> Unit,
+) {
     CommandMenu(
         workbench = workbench,
         isOpen = isOpen,
         onClose = onClose,
-        ids = listOf(
-            "workbench.action.showCommands",
-            "workbench.trust.manage",
-            "workbench.action.openSettings",
-            "workbench.action.openGlobalKeybindings",
-            "workbench.action.selectTheme",
-            "workbench.action.selectIconTheme",
-            "lace.keyRow",
-            "lace.chooseAgent",
-            "lace.apiKeys",
-            "lace.showConnection",
-            "lace.testEditor",
-            "lace.about",
+        groups = listOf(
+            listOf("workbench.action.showCommands", "workbench.trust.manage"),
+            listOf(
+                "workbench.action.openSettings",
+                "workbench.action.openGlobalKeybindings",
+                "workbench.action.selectTheme",
+                "workbench.action.selectIconTheme",
+                "lace.keyRow",
+            ),
+            listOf("lace.chooseAgent", "lace.apiKeys"),
+            listOf("lace.showConnection", "lace.testEditor", "lace.about"),
         ),
+        offset = offset,
     )
 }
 
@@ -330,10 +361,10 @@ private fun SelectionRow(workbench: Workbench, explorer: Explorer) {
         Box {
             IconAction(Codicon.More, R.string.more, width = 40.dp) { isMenuOpen = true }
             CommandMenu(
-                workbench,
-                isMenuOpen,
-                { isMenuOpen = false },
-                listOf("lace.share", "explorer.download", "filesExplorer.cut"),
+                workbench = workbench,
+                isOpen = isMenuOpen,
+                onClose = { isMenuOpen = false },
+                groups = listOf(listOf("lace.share", "explorer.download", "filesExplorer.cut")),
             )
         }
     }
@@ -370,14 +401,10 @@ private fun ProjectRow(workbench: Workbench, project: Project) {
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "workbench.files.action.collapseExplorerFolders",
-                    "filesExplorer.paste",
-                    "explorer.upload",
-                    "lace.importFolder",
-                    "lace.exportProject",
-                    "workbench.action.files.openFolder",
-                    "workbench.action.closeFolder",
+                groups = listOf(
+                    listOf("workbench.files.action.collapseExplorerFolders", "filesExplorer.paste"),
+                    listOf("explorer.upload", "lace.importFolder", "lace.exportProject"),
+                    listOf("workbench.action.files.openFolder", "workbench.action.closeFolder"),
                 ),
             )
         }
@@ -407,6 +434,8 @@ private fun ItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .clip(MaterialTheme.shapes.small)
                 .heightIn(min = 40.dp)
                 .then(if (background != null) Modifier.background(colors[background]) else Modifier)
                 .clickable(onClick = onClick)
@@ -417,7 +446,7 @@ private fun ItemRow(
                         true
                     }
                 }
-                .padding(start = indent(row.depth) - 4.dp, end = 8.dp),
+                .padding(start = indent(row.depth) - 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -450,7 +479,7 @@ private fun ItemRow(
             }
             if (isMarked == true) Glyph(Codicon.Check, stringResource(R.string.marked))
         }
-        CommandMenu(workbench, isMenuOpen, onClose = onCloseMenu, ids = ItemMenu)
+        CommandMenu(workbench, isMenuOpen, onClose = onCloseMenu, groups = ItemMenu)
     }
 }
 

@@ -4,15 +4,18 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -146,10 +149,13 @@ internal fun IconAction(
     onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val touches = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(width = width, height = 48.dp)
             .combinedClickable(
+                interactionSource = touches,
+                indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onLongClickLabel = holdLabel?.let { stringResource(it) },
@@ -158,41 +164,19 @@ internal fun IconAction(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(
-            icon = icon,
-            description = stringResource(label),
-            size = 20.dp,
-            color = if (enabled) color else color.copy(alpha = 0.4f),
-        )
-    }
-}
-
-/** A menu of registered commands. */
-@Composable
-internal fun CommandMenu(
-    workbench: Workbench,
-    isOpen: Boolean,
-    onClose: () -> Unit,
-    ids: List<String>,
-) {
-    DropdownMenu(expanded = isOpen, onDismissRequest = onClose) {
-        for (id in ids) {
-            val command = workbench.commands.find { it.id == id } ?: continue
-            DropdownMenuItem(
-                text = { Text(stringResource(command.title)) },
-                trailingIcon = command.shortcut?.let { shortcut ->
-                    {
-                        Text(
-                            text = shortcut.label,
-                            color = LaceTheme.colors["descriptionForeground"],
-                        )
-                    }
-                },
-                enabled = command.isEnabled(),
-                onClick = {
-                    onClose()
-                    command.run()
-                },
+        // The touch shows in the same shape as the mark behind the icon of the open view.
+        Box(
+            modifier = Modifier
+                .size(width = width - 8.dp, height = 40.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .indication(touches, ripple()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(
+                icon = icon,
+                description = stringResource(label),
+                size = 20.dp,
+                color = if (enabled) color else color.copy(alpha = 0.4f),
             )
         }
     }
