@@ -60,7 +60,7 @@ With the keyboard open, hide the status bar and the breadcrumbs. In landscape on
 └────┴─────────────────────┴───┘
 ```
 
-The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, Agent, and Settings at the bottom. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
+The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, and Settings at the bottom. The agent has its button in the title bar. A rounded mark in the accent color lies behind the icon of the open view and slides to the next one. The drawer is a rounded sheet with a small gap to the edges of the window, and the open view is a card in it. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
 
 Do not open the drawer with a swipe from the screen edge alone, because Android uses that for Back.
 
@@ -224,17 +224,17 @@ The button at the right end of the tab row switches a Markdown file between its 
 
 Every color comes from a VS Code color id, such as `editor.background`. Installed themes then apply to the whole app. Compose code never contains a literal color.
 
-Default theme, "Lace Dark", close to VS Code's Dark Modern:
+Default theme, "Lace Dark", with the colors of VS Code's own default, Dark 2026. Lace Light uses Light 2026:
 
 | Color id | Value |
 |---|---|
-| `editor.background` | `#1F1F1F` |
-| `sideBar.background`, `activityBar.background`, `statusBar.background` | `#181818` |
-| Borders | `#2B2B2B` |
-| `editor.foreground`, `foreground` | `#CCCCCC` |
-| `descriptionForeground` | `#9D9D9D` |
-| `focusBorder`, `button.background` | `#0078D4` |
-| `errorForeground` | `#F85149` |
+| `editor.background` | `#121314` |
+| `sideBar.background`, `activityBar.background`, `statusBar.background` | `#191A1B` |
+| Borders | `#2A2B2C` |
+| `editor.foreground`, `foreground` | `#BBBEBF`, `#BFBFBF` |
+| `descriptionForeground` | `#8C8C8C` |
+| `focusBorder`, `button.background` | `#3994BC`, `#297AA0` |
+| `errorForeground` | `#F48771` |
 
 If a theme leaves out a color, derive it as VS Code does. If text contrast falls under 4.5:1 in the app's own controls, use the default instead. Code colors stay as the theme author chose.
 
@@ -250,11 +250,14 @@ An extension with a program is installed in Termux too. It stays off until the u
 | Code font | JetBrains Mono (OFL), 13sp, ligatures off, adjustable from 8 to 32 |
 | Icons | Codicons (CC BY 4.0, credit in About) |
 | Spacing | Multiples of 4dp |
-| Corners | 4dp for controls, 8dp for sheets |
-| Motion | 150 to 200 ms. None when the system turns animations off. |
+| Corners | 8dp for controls and rows, 12dp for cards, menus, and dialogs, 16dp for the drawer |
+| Cards | The side bar, editor, terminal, and agent are cards with a thin border, 4dp apart |
+| Motion | 180 to 260 ms, quick at first and slow at the end. None when the system turns animations off. |
 | Touch targets | At least 48dp, even if the drawn part is smaller. Tree rows are 40dp by default, with a compact option. |
 
-No gradients, glass effects, large cards, or Material's default purple. Depth comes from borders and background steps, as in VS Code.
+One soft gradient lies behind the cards. It is the title bar color with a little of the theme's accent, so it fits every installed theme, and it gets weaker where text on it would be hard to read. The mark in the activity bar is the only other gradient. High contrast themes have neither, and show outlines instead.
+
+No gradients behind code or lists, no glass effects, and no Material default purple. A bar to which a theme gives a color of its own keeps it.
 
 ## Wording
 
