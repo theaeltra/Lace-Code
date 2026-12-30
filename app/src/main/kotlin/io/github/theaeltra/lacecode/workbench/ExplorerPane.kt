@@ -361,10 +361,10 @@ private fun SelectionRow(workbench: Workbench, explorer: Explorer) {
         Box {
             IconAction(Codicon.More, R.string.more, width = 40.dp) { isMenuOpen = true }
             CommandMenu(
-                workbench,
-                isMenuOpen,
-                { isMenuOpen = false },
-                listOf("lace.share", "explorer.download", "filesExplorer.cut"),
+                workbench = workbench,
+                isOpen = isMenuOpen,
+                onClose = { isMenuOpen = false },
+                groups = listOf(listOf("lace.share", "explorer.download", "filesExplorer.cut")),
             )
         }
     }
