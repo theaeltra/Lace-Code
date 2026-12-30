@@ -1,16 +1,21 @@
 package io.github.theaeltra.lacecode.workbench
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -33,7 +38,7 @@ internal fun CopilotDialog(workbench: Workbench) {
     val code = copilot.code
     val account = copilot.account
     val isFree = !copilot.isBusy
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(COPILOT.name) },
         text = {
@@ -43,9 +48,12 @@ internal fun CopilotDialog(workbench: Workbench) {
                     engine == null -> if (copilot.isBusy) Text(stringResource(R.string.copilot_checking))
                     !engine.isSupported -> Text(stringResource(R.string.copilot_unsupported))
                     !engine.isInstalled -> {
-                        Text(stringResource(R.string.copilot_install_explained, engine.download / 1_000_000))
-                        copilot.progress?.let { progress ->
-                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        val progress = copilot.progress
+                        val size = engine.download / 1_000_000
+                        if (progress == null) {
+                            Text(stringResource(R.string.copilot_install_explained, size))
+                        } else {
+                            Installing(progress, size)
                         }
                     }
                     account == null || copilot.hasEnded -> {
@@ -76,7 +84,9 @@ internal fun CopilotDialog(workbench: Workbench) {
                 }
                 engine == null -> TextAction(R.string.try_again, enabled = isFree) { copilot.check() }
                 !engine.isSupported -> Unit
-                !engine.isInstalled -> TextAction(R.string.install, enabled = isFree) { copilot.install() }
+                !engine.isInstalled -> if (copilot.progress == null) {
+                    TextAction(R.string.install, enabled = isFree) { copilot.install() }
+                }
                 account == null || copilot.hasEnded ->
                     TextAction(R.string.sign_in, enabled = isFree) { copilot.signIn() }
             }
@@ -92,17 +102,43 @@ internal fun CopilotDialog(workbench: Workbench) {
 }
 
 @Composable
+private fun Installing(progress: Float, size: Long) {
+    val colors = LaceTheme.colors
+    val shown by animateFloatAsState(progress, label = "progress")
+    ShiningText(stringResource(R.string.copilot_installing))
+    LinearProgressIndicator(
+        progress = { shown },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        color = colors["textLink.foreground"],
+        trackColor = colors["descriptionForeground"].copy(alpha = 0.25f),
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+    Text(
+        text = stringResource(R.string.megabytes_of, (progress * size).toLong(), size),
+        color = colors["descriptionForeground"],
+        fontSize = 12.sp,
+    )
+}
+
+@Composable
 private fun CodeText(code: DeviceCode) {
+    val colors = LaceTheme.colors
+    val shape = MaterialTheme.shapes.medium
     Text(stringResource(R.string.enter_code_explained))
     SelectionContainer {
         Text(
             text = code.code,
-            modifier = Modifier.fillMaxWidth(),
-            color = LaceTheme.colors["foreground"],
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors["input.background"], shape)
+                .border(1.dp, colors["input.border"], shape)
+                .padding(vertical = 16.dp),
+            color = colors["foreground"],
             fontFamily = FontFamily.Monospace,
             fontSize = 26.sp,
             textAlign = TextAlign.Center,
         )
     }
-    Hint(R.string.enter_code_waiting)
+    ShiningText(stringResource(R.string.enter_code_waiting))
 }

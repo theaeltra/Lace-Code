@@ -72,6 +72,13 @@ class TranscriptTest {
     }
 
     @Test
+    fun aTurnKnowsWhenItBegan() {
+        val event = JSONObject(prompt("Go")).put("n", 1).put("at", 1_700_000_000_000)
+        transcript.apply(listOf(event))
+        assertEquals(1_700_000_000_000, transcript.began)
+    }
+
+    @Test
     fun aForgottenMessageDisappears() {
         val own = """{"kind":"agent","capabilities":{"_meta":{"lace":{"rewind":true}}}}"""
         val end = """{"kind":"turn_end","stop_reason":"end_turn"}"""

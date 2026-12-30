@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +39,7 @@ internal fun TasksDialog(workbench: Workbench, project: Project) {
     }
 
     val close = { tasks.isOpen = false }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.run_task)) },
         text = {
@@ -139,7 +138,7 @@ private fun TaskRow(name: String, command: String, onEdit: (() -> Unit)? = null,
 private fun CommandDialog(tasks: Tasks, old: SavedCommand?, onClose: () -> Unit) {
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
     var command by remember { mutableStateOf(old?.command.orEmpty()) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(if (old == null) R.string.add_command else R.string.edit_command)) },
         text = {

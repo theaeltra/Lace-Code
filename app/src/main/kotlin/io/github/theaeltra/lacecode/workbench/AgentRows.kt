@@ -1,6 +1,7 @@
 package io.github.theaeltra.lacecode.workbench
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -245,13 +246,16 @@ internal fun styled(text: RichText, place: AgentPlace): AnnotatedString {
 @Composable
 internal fun UserRow(message: UserMessage, menu: @Composable () -> Unit = {}) {
     val colors = LaceTheme.colors
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.End,
+    ) {
         Box(Modifier.width(40.dp)) { menu() }
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .background(colors["input.background"], MaterialTheme.shapes.medium)
-                .padding(12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             SelectionContainer { Text(visibleProse(message.text), color = colors["input.foreground"]) }
@@ -280,7 +284,7 @@ internal fun ThoughtRow(thought: AgentText) {
         isOpen = isOpen,
         onToggle = { isOpen = !isOpen },
     )
-    if (isOpen) {
+    AnimatedVisibility(isOpen) {
         SelectionContainer {
             Text(
                 text = visibleProse(thought.text),
@@ -304,7 +308,7 @@ internal fun GroupRow(tools: List<ToolCall>, place: AgentPlace) {
             color = LaceTheme.colors["testing.iconPassed"],
             onToggle = { isOpen = !isOpen },
         )
-        if (isOpen) {
+        AnimatedVisibility(isOpen) {
             Column(Modifier.padding(start = 16.dp)) {
                 for (tool in tools) key(tool.key) { ToolRow(tool, place) }
             }
@@ -328,9 +332,12 @@ internal fun ToolRow(tool: ToolCall, place: AgentPlace) {
         title = toolTitle(tool, place),
         isOpen = isOpen,
         color = LaceTheme.colors[color],
+        isBusy = tool.status == ToolStatus.Running,
         onToggle = { isOpen = !isOpen },
     )
-    if (isOpen) ToolDetails(tool, place, Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp))
+    AnimatedVisibility(isOpen) {
+        ToolDetails(tool, place, Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp))
+    }
 }
 
 @Composable
@@ -340,6 +347,7 @@ internal fun FoldRow(
     title: AnnotatedString,
     isOpen: Boolean,
     color: Color = LaceTheme.colors["icon.foreground"],
+    isBusy: Boolean = false,
     onToggle: () -> Unit,
 ) {
     Row(
@@ -354,7 +362,7 @@ internal fun FoldRow(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(icon, status, color = color)
+        Box(if (isBusy) Modifier.pulsing() else Modifier) { Glyph(icon, status, color = color) }
         Text(
             text = title,
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),

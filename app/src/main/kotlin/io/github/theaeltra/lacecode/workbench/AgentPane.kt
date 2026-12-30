@@ -1,6 +1,7 @@
 package io.github.theaeltra.lacecode.workbench
 
 import android.text.format.DateUtils
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -160,7 +160,7 @@ private fun Header(workbench: Workbench, agents: Agents) {
 
 @Composable
 private fun DeleteDialog(agents: Agents, session: AgentSession, onClose: () -> Unit) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.delete_session_question)) },
         text = { Text(stringResource(R.string.delete_session_explained)) },
@@ -242,6 +242,8 @@ private fun SessionRow(session: AgentSession, onOpen: () -> Unit, onDelete: () -
     }
 }
 
+private const val APPEAR_MS = 220
+
 /** The number of the newest entry that the list has followed. No state, because nothing is drawn from it. */
 private class Followed(var key: Long? = null)
 
@@ -288,22 +290,27 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
         ) {
             if (pending != null) item(key = "pending") { UserRow(UserMessage(-1, pending, emptyList())) }
             items(rows, key = { it.key }, contentType = { it::class }) { row ->
-                when (row) {
-                    is AgentRow.Part -> MessageBlock(row.block, place)
-                    is AgentRow.Group -> GroupRow(row.tools, place)
-                    is AgentRow.Entry -> when (val item = row.item) {
-                        is UserMessage -> UserRow(item) {
-                            if (transcript.canRewind) MessageMenu(agents, session, item, item.key == lastMessage)
-                        }
-                        is AgentText -> ThoughtRow(item)
-                        is ToolCall -> ToolRow(item, place)
-                        is Plan -> PlanRow(item)
-                        is AgentRequest -> RequestRow(agents, session, item, place)
-                        is Note -> NoteRow(item)
-                        is TurnEnd -> TurnEndRow(item)
-                        is Unrecorded -> UnrecordedRow(item)
-                        is Changes -> ChangesRow(agents, session, item) { file ->
-                            workbench.reviewTurn(session, item.turn, file)
+                // A sent message was already there while it was on its way.
+                val isSent = (row as? AgentRow.Entry)?.item is UserMessage
+                val appear = if (isSent) null else tween<Float>(APPEAR_MS)
+                Column(Modifier.animateItem(fadeInSpec = appear, placementSpec = null, fadeOutSpec = null)) {
+                    when (row) {
+                        is AgentRow.Part -> MessageBlock(row.block, place)
+                        is AgentRow.Group -> GroupRow(row.tools, place)
+                        is AgentRow.Entry -> when (val item = row.item) {
+                            is UserMessage -> UserRow(item) {
+                                if (transcript.canRewind) MessageMenu(agents, session, item, item.key == lastMessage)
+                            }
+                            is AgentText -> ThoughtRow(item)
+                            is ToolCall -> ToolRow(item, place)
+                            is Plan -> PlanRow(item)
+                            is AgentRequest -> RequestRow(agents, session, item, place)
+                            is Note -> NoteRow(item)
+                            is TurnEnd -> TurnEndRow(item)
+                            is Unrecorded -> UnrecordedRow(item)
+                            is Changes -> ChangesRow(agents, session, item) { file ->
+                                workbench.reviewTurn(session, item.turn, file)
+                            }
                         }
                     }
                 }
@@ -333,6 +340,7 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
             if (index >= 0) scope.launch { list.animateScrollToItem(index) }
         }
     }
+    WorkingRow(session, workbench.isConnected)
     StatusRow(workbench, agents, session)
     Composer(workbench, project, session) { list.requestScrollToItem(0) }
 }
@@ -510,27 +518,16 @@ private fun Pickers(workbench: Workbench, agents: Agents, session: AgentSession,
     picking?.let { AgentSheet(workbench, agents, session, it) { picking = null } }
 }
 
-/** What the agent is doing, or why it does nothing and what helps. */
+/** How much the conversation has used, or why the agent does nothing and what helps. */
 @Composable
 private fun StatusRow(workbench: Workbench, agents: Agents, session: AgentSession) {
     val transcript = session.transcript
     val colors = LaceTheme.colors
-    if (!session.isLoaded) {
-        if (session.isSending) {
-            Text(
-                text = stringResource(R.string.agent_starts),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = colors["descriptionForeground"],
-                fontSize = 12.sp,
-            )
-        }
-        return
-    }
+    if (!session.isLoaded) return
     val state = if (session.isWaking && transcript.state != AgentState.Ready) AgentState.Starting else transcript.state
     val hasKeys = workbench.services.all.isNotEmpty()
     val text = when (state) {
-        AgentState.Starting -> R.string.agent_starts
-        AgentState.Ready -> if (session.isRunning) R.string.agent_works else null
+        AgentState.Starting, AgentState.Ready -> null
         AgentState.Stopped -> when (transcript.code) {
             "not_reacting" -> R.string.turn_not_reacting
             "ended" -> R.string.turn_agent_ended

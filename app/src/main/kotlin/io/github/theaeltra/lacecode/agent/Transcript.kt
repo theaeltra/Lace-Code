@@ -44,6 +44,10 @@ internal class Transcript {
     var isRunning by mutableStateOf(false)
         private set
 
+    /** When the last turn began, by the clock of the host in milliseconds. */
+    var began by mutableLongStateOf(0)
+        private set
+
     /** Share of the context window that is in use, from 0 to 1. */
     var contextUsed by mutableStateOf<Float?>(null)
         private set
@@ -130,6 +134,7 @@ internal class Transcript {
         tools.clear()
         plan = null
         isRunning = true
+        began = event.optLong("at")
     }
 
     private fun onUpdate(number: Long, update: JSONObject) {

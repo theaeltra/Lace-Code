@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -104,7 +104,7 @@ internal fun Dialogs(workbench: Workbench) {
 
 @Composable
 private fun CloseDialog(editors: Editors, file: OpenFile) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { editors.closing = null },
         title = { Text(stringResource(R.string.save_changes_to, HostText.display(file.path.name))) },
         text = { Text(stringResource(R.string.changes_will_be_lost)) },
@@ -125,7 +125,7 @@ private fun ConflictDialog(question: ConflictQuestion) {
         question.answer.complete(ConflictAnswer(choice, forAll))
         Unit
     }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { answer(ConflictChoice.Stop) },
         title = { Text(stringResource(R.string.item_exists, question.name)) },
         text = {
@@ -151,7 +151,7 @@ private fun ConflictDialog(question: ConflictQuestion) {
 @Composable
 private fun ExportDialog(transfers: Transfers, question: ExportQuestion) {
     var skipIgnored by remember(question) { mutableStateOf(true) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { transfers.question = null },
         title = { Text(stringResource(if (question.isShare) R.string.share_as_zip else R.string.export_as_zip)) },
         text = { CheckRow(R.string.leave_out_ignored, skipIgnored) { skipIgnored = it } },
@@ -170,7 +170,7 @@ private fun KeyRowDialog(workbench: Workbench) {
     var isShown by remember { mutableStateOf(workbench.settings.values[Settings.ShowsKeyRow]) }
     var keys by remember { mutableStateOf(workbench.settings.values[Settings.RowKeys]) }
     val close = { workbench.isKeyRowOpen = false }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.key_row)) },
         text = {
@@ -215,7 +215,7 @@ private fun AgentDialog(workbench: Workbench) {
     var command by remember { mutableStateOf(workbench.settings.values[Settings.TerminalAgent]) }
     var panel by remember { mutableStateOf(workbench.settings.values[Settings.AgentCommand]) }
     val close = { workbench.isAgentOpen = false }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.choose_agent)) },
         text = {
@@ -253,7 +253,7 @@ private fun AgentDialog(workbench: Workbench) {
 private fun CloneDialog(workbench: Workbench) {
     var address by remember { mutableStateOf("") }
     val close = { workbench.isCloneOpen = false }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.clone_repository)) },
         text = {
@@ -278,7 +278,7 @@ private fun TrustDialog(workbench: Workbench, project: Project) {
     val home = workbench.state.home
     val close = { workbench.isTrustOpen = false }
     if (workbench.state.trusts(root)) {
-        AlertDialog(
+        CardDialog(
             onDismissRequest = close,
             title = { Text(stringResource(R.string.folder_is_trusted, project.name)) },
             text = { Text(stringResource(R.string.trusted_help)) },
@@ -294,7 +294,7 @@ private fun TrustDialog(workbench: Workbench, project: Project) {
     }
     val parent = root.parent?.takeIf { home != null && it != home && it.isIn(home) }
     var withParent by remember { mutableStateOf(false) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.trust_question, project.name)) },
         text = {
@@ -317,7 +317,7 @@ private fun TrustDialog(workbench: Workbench, project: Project) {
 
 @Composable
 private fun StopDialog(terminals: Terminals, session: TerminalSession) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { terminals.closing = null },
         title = { Text(stringResource(R.string.stop_program, session.process.orEmpty())) },
         text = { Text(stringResource(R.string.stop_program_help)) },
@@ -328,7 +328,7 @@ private fun StopDialog(terminals: Terminals, session: TerminalSession) {
 
 @Composable
 private fun PasteDialog(workbench: Workbench, session: TerminalSession, text: String) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { session.pasteQuestion = null },
         title = { Text(stringResource(R.string.paste_lines, text.trimEnd().lines().size)) },
         text = {
@@ -372,6 +372,7 @@ internal fun CodeField(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors["input.background"], MaterialTheme.shapes.small)
+            .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
             .padding(12.dp)
             .semantics { contentDescription = description },
         textStyle = TextStyle(
@@ -475,7 +476,7 @@ private fun Fact(label: Int, value: String) {
 
 @Composable
 private fun About(onLicenses: () -> Unit, onClose: () -> Unit) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.app_name)) },
         text = {

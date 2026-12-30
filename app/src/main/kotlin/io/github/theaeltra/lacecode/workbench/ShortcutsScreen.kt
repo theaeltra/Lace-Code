@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,7 +119,7 @@ private fun ShortcutDialog(workbench: Workbench, command: WorkbenchCommand, onCl
         return true
     }
 
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         modifier = Modifier.onPreviewKeyEvent { onKey(it.nativeKeyEvent) },
         title = { Text(stringResource(command.title)) },

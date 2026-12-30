@@ -170,15 +170,15 @@ internal fun TextAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val look = LocalActionLook.current
+    if (look == ActionLook.Main) return PanelButton(label, modifier, enabled, onClick)
     TextButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
         shape = MaterialTheme.shapes.small,
     ) {
-        Text(
-            text = stringResource(label),
-            color = LaceTheme.colors["textLink.foreground"].copy(alpha = if (enabled) 1f else 0.4f),
-        )
+        val color = LaceTheme.colors[if (look == ActionLook.Other) "foreground" else "textLink.foreground"]
+        Text(text = stringResource(label), color = color.copy(alpha = if (enabled) 1f else 0.4f))
     }
 }

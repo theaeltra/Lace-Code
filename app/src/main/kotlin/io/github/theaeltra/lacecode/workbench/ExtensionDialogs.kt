@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -118,7 +117,7 @@ internal fun ExtensionDialogs(host: ExtensionHost) {
 
 @Composable
 private fun ModalMessage(host: ExtensionHost, question: MessageQuestion) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { host.answer(question, null) },
         text = { Text(question.text, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
@@ -144,7 +143,7 @@ private fun PickDialog(host: ExtensionHost, question: PickQuestion) {
             item.label.contains(word, ignoreCase = true) || item.description?.contains(word, ignoreCase = true) == true
         } && !(item.isSeparator && words.isNotBlank())
     }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { host.answer(question, null) },
         title = question.title?.let { { Text(visibleProse(it)) } },
         text = {
@@ -208,7 +207,7 @@ private fun PickRow(item: PickItem, isChosen: Boolean, onClick: () -> Unit) {
 @Composable
 private fun InputDialog(host: ExtensionHost, question: InputQuestion) {
     var value by remember { mutableStateOf(question.value) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { host.answer(question, null) },
         title = question.title?.let { { Text(visibleProse(it)) } },
         text = {
@@ -225,7 +224,7 @@ private fun InputDialog(host: ExtensionHost, question: InputQuestion) {
 
 @Composable
 private fun TextDialog(text: ShownText, onClose: () -> Unit) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(text.title) },
         text = {
@@ -241,13 +240,13 @@ private fun TextDialog(text: ShownText, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextAction(R.string.close, onClick = onClose) },
+        dismissButton = { TextAction(R.string.close, onClick = onClose) },
     )
 }
 
 @Composable
 private fun MenuDialog(host: ExtensionHost, menu: ShownMenu) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { host.menu = null },
         title = { Text(menu.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
@@ -268,7 +267,7 @@ private fun MenuDialog(host: ExtensionHost, menu: ShownMenu) {
                 }
             }
         },
-        confirmButton = { TextAction(R.string.cancel) { host.menu = null } },
+        dismissButton = { TextAction(R.string.cancel) { host.menu = null } },
     )
 }
 
@@ -329,7 +328,7 @@ internal fun StatusRows(host: ExtensionHost, onDone: () -> Unit) {
 @Composable
 internal fun TurnOnDialog(programs: Programs, program: Program) {
     val close = { programs.asking = null }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.turn_on_question, program.manifest.title)) },
         text = {
@@ -352,7 +351,7 @@ internal fun TurnOnDialog(programs: Programs, program: Program) {
 internal fun CloneExtensionDialog(workbench: Workbench) {
     var address by remember { mutableStateOf("") }
     val close = { workbench.isExtensionCloneOpen = false }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.clone_extension)) },
         text = {

@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +59,7 @@ internal fun ServicesDialog(workbench: Workbench) {
     val own = services.all.filter { service ->
         service.id != COPILOT.id && KNOWN_SERVICES.none { it.service.id == service.id }
     }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.api_keys)) },
         text = {
@@ -83,7 +83,7 @@ internal fun ServicesDialog(workbench: Workbench) {
                 Hint(R.string.api_keys_help)
             }
         },
-        confirmButton = { TextAction(R.string.close, onClick = close) },
+        dismissButton = { TextAction(R.string.close, onClick = close) },
     )
 }
 
@@ -143,7 +143,7 @@ private fun ServiceForm(services: ModelServices, service: ModelService, onDone: 
         }
         Unit
     }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onDone,
         title = { Text(known?.service?.name ?: stringResource(R.string.other_service)) },
         text = {
@@ -200,6 +200,7 @@ private fun KeyField(value: String, @StringRes label: Int, onChange: (String) ->
         modifier = Modifier
             .fillMaxWidth()
             .background(colors["input.background"], MaterialTheme.shapes.small)
+            .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
             .padding(12.dp)
             .semantics { contentDescription = description },
         textStyle = TextStyle(
