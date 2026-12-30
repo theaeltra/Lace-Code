@@ -78,10 +78,10 @@ fn error(code: i64, message: impl Into<String>) -> AgentError {
 }
 
 impl Server {
-    pub fn new(peer: Peer, version: &str, store: Store, home: PathBuf) -> Self {
+    pub fn new(peer: Peer, http: Http, version: &str, store: Store, home: PathBuf) -> Self {
         Self(Arc::new(Shared {
             peer,
-            http: Http::new(),
+            http,
             store,
             home,
             version: version.into(),

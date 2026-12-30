@@ -34,7 +34,7 @@ use crate::plugins::Plugins;
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
-use crate::{VERSION, control, files, find, git, lsp};
+use crate::{VERSION, control, copilot, files, find, git, lsp};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
@@ -750,6 +750,22 @@ impl Handler for Methods {
                     Ok(Empty {})
                 })
                 .await
+            }
+            lace_proto::CopilotState::NAME => {
+                files::<lace_proto::CopilotState>(params, move |_| {
+                    Ok(copilot::state(&host.0.paths))
+                })
+                .await
+            }
+            lace_proto::CopilotInstall::NAME => {
+                answer::<lace_proto::CopilotInstall, _>(params, |_| async move {
+                    copilot::install(&host.0.paths, &output, &cancel).await
+                })
+                .await
+            }
+            lace_proto::CopilotRemove::NAME => {
+                files::<lace_proto::CopilotRemove>(params, move |_| copilot::remove(&host.0.paths))
+                    .await
             }
             _ => Err(RpcError::new(ErrorCode::Unsupported, method)),
         }

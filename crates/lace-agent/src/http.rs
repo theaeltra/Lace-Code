@@ -29,6 +29,8 @@ use serde_json::Value;
 use tokio::time::timeout;
 use tower_service::Service;
 
+use crate::copilot::Copilot;
+
 const CONNECT: Duration = Duration::from_secs(20);
 /// A model can think for minutes before it says anything.
 const SILENCE: Duration = Duration::from_secs(300);
@@ -201,6 +203,7 @@ pub struct Http {
     services: Client<Connector<GaiResolver>, Full<Bytes>>,
     /// For addresses that a model chose. Never reaches the own network.
     pages: Client<Connector<Public>, Full<Bytes>>,
+    pub copilot: Copilot,
     /// Lets tests read pages from this phone.
     is_local: bool,
 }
@@ -226,6 +229,7 @@ impl Http {
         Self {
             services: builder().build(connector(HttpConnector::new())),
             pages: builder().build(connector(HttpConnector::new_with_resolver(Public))),
+            copilot: Copilot::default(),
             is_local: false,
         }
     }
@@ -324,6 +328,11 @@ impl Http {
             answer: self.send(call).await?,
             lines: Lines::default(),
         })
+    }
+
+    /// Gets something large, piece by piece.
+    pub async fn download(&self, call: Call) -> Result<Download, ApiError> {
+        Ok(Download(self.send(call).await?))
     }
 
     async fn send(&self, call: Call) -> Result<Response<Incoming>, ApiError> {
@@ -479,6 +488,19 @@ fn causes(error: &dyn std::error::Error) -> String {
         cause = error.source();
     }
     text
+}
+
+pub struct Download(Response<Incoming>);
+
+impl Download {
+    /// Whether this is only the part that was asked for.
+    pub fn is_rest(&self) -> bool {
+        self.0.status() == StatusCode::PARTIAL_CONTENT
+    }
+
+    pub async fn next(&mut self) -> Result<Option<Bytes>, ApiError> {
+        next_part(&mut self.0).await
+    }
 }
 
 pub struct Events {

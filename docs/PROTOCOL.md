@@ -147,6 +147,7 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 | Extensions with a program | `plugin.list`, `plugin.install`, `plugin.link`, `plugin.clone`, `plugin.remove` |
 | Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
 | Agents, earlier messages | `agent.rewind` |
+| GitHub Copilot | `copilot.state`, `copilot.install`, `copilot.remove` |
 
 ### Rules by area
 
@@ -186,6 +187,8 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 - **`agent.original`** sends the content of a changed or deleted file from before the turn.
 - **`agent.revert`** puts files back, but only those that are still as the turn left them. Others are reported as `conflict`. The current content goes to the trash first, and its id is returned for undo.
 - **A running turn** keeps the host alive without an app.
+- **`copilot.install`** downloads GitHub's official engine for Copilot and the few system files it needs, about 112 MB, only when the user asks for it. Both downloads have a fixed address and SHA-512. Its output is one JSON object per line, `{done, total}` in bytes. A failed or cancelled download leaves nothing behind. `copilot.state` tells whether this system is supported (`unsupported` otherwise, so far only Android on arm64 is) and whether the engine is installed, and `copilot.remove` deletes it with everything it stored.
+- **Copilot** is a service of the built-in agent with `wire: "copilot"`. Its `key` is the access token of the user's own sign-in, which the app gets and renews. The agent runs the engine without its tools, instructions, and MCP servers, so every action goes through the built-in agent's own tools and permission requests. The engine reaches only GitHub's addresses.
 - **`lsp.find`** tells which of the given programs are installed.
 - **`lsp.run`** is one language server for as long as the request lasts. Input and output are one JSON message per line, at most 32 MB each. The host adds and removes the `Content-Length` framing and does not look at the content, because the app is the LSP client. The answer comes when the server has ended: its exit code or signal, and the last words of its error output. A missing program is `tool_missing`. The end of the input, a cancel, or a lost connection ends the server and its child processes.
 - **`lsp.rest`** ends the servers of this connection after the given number of seconds, unless it is called again without one. The app calls it when it leaves the screen, because Android may freeze the app and its timers. A server that ended this way says `rested`.

@@ -42,7 +42,7 @@ impl App {
         let (server_output, input) = duplex(1 << 20);
         let store = Store::new(home.path().join("conversations")).unwrap();
         let own = Peer::new(server_output);
-        let server = Server::new(own.clone(), "1", store, home.path().into());
+        let server = Server::new(own.clone(), Http::new(), "1", store, home.path().into());
         tokio::spawn(async move {
             own.read(server_input, |incoming| server.receive(incoming))
                 .await;

@@ -4,7 +4,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
+};
 use tokio::sync::{mpsc, oneshot};
 
 /// An agent that sends more in one line is broken.
@@ -39,13 +41,22 @@ pub enum Incoming {
 
 type Then = Box<dyn FnOnce(Result<Value, AgentError>) + Send>;
 
-/// The other end of an agent's input and output: JSON-RPC, one message per
-/// line. Messages are passed on as they are, because the protocol grows faster
+/// How one message is told from the next.
+#[derive(Clone, Copy)]
+enum Framing {
+    Lines,
+    /// Each message follows its length, as in the Language Server Protocol.
+    Lengths,
+}
+
+/// The other end of an agent's input and output: JSON-RPC, usually one message
+/// per line. Messages are passed on as they are, because the protocol grows faster
 /// than Lace does.
 #[derive(Clone)]
 pub struct Peer(Arc<Shared>);
 
 struct Shared {
+    framing: Framing,
     queue: mpsc::UnboundedSender<Vec<u8>>,
     /// `None` once the agent has ended.
     pending: Mutex<Option<HashMap<i64, Then>>>,
@@ -53,7 +64,15 @@ struct Shared {
 }
 
 impl Peer {
-    pub fn new(mut stdin: impl AsyncWrite + Send + Unpin + 'static) -> Self {
+    pub fn new(stdin: impl AsyncWrite + Send + Unpin + 'static) -> Self {
+        Self::with(stdin, Framing::Lines)
+    }
+
+    pub fn with_lengths(stdin: impl AsyncWrite + Send + Unpin + 'static) -> Self {
+        Self::with(stdin, Framing::Lengths)
+    }
+
+    fn with(mut stdin: impl AsyncWrite + Send + Unpin + 'static, framing: Framing) -> Self {
         let (queue, mut lines) = mpsc::unbounded_channel::<Vec<u8>>();
         tokio::spawn(async move {
             while let Some(line) = lines.recv().await {
@@ -63,6 +82,7 @@ impl Peer {
             }
         });
         Self(Arc::new(Shared {
+            framing,
             queue,
             pending: Mutex::new(Some(HashMap::new())),
             next: AtomicI64::new(1),
@@ -119,9 +139,12 @@ impl Peer {
     }
 
     fn write(&self, message: &Value) {
-        let mut line = message.to_string().into_bytes();
-        line.push(b'\n');
-        let _ = self.0.queue.send(line);
+        let text = message.to_string();
+        let message = match self.0.framing {
+            Framing::Lines => text + "\n",
+            Framing::Lengths => format!("Content-Length: {}\r\n\r\n{text}", text.len()),
+        };
+        let _ = self.0.queue.send(message.into_bytes());
     }
 
     /// Handles the agent's messages one after the other until its output ends.
@@ -130,7 +153,11 @@ impl Peer {
         let mut line = Vec::new();
         loop {
             line.clear();
-            match next_line(&mut stdout, &mut line).await {
+            let next = match self.0.framing {
+                Framing::Lines => next_line(&mut stdout, &mut line).await,
+                Framing::Lengths => next_block(&mut stdout, &mut line).await,
+            };
+            match next {
                 Ok(true) => {}
                 Ok(false) => return,
                 Err(error) => {
@@ -198,6 +225,34 @@ async fn next_line(from: &mut (impl AsyncBufRead + Unpin), line: &mut Vec<u8>) -
             return Err(io::Error::other("a message of the agent is too large"));
         }
     }
+}
+
+async fn next_block(
+    from: &mut (impl AsyncBufRead + Unpin),
+    block: &mut Vec<u8>,
+) -> io::Result<bool> {
+    let mut length = None;
+    loop {
+        block.clear();
+        if !next_line(from, block).await? {
+            return Ok(false);
+        }
+        let line = String::from_utf8_lossy(block);
+        let line = line.trim();
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().ok();
+        }
+        if line.is_empty() && length.is_some() {
+            break;
+        }
+    }
+    let length = length.filter(|length| *length <= MAX_LINE);
+    let length = length.ok_or_else(|| io::Error::other("a message is too large"))?;
+    block.resize(length, 0);
+    from.read_exact(block).await?;
+    Ok(true)
 }
 
 enum Line {
@@ -277,6 +332,30 @@ mod tests {
             seen,
             ["a", "noise plain text", "7 b 1", "Ok(Number(5))", "c"]
         );
+    }
+
+    #[tokio::test]
+    async fn messages_can_come_with_their_length() {
+        let (theirs, ours) = tokio::io::duplex(1 << 16);
+        let (stdout, stdin) = tokio::io::split(ours);
+        let peer = Peer::with_lengths(stdin);
+        let (from, to) = tokio::io::split(theirs);
+        let other = Peer::with_lengths(to);
+        let answering = other.clone();
+        tokio::spawn(async move {
+            other
+                .read(from, |incoming| {
+                    if let Incoming::Request { id, params, .. } = incoming {
+                        answering.answer(&id, &params);
+                    }
+                })
+                .await;
+        });
+        let reading = peer.clone();
+        tokio::spawn(async move { reading.read(stdout, |_| {}).await });
+        for text in ["two\nlines", "ä\r\n\r\n€"] {
+            assert_eq!(peer.call("echo", json!([text])).await, Ok(json!([text])));
+        }
     }
 
     #[tokio::test]

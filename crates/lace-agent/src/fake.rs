@@ -25,7 +25,7 @@ pub struct Asked {
 pub struct Answer {
     status: u16,
     headers: String,
-    body: String,
+    body: Vec<u8>,
     /// Says nothing more, but keeps the connection open.
     hangs: bool,
 }
@@ -35,7 +35,8 @@ pub fn events(events: &[Value]) -> Answer {
     let body = events
         .iter()
         .map(|event| format!("data: {event}\n\n"))
-        .collect();
+        .collect::<String>()
+        .into();
     Answer {
         status: 200,
         headers: String::new(),
@@ -48,13 +49,17 @@ pub fn answer(status: u16, headers: &str, body: Value) -> Answer {
     Answer {
         status,
         headers: headers.into(),
-        body: body.to_string(),
+        body: body.to_string().into(),
         hangs: false,
     }
 }
 
 /// A page of the web.
 pub fn page(status: u16, headers: &str, body: &str) -> Answer {
+    bytes(status, headers, body.as_bytes())
+}
+
+pub fn bytes(status: u16, headers: &str, body: &[u8]) -> Answer {
     Answer {
         status,
         headers: headers.into(),
@@ -141,7 +146,7 @@ impl Fake {
             answer.status, answer.headers
         );
         stream.write_all(head.as_bytes()).await.unwrap();
-        stream.write_all(answer.body.as_bytes()).await.unwrap();
+        stream.write_all(&answer.body).await.unwrap();
         stream.flush().await.unwrap();
         if answer.hangs {
             tokio::time::sleep(Duration::from_secs(60)).await;

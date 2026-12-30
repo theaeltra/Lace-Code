@@ -18,6 +18,8 @@ pub enum Wire {
     Claude,
     Responses,
     Completions,
+    /// The key is a token of GitHub, and the address is not used.
+    Copilot,
 }
 
 /// Turns the events of a stream into an answer.
@@ -68,6 +70,10 @@ impl Service {
     }
 
     pub async fn models(&self, http: &Http) -> Result<Vec<Model>, ApiError> {
+        if self.wire == Wire::Copilot {
+            let found = http.copilot.models(&self.key).await;
+            return found.map_err(|error| self.hide(error));
+        }
         let path = match self.wire {
             Wire::Claude => "models?limit=1000",
             _ => "models",
@@ -149,6 +155,7 @@ impl Service {
             Wire::Claude => claude::request(ask, &author),
             Wire::Responses => responses::request(ask, &author),
             Wire::Completions => completions::request(ask, &author),
+            Wire::Copilot => unreachable!("Copilot's engine makes the requests"),
         }
     }
 
@@ -159,6 +166,7 @@ impl Service {
         ask: &Ask<'_>,
         show: &mut (dyn FnMut(Delta) + Send),
     ) -> Result<Reply, ApiError> {
+        let author = self.author(ask.model);
         let (path, mut reader): (_, Box<dyn Reader>) = match self.wire {
             Wire::Claude => ("messages", Box::<claude::Claude>::default()),
             Wire::Responses => ("responses", Box::<responses::Responses>::default()),
@@ -166,6 +174,10 @@ impl Service {
                 "chat/completions",
                 Box::<completions::Completions>::default(),
             ),
+            Wire::Copilot => {
+                let asked = http.copilot.ask(&self.key, author, ask, show).await;
+                return asked.map_err(|error| self.hide(error));
+            }
         };
         let read = async {
             let mut events = http.events(self.call(path, Some(self.body(ask)))).await?;
@@ -182,7 +194,7 @@ impl Service {
         };
         read.await.map_err(|error| self.hide(error))?;
         let mut reply = reader.finish();
-        reply.author = self.author(ask.model);
+        reply.author = author;
         Ok(reply)
     }
 }
