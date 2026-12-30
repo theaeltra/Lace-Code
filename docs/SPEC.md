@@ -123,7 +123,8 @@ When two goals conflict, the higher one wins.
 | AGT-9 | Model, mode, and slash commands come from the agent itself. | 5 |
 | AGT-10 | Other agents keep their own sign-in. Lace never reads or stores their credentials. | 5 |
 | AGT-11 | A built-in agent works without installing another one. It talks to Claude, Gemini, OpenAI, or a compatible service with the user's own API key. | 5 |
-| AGT-12 | The user's API keys are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
+| AGT-12 | The user's API keys, and the sign-in for GitHub Copilot, are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
+| AGT-13 | GitHub Copilot can be used as a service of the built-in agent, only through GitHub's official SDK runtime and the user's own sign-in to Lace Code's GitHub App. The runtime is downloaded on request and can be removed. | 9 |
 
 ### Appearance, extensions, language features
 

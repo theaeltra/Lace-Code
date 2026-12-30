@@ -189,6 +189,10 @@ class AgentsTest {
     private var command = "my agent 'a b'"
     private var keys: JSONObject? = null
 
+    /** Whether a turn was running each time the keys could be renewed. */
+    private val renewals = mutableListOf<Boolean>()
+    private var isRenewed = false
+
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
     @After
@@ -197,7 +201,24 @@ class AgentsTest {
     private fun run(test: suspend Setup.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val editors = Editors(scope, files, storage, notices, disk) { bytes, _ -> FakeText(bytes) }
-        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { command }, { opened += it }) { keys }
+        lateinit var agents: Agents
+        agents = Agents(
+            scope,
+            host,
+            root,
+            files,
+            editors,
+            notices,
+            isTrusted = { isTrusted },
+            command = { command },
+            openTerminal = { opened += it },
+            secret = { keys },
+            renewKeys = { isRunning ->
+                renewals += isRunning
+                if (isRenewed) agents.onKeysRenewed()
+                isRenewed = false
+            },
+        )
         try {
             editors.restore(storage.session())
             Setup(scope, agents, editors).test()
@@ -621,6 +642,47 @@ class AgentsTest {
         agents.onKeysChanged()
         until { session.transcript.code == "auth_required" && !session.isWaking }
         assertEquals(false, host.hasKeys)
+    }
+
+    @Test
+    fun renewedKeysReachTheAgentBeforeTheMessage() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.send(session)
+        until { host.prompts == listOf("Hello") && !session.isSending }
+        host.event(session.id, END)
+        until { !session.isRunning }
+        host.calls.clear()
+        isRenewed = true
+        session.draft = TextFieldValue("Again")
+        agents.send(session)
+        until { host.prompts == listOf("Hello", "Again") }
+        assertEquals(listOf("stop ${session.id}", "authenticate key"), host.calls)
+        assertEquals(listOf(false, false), renewals)
+    }
+
+    @Test
+    fun aRefusedKeyIsHandedOverAgain() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.send(session)
+        until { session.isRunning && !session.isSending }
+        host.calls.clear()
+        host.event(session.id, """{"kind": "turn_end", "error": {"code": "auth_required", "message": "no"}}""")
+        until { !session.isRunning }
+        session.draft = TextFieldValue("Again")
+        agents.send(session)
+        until { host.prompts == listOf("Hello", "Again") }
+        assertEquals(listOf("stop ${session.id}", "authenticate key"), host.calls)
+    }
+
+    @Test
+    fun otherAgentsKeepTheirOwnKeys() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        type(session, "hello")
+        until { host.prompts == listOf("hello") }
+        assertTrue(renewals.isEmpty())
     }
 
     @Test

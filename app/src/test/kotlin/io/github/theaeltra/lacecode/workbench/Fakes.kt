@@ -16,6 +16,7 @@ import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.Moved
 import io.github.theaeltra.lacecode.host.OnConflict
 import java.io.InputStream
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -344,5 +345,20 @@ internal class FakeFiles : HostFiles {
         check()
         sink(ByteArray(1))
         return 0
+    }
+}
+
+/** Not a cipher, but the content is not readable, and another key cannot open it. */
+internal class FakeSeal(private val key: Int) : Seal {
+    var isBroken = false
+
+    override fun close(content: ByteArray): ByteArray {
+        if (isBroken) throw GeneralSecurityException()
+        return byteArrayOf(key.toByte()) + content.map { (it.toInt() xor key).toByte() }
+    }
+
+    override fun open(sealed: ByteArray): ByteArray {
+        if (sealed[0] != key.toByte()) throw GeneralSecurityException()
+        return ByteArray(sealed.size - 1) { (sealed[it + 1].toInt() xor key).toByte() }
     }
 }

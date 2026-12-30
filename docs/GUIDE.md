@@ -55,6 +55,7 @@ Source Control shows changes, stages files or single changes, commits, and syncs
 ✦ opens the chat with an AI agent. Below the input you choose the agent, the model, and the mode.
 
 - **Lace** is built in. It needs an API key of Claude, OpenAI, Gemini, OpenRouter, DeepSeek, Groq, xAI, or a compatible service. The key is stored encrypted on the phone. The provider bills your account.
+- **GitHub Copilot** works with Lace's agent as well, through your own Copilot plan. Choose it in the list of services. It needs GitHub's own program, which Lace Code downloads once (112 MB) after you agree. Then you sign in on GitHub's page with a code. Every message counts towards your plan. If a company or school gives you Copilot, its rules apply. The same dialog signs you out and removes the program.
 - **OpenCode** and **Gemini CLI** are programs in Termux with their own sign-in.
 
 With Lace you can also:

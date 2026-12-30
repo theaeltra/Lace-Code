@@ -19,6 +19,18 @@ class ModelServiceTest {
     }
 
     @Test
+    fun theAgentDoesNotLearnHowToRenewASignIn() {
+        val services = listOf(
+            COPILOT.copy(key = "ghu-now", refresh = "ghr-next", expires = 1_800_000_000_000, account = "me"),
+        )
+        assertEquals(services, servicesOf(JSONObject(storedOf(services).toString())))
+        val given = secretOf(services).getJSONArray("services").getJSONObject(0)
+        assertEquals("ghu-now", given.getString("key"))
+        assertEquals(setOf("id", "name", "wire", "url", "key"), given.keys().asSequence().toSet())
+        assertFalse(services.toString().contains("ghu-") || services.toString().contains("ghr-"))
+    }
+
+    @Test
     fun aKeyOnlyGoesOverAnEncryptedConnection() {
         assertEquals("https://a.example/v1", serviceAddress(" https://a.example/v1/ "))
         assertEquals("http://127.0.0.1:8080/v1", serviceAddress("http://127.0.0.1:8080/v1"))

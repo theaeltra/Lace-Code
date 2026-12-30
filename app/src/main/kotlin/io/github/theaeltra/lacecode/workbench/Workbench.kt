@@ -18,6 +18,7 @@ import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.GitHubSite
 import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
@@ -124,6 +125,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isKeyRowOpen by mutableStateOf(false)
     var isAgentOpen by mutableStateOf(false)
     var isKeysOpen by mutableStateOf(false)
+    var isCopilotOpen by mutableStateOf(false)
 
     /** The service whose key is being entered. */
     var editedService by mutableStateOf<ModelService?>(null)
@@ -132,6 +134,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     val services = ModelServices(scope, disk, File(context.filesDir, "services"), KeystoreSeal()) {
         project?.agents?.onKeysChanged()
     }
+
+    val copilot = CopilotAccount(
+        scope = scope,
+        services = services,
+        github = GitHubSite(),
+        host = host.copilot,
+        io = Dispatchers.IO,
+        onInstalled = { project?.agents?.onKeysChanged() },
+        onRenewed = { project?.agents?.onKeysRenewed() },
+    )
 
     val settings =
         UserSettings(scope, disk, File(context.filesDir, "settings.json"), notices) { onSettingsChanged() }
@@ -479,6 +491,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.languages,
             panelAgent = { settings.values[Settings.AgentCommand] },
             agentKeys = services::secret,
+            renewAgentKeys = copilot::renew,
             isTrusted = { state.trusts(root) },
             isConnected = { isConnected },
             settings = { settings.values },
@@ -1367,7 +1380,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
         copyText(path.relativeTo(root))
     }
 
-    private fun copyText(text: String) {
+    fun copyText(text: String) {
         putOnClipboard(text)
         notices.show(Message(R.string.copied, text))
     }

@@ -10,14 +10,21 @@ internal data class ModelService(
     /** Has no slash, because the agent names a model by the service and its own id. */
     val id: String,
     val name: String,
-    /** The interface that the service speaks: claude, responses, or completions. */
+    /** The interface that the service speaks: claude, responses, completions, or copilot. */
     val wire: String,
     /** Has no slash at the end. */
     val url: String,
     val key: String? = null,
     /** Offered when the service has no list of its models. */
     val model: String? = null,
+    /** For a service with a sign-in: gets the next [key]. It works once, and only this app may have it. */
+    val refresh: String? = null,
+    /** When [key] ends, in milliseconds since 1970. */
+    val expires: Long? = null,
+    /** Who signed in. */
+    val account: String? = null,
 ) {
+    /** What the agent may know. */
     fun json(): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
@@ -29,6 +36,9 @@ internal data class ModelService(
     /** Without the key, so that it cannot end up in a log. */
     override fun toString() = "ModelService($id, $url)"
 }
+
+/** The user signs in here instead of entering a key. The agent reaches it through GitHub's own program. */
+internal val COPILOT = ModelService("copilot", "GitHub Copilot", "copilot", "https://github.com")
 
 /** The user only adds the key to these. [keyPage] is where the provider hands it out. */
 internal class KnownService(val service: ModelService, val keyPage: String)
@@ -72,12 +82,24 @@ internal fun servicesOf(json: JSONObject): List<ModelService> = json.objects("se
         url = it.getString("url"),
         key = it.text("key"),
         model = it.text("model"),
+        refresh = it.text("refresh"),
+        expires = it.optLong("expires").takeIf { time -> time > 0 },
+        account = it.text("account"),
     )
 }
 
-/** What the built-in agent takes when it signs in, and what is stored encrypted. */
-internal fun secretOf(services: List<ModelService>): JSONObject =
-    JSONObject().put("services", JSONArray().also { array -> services.forEach { array.put(it.json()) } })
+/** What the built-in agent takes when it signs in. */
+internal fun secretOf(services: List<ModelService>): JSONObject = listed(services.map { it.json() })
+
+/** What is stored encrypted. */
+internal fun storedOf(services: List<ModelService>): JSONObject = listed(
+    services.map {
+        it.json().putOpt("refresh", it.refresh).putOpt("expires", it.expires).putOpt("account", it.account)
+    },
+)
+
+private fun listed(services: List<JSONObject>) =
+    JSONObject().put("services", JSONArray().also { array -> services.forEach(array::put) })
 
 /** The address as the agent needs it, or null when a key must not be sent there. */
 internal fun serviceAddress(text: String): String? {

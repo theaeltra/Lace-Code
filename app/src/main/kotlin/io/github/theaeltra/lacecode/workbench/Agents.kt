@@ -20,6 +20,7 @@ import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.Question
 import io.github.theaeltra.lacecode.agent.SignIn
 import io.github.theaeltra.lacecode.agent.Transcript
+import io.github.theaeltra.lacecode.agent.TurnEnd
 import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.promptOf
 import io.github.theaeltra.lacecode.agent.secretOf
@@ -156,6 +157,8 @@ internal class Agents(
     private val openTerminal: (String) -> Unit,
     /** The keys for the built-in agent. Null when there are none. */
     private val secret: suspend () -> JSONObject? = { null },
+    /** Renews keys that end soon. Learns whether a turn runs, which still needs the old ones. */
+    private val renewKeys: suspend (Boolean) -> Unit = {},
 ) {
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
@@ -399,6 +402,7 @@ internal class Agents(
     private suspend fun makeReady(session: AgentSession): Boolean {
         session.isWaking = true
         try {
+            if (session.isBuiltIn) renewKeys(sessions.any { it.isBuiltIn && it.isRunning })
             return wake(session)
         } finally {
             session.isWaking = false
@@ -437,6 +441,11 @@ internal class Agents(
             else -> agents.resume(session.id)
         }
         if (session.isBuiltIn) hasOldKeys = false
+    }
+
+    /** The next message starts the agent with the new keys. */
+    fun onKeysRenewed() {
+        hasOldKeys = true
     }
 
     /** The user changed the keys of the built-in agent. */
@@ -630,6 +639,9 @@ internal class Agents(
         session.transcript.apply(events)
         session.changes.value += events.count { it.optString("kind") == "state" }
         if (wasRunning && !session.transcript.isRunning) {
+            // The agent may have been started before the keys were renewed.
+            val end = session.transcript.items.lastOrNull() as? TurnEnd
+            if (session.isBuiltIn && end?.reason == "auth_required") hasOldKeys = true
             editors.check(null)
             refresh()
         }

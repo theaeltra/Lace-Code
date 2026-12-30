@@ -50,6 +50,7 @@ class HostClient(private val context: Context) {
     internal val agents: HostAgents = RemoteAgents(::ready)
     internal val languages: HostLanguages = RemoteLanguages(::ready)
     internal val plugins: HostPlugins = RemotePlugins(::ready)
+    internal val copilot: HostCopilot = RemoteCopilot(::ready)
     internal val textSearch: HostTextSearch = RemoteTextSearch(::ready)
 
     private var connection: HostConnection? = null

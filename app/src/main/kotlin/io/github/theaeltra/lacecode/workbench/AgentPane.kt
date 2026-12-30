@@ -62,6 +62,7 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.AgentRequest
 import io.github.theaeltra.lacecode.agent.AgentState
 import io.github.theaeltra.lacecode.agent.AgentText
+import io.github.theaeltra.lacecode.agent.COPILOT
 import io.github.theaeltra.lacecode.agent.Changes
 import io.github.theaeltra.lacecode.agent.FileContext
 import io.github.theaeltra.lacecode.agent.KNOWN_SERVICES
@@ -357,7 +358,7 @@ private fun MessageMenu(agents: Agents, session: AgentSession, message: UserMess
     }
 }
 
-/** The built-in agent can do nothing without a key, so the first step is to enter one. */
+/** The built-in agent can do nothing without a service, so the first step is to choose one. */
 @Composable
 private fun ServiceChoice(workbench: Workbench) {
     val colors = LaceTheme.colors
@@ -375,25 +376,32 @@ private fun ServiceChoice(workbench: Workbench) {
             color = colors["descriptionForeground"],
             fontSize = 12.sp,
         )
+        ServiceRow(COPILOT.name, stringResource(R.string.copilot_short)) { workbench.isCopilotOpen = true }
         for (known in KNOWN_SERVICES) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(role = Role.Button) { workbench.editedService = known.service }
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(known.service.name, color = colors["foreground"])
-                    Text(known.keyPage, color = colors["descriptionForeground"], fontSize = 12.sp)
-                }
-                Glyph(Codicon.ChevronRight, size = 12.dp, color = colors["descriptionForeground"])
-            }
+            ServiceRow(known.service.name, known.keyPage) { workbench.editedService = known.service }
         }
         TextAction(R.string.add_service) { workbench.editedService = newService() }
         TextAction(R.string.use_other_agent) { workbench.isAgentOpen = true }
+    }
+}
+
+@Composable
+private fun ServiceRow(name: String, detail: String, onOpen: () -> Unit) {
+    val colors = LaceTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = colors["foreground"])
+            Text(detail, color = colors["descriptionForeground"], fontSize = 12.sp)
+        }
+        Glyph(Codicon.ChevronRight, size = 12.dp, color = colors["descriptionForeground"])
     }
 }
 
