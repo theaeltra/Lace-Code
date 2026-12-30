@@ -110,14 +110,20 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 ├──────────────────────────────┤
 │ lib.rs ×   14–20 ×           │  context chips
 │ Ask anything, @ for files    │
-│ + OpenCode ▾ model ▾ mode ▾ ■│  ■ stop, ➤ send
+│ + Lace ▾ model ▾ mode ▾     ■│  ■ stop, ➤ send
 └──────────────────────────────┘
 ```
 
+- Lace's own agent is the first choice. Without an API key, the empty chat lists the services to choose from, and a tap opens the form for the key. Models are listed as soon as a key is stored, so a wrong key shows before the first message.
 - An empty chat shows suggestions. They fill the input and do not send.
+- Model and mode open a sheet from the bottom. The model sheet has the last used models on top, a search when the list is long, and the effort. The mode sheet explains each mode. The agent can only be chosen before the first message, so its name leaves the row after that.
+- A sent message has a menu with "Edit message", and "Send again" for the last one. Both remove what came after it from the chat, and only once the new message is sent. Files stay as they are, and the line above the input says so.
+- Finished steps that only read or search share one row, which opens on tap.
+- The list of sessions shows the agent and the time, and has a search when it is long.
+- The status line shows how full the context is and how many tokens the session has used, if the agent reports them.
 - A sent message appears at once, also while the agent still starts. If it does not arrive, its text returns to the input.
 - If the host in Termux is older than the app, a banner says so and offers the update. It names what the update closes.
-- Lace's own agent needs an API key. The chat has a button for it when the key is missing or refused. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
+- When a service refuses the key, the chat has a button to change it. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
 - Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
 - Show the full command. Long ones scroll, and are never cut without a sign.
 - Text streams in without moving what the user is reading. Follow the end only if the user is at the end.

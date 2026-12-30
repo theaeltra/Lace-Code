@@ -54,8 +54,15 @@ Source Control shows changes, stages files or single changes, commits, and syncs
 
 ✦ opens the chat with an AI agent. Below the input you choose the agent, the model, and the mode.
 
+- **Lace** is built in. It needs an API key of Claude, OpenAI, Gemini, OpenRouter, DeepSeek, Groq, xAI, or a compatible service. The key is stored encrypted on the phone. The provider bills your account.
 - **OpenCode** and **Gemini CLI** are programs in Termux with their own sign-in.
-- **Lace** is built in and needs an API key of Claude, OpenAI, Gemini, or a compatible service. The key is stored encrypted on the phone. The provider bills your account.
+
+With Lace you can also:
+
+- **Edit or resend a message** with the menu beside it. The chat goes on from there. Files stay as they are.
+- **Let it read a web page** by giving it the address. It asks before it opens a site.
+- **Use commands:** `/init` writes an `AGENTS.md` for the project, `/review` looks at your uncommitted changes, `/compact` shortens a long chat. Your own commands are Markdown files in `.lace/commands` of the project or in `~/.config/lace-code/commands`. `deploy.md` becomes `/deploy`, and `$ARGUMENTS` stands for the text after it.
+- **Give it rules** in `AGENTS.md` of the project, and in `~/.config/lace-code/AGENTS.md` for all projects.
 
 An agent has full access to Termux. It asks before some actions, but that is no safe barrier. After a turn, **Changed during this turn** lists the files, and you can take changes back one by one.
 

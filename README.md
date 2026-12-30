@@ -32,7 +32,7 @@ The editor and the terminal are native views, not a web page inside an app.
 | **Terminal** | Several terminals that keep running while the app is closed, as long as Termux runs, plus tasks from `.vscode/tasks.json` |
 | **Git** | Staging of files or single changes, commits, branches, sync, clone, and change marks in the editor |
 | **Language support** | Completion, problems, Go to Definition, rename, formatting, and quick fixes through language servers |
-| **AI agents** | Chat with OpenCode, Gemini CLI, or the built-in agent with your own API key, and review or revert the changed files after each turn |
+| **AI agents** | Chat with the built-in agent and your own API key, or with OpenCode or Gemini CLI, and review or revert the changed files after each turn |
 | **Customization** | Color themes, icon themes, and snippets from [Open VSX](https://open-vsx.org), a settings screen, `settings.json`, and custom shortcuts |
 | **Extensions** | Extensions written in JavaScript with a supported part of the VS Code API |
 

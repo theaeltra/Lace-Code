@@ -113,7 +113,7 @@ When two goals conflict, the higher one wins.
 | ID | Requirement | P |
 |---|---|---|
 | AGT-1 | Agent TUIs work in the terminal, with one tap to open one in the project. | 3 |
-| AGT-2 | A native Agent panel talks to any ACP agent. OpenCode is first. | 5 |
+| AGT-2 | A native Agent panel talks to any ACP agent. Lace's own agent is the first choice, and others can be chosen. | 5 |
 | AGT-3 | Send context by touch: current file, selection, problem, terminal output, image, `@file`. | 5 |
 | AGT-4 | Show the plan, tool calls, and commands while they run. Stop is always visible. | 5 |
 | AGT-5 | Permission requests show the exact command or diff, and never disappear by accident. | 5 |
@@ -170,5 +170,5 @@ Phases 0 to 3: open a Termux project with a tap, manage and import files, edit s
 |---|---|
 | License | MIT |
 | Order after 0.1 | Git and search (Phase 4), then the agent panel (Phase 5) |
-| Built-in agent | Yes, with the user's own API key, next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
+| Built-in agent | Yes, with the user's own API key, as the first choice next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
 | VS Code extensions with JavaScript | First not planned, then chosen in Phase 8 as the form of all plugins. ESLint, Prettier, and Git tools come first. |
