@@ -8,7 +8,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Names Lace Code at GitHub. It is no secret. */
-private const val CLIENT_ID = "Iv23lizix5RzVtdtYf80"
+private const val CLIENT_ID = "Iv23lio5PAh5NaQNLwDS"
 
 private const val DEVICE_PAGE = "https://github.com/login/device"
 

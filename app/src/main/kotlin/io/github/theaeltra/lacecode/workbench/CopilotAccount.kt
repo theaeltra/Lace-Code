@@ -172,7 +172,8 @@ internal class CopilotAccount(
         if (account != service) return
         when (answer) {
             is TokenAnswer.Tokens -> if (services.save(service.with(answer), isQuiet = true)) onRenewed()
-            TokenAnswer.Refused("bad_refresh_token") -> services.save(service.copy(refresh = null), isQuiet = true)
+            is TokenAnswer.Refused ->
+                if (answer.reason in ENDED) services.save(service.copy(refresh = null), isQuiet = true)
             else -> Unit
         }
     }
@@ -182,6 +183,9 @@ internal class CopilotAccount(
 
     private companion object {
         const val SLOWER_MS = 5_000L
+
+        /** The second one is the answer to a sign-in with an app that Lace Code no longer uses. */
+        val ENDED = setOf("bad_refresh_token", "incorrect_client_credentials")
 
         /** A token lasts eight hours. */
         const val EARLY_MS = 4 * 60 * 60 * 1000L

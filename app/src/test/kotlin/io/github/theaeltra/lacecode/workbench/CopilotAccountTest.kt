@@ -239,6 +239,15 @@ class CopilotAccountTest {
     }
 
     @Test
+    fun aSignInWithAnEarlierAppHasEnded() = run {
+        signedIn()
+        time += 9 * HOUR
+        github.answer(TokenAnswer.Refused("incorrect_client_credentials"))
+        copilot.renew(isRunning = false)
+        assertTrue(copilot.hasEnded)
+    }
+
+    @Test
     fun signingOutWinsOverARenewal() = run {
         signedIn()
         time += 5 * HOUR
