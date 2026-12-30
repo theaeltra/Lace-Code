@@ -127,6 +127,7 @@ When two goals conflict, the higher one wins.
 | AGT-12 | The user's API keys, and the sign-in for GitHub Copilot, are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
 | AGT-13 | GitHub Copilot can be used as a service of the built-in agent, only through GitHub's official SDK runtime and the user's own sign-in to Lace Code's GitHub App. The runtime is downloaded on request and can be removed. | 9 |
 | AGT-14 | The built-in agent brings skills (pstack by Lauren Tan) that work with every model. The user can turn off single ones or all. | 9 |
+| AGT-15 | The user decides how much the built-in agent asks, from every change to nothing at all. A new conversation starts with asking. | 9 |
 
 ### Appearance, extensions, language features
 

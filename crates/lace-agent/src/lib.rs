@@ -19,6 +19,7 @@ pub mod http;
 mod page;
 pub mod place;
 mod prompt;
+mod risk;
 pub mod rpc;
 mod server;
 pub mod skills;

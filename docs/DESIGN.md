@@ -118,7 +118,7 @@ A second side bar. Full screen on a phone, a right column on wide screens. It wo
 - "Agent skills" in the menu has one switch for all skills and one for each, in groups, each with one line that says what it does. Changes reach the agent when the dialog closes.
 - GitHub Copilot stands in the same list. Its dialog goes one step at a time: download with its size and progress, sign-in with a large code and one button that copies it and opens GitHub's page, then the account with sign-out and removal. One short sentence for each step. It says whose plan pays. No GitHub logo.
 - An empty chat shows suggestions. They fill the input and do not send.
-- Model and mode open a sheet from the bottom. The model sheet has the last used models on top, a search when the list is long, and the effort. The mode sheet explains each mode. The agent can only be chosen before the first message, so its name leaves the row after that.
+- Model and mode open a sheet from the bottom. The model sheet has the last used models on top, a search when the list is long, and the effort. The mode sheet explains each mode, from asking before everything to never asking. The agent can only be chosen before the first message, so its name leaves the row after that.
 - A sent message has a menu with "Edit message", and "Send again" for the last one. Both remove what came after it from the chat, and only once the new message is sent. Files stay as they are, and the line above the input says so.
 - Finished steps that only read or search share one row, which opens on tap.
 - The list of sessions shows the agent and the time, and has a search when it is long.
@@ -128,7 +128,7 @@ A second side bar. Full screen on a phone, a right column on wide screens. It wo
 - If the host in Termux is older than the app, a banner says so and offers the update. It names what the update closes.
 - When a service refuses the key, the chat has a button to change it. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
 - Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
-- Show the full command. Long ones scroll, and are never cut without a sign.
+- Show the full command, once. Long ones scroll, and are never cut without a sign.
 - Text streams in without moving what the user is reading. Follow the end only if the user is at the end.
 - "Files changed" opens a review: file list, then a unified diff with Keep and Revert per hunk. Side by side only from 840dp.
 - Selected code in the editor has "Ask agent" in its menu, which adds a chip and does not send.

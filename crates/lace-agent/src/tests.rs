@@ -303,10 +303,14 @@ async fn what_is_always_allowed_is_not_asked_again() {
         .await;
     assert_eq!(setup.questions(), 1);
     setup.call("run_command", json!({"command": "true"})).await;
-    setup.call("run_command", json!({"command": "true"})).await;
+    setup
+        .call("run_command", json!({"command": "echo a"}))
+        .await;
     assert_eq!(setup.questions(), 2);
-    // Another command, and a file that changes what agents may do.
-    setup.call("run_command", json!({"command": "true "})).await;
+    // A risky command, and a file that changes what agents may do.
+    setup
+        .call("run_command", json!({"command": "rm -f x"}))
+        .await;
     setup
         .call(
             "write_file",
@@ -316,6 +320,67 @@ async fn what_is_always_allowed_is_not_asked_again() {
     assert_eq!(setup.questions(), 4);
     let asked = setup.user.asked.lock().unwrap();
     assert_eq!(asked[3].1.as_array().unwrap().len(), 2, "never always");
+}
+
+#[tokio::test]
+async fn a_risky_command_is_only_allowed_as_it_is() {
+    let mut setup = Setup::new(&["always", "once", "once"]);
+    for command in ["rm -f x", "rm -f x", "rm -f y", "true"] {
+        setup.call("run_command", json!({"command": command})).await;
+    }
+    assert_eq!(setup.questions(), 3);
+}
+
+#[tokio::test]
+async fn auto_asks_only_before_risky_actions() {
+    let mut setup = Setup::new(&["reject", "reject", "reject", "reject"]);
+    setup.user.mode = Mode::Auto;
+    setup.put(".env", "KEY=1");
+    setup.put("../notes", "note");
+    let result = setup
+        .call("run_command", json!({"command": "echo a"}))
+        .await;
+    assert!(!result.failed);
+    let input = json!({"path": "a", "content": "x"});
+    assert!(!setup.call("write_file", input).await.failed);
+    let result = setup.call("read_file", json!({"path": "../notes"})).await;
+    assert!(!result.failed);
+    assert_eq!(setup.questions(), 0);
+
+    for (name, input) in [
+        ("run_command", json!({"command": "rm a"})),
+        ("read_file", json!({"path": ".env"})),
+        ("write_file", json!({"path": "../b", "content": "x"})),
+        (
+            "write_file",
+            json!({"path": ".git/hooks/pre-commit", "content": "x"}),
+        ),
+    ] {
+        assert!(setup.call(name, input).await.failed);
+    }
+    assert_eq!(setup.questions(), 4);
+    assert!(setup.path("a").exists() && !setup.path("../b").exists());
+}
+
+#[tokio::test]
+async fn full_access_never_asks() {
+    let mut setup = Setup::new(&[]);
+    setup.user.mode = Mode::Full;
+    setup.put(".env", "KEY=1");
+    for (name, input) in [
+        ("write_file", json!({"path": "../b", "content": "x"})),
+        (
+            "write_file",
+            json!({"path": ".lace/commands/a.md", "content": "x"}),
+        ),
+        ("read_file", json!({"path": ".env"})),
+        ("run_command", json!({"command": "rm ../b"})),
+    ] {
+        let result = setup.call(name, input).await;
+        assert!(!result.failed, "{}", result.output);
+    }
+    assert_eq!(setup.questions(), 0);
+    assert!(!setup.path("../b").exists());
 }
 
 #[tokio::test]

@@ -156,6 +156,8 @@ impl Session {
     fn mode(&self) -> Mode {
         match lock(&self.choice).mode.as_deref() {
             Some("edit") => Mode::Edit,
+            Some("auto") => Mode::Auto,
+            Some("full") => Mode::Full,
             Some("plan") => Mode::Plan,
             _ => Mode::Ask,
         }
@@ -736,6 +738,18 @@ fn options(offers: &[Offer], choice: &Choice) -> Value {
                 "value": "edit",
                 "name": "Edit",
                 "description": "Edits files in the project without asking. Commands still ask",
+            },
+            {
+                "value": "auto",
+                "name": "Auto",
+                "description": "Also runs commands and opens web pages without asking. Asks \
+                                before risky commands, secrets, and changes outside the project",
+            },
+            {
+                "value": "full",
+                "name": "Full access",
+                "description": "Never asks. The agent can change and delete everything that you \
+                                can",
             },
             {
                 "value": "plan",

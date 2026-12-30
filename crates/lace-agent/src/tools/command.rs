@@ -13,8 +13,8 @@ use tokio::{
     time::{Instant, sleep_until},
 };
 
-use super::{Action, Done, Front, Trouble, failed, text_content};
-use crate::group::Group;
+use super::{Action, Done, Front, Mode, Trouble, failed, text_content};
+use crate::{group::Group, risk::is_risky};
 
 const HEAD: usize = 10 * 1024;
 const TAIL: usize = 20 * 1024;
@@ -71,15 +71,7 @@ impl<F: Front> Action<'_, F> {
         if command.trim().is_empty() {
             return failed("`command` is empty.");
         }
-        if !self.memory.commands.contains(&command)
-            && self
-                .permit(Some(
-                    "Always allow exactly this command in this conversation",
-                ))
-                .await?
-        {
-            self.memory.commands.insert(command.clone());
-        }
+        self.permit_command(&command).await?;
         let seconds = self
             .number("timeout_seconds")
             .unwrap_or(300)
@@ -109,6 +101,22 @@ impl<F: Front> Action<'_, F> {
             shown: Some(text.clone()),
             output: text,
         })
+    }
+
+    async fn permit_command(&mut self, command: &str) -> Result<(), Trouble> {
+        if self.memory.commands.contains(command) {
+            return Ok(());
+        }
+        if is_risky(command) {
+            let always = "Always allow exactly this command in this conversation";
+            if self.permit(Some(always)).await? {
+                self.memory.commands.insert(command.to_owned());
+            }
+        } else if !self.memory.may_run && self.front.mode() != Mode::Auto {
+            let always = "Always allow commands in this conversation, except risky ones";
+            self.memory.may_run = self.permit(Some(always)).await?;
+        }
+        Ok(())
     }
 
     async fn execute(

@@ -35,6 +35,10 @@ pub enum Mode {
     Ask,
     /// Files in the project are changed without asking.
     Edit,
+    /// Commands run without asking too, except risky ones.
+    Auto,
+    /// Never asks.
+    Full,
     /// Changes nothing.
     Plan,
 }
@@ -74,6 +78,7 @@ pub struct Memory {
     seen: HashMap<PathBuf, u64>,
     readable: HashSet<PathBuf>,
     commands: HashSet<String>,
+    may_run: bool,
     sites: HashSet<String>,
     may_edit: bool,
     /// Set anew for each turn.
@@ -272,9 +277,12 @@ impl<F: Front> Action<'_, F> {
         self.front.update(fields);
     }
 
-    /// Asks the user. `always` says what would be allowed from now on.
-    /// Returns whether that was chosen.
+    /// Asks the user, unless nothing is ever asked. `always` says what would be
+    /// allowed from now on. Returns whether that was chosen.
     async fn permit(&self, always: Option<&str>) -> Result<bool, Trouble> {
+        if self.front.mode() == Mode::Full {
+            return Ok(false);
+        }
         let mut options = vec![json!({
             "optionId": "once", "name": "Allow once", "kind": "allow_once"
         })];
@@ -304,6 +312,7 @@ impl<F: Front> Action<'_, F> {
             self.memory.readable.contains(&place.path)
         } else {
             place.is_inside
+                || self.front.mode() == Mode::Auto
                 || self
                     .memory
                     .readable

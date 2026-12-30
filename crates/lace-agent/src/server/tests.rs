@@ -260,6 +260,11 @@ async fn choices_are_checked_and_remembered_except_for_rights() {
     choose("model", "other/a").await.unwrap();
     let options = choose("model", "other/b").await.unwrap()["configOptions"].clone();
     assert_eq!(option(&options, "model")["currentValue"], "other/b");
+    for mode in ["auto", "full"] {
+        let options = choose("mode", mode).await.unwrap()["configOptions"].clone();
+        assert_eq!(option(&options, "mode")["currentValue"], mode);
+    }
+    assert!(choose("mode", "wild").await.is_err());
     let options = choose("mode", "edit").await.unwrap()["configOptions"].clone();
     assert_eq!(option(&options, "mode")["currentValue"], "edit");
 

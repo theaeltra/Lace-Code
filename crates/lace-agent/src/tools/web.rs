@@ -6,7 +6,7 @@ use hyper::Uri;
 use serde_json::json;
 use tokio::time::timeout;
 
-use super::{Action, Done, Front, Trouble, blocking, failed};
+use super::{Action, Done, Front, Mode, Trouble, blocking, failed};
 use crate::{cut, http::Page, page};
 
 const MAX_OUTPUT: usize = 50 * 1024;
@@ -58,7 +58,7 @@ impl<F: Front> Action<'_, F> {
 
     async fn permit_site(&mut self, uri: &Uri) -> Result<(), Trouble> {
         let site = site(uri);
-        if self.memory.sites.contains(&site) {
+        if self.front.mode() == Mode::Auto || self.memory.sites.contains(&site) {
             return Ok(());
         }
         let always = format!("Always allow {site} in this conversation");

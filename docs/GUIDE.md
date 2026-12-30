@@ -72,6 +72,18 @@ Source Control shows changes, stages files or single changes, commits, and syncs
 - **GitHub Copilot** works with Lace's agent as well, through your own Copilot plan. Choose it in the list of services. It needs GitHub's own program, which Lace Code downloads once (112 MB) after you agree. Then you sign in on GitHub's page with a code. Every message counts towards your plan. If a company or school gives you Copilot, its rules apply. The same dialog signs you out and removes the program.
 - **OpenCode** and **Gemini CLI** are programs in Termux with their own sign-in.
 
+The mode decides how often Lace's agent asks. Every new chat starts with **Ask**, and you can switch while the agent works.
+
+| Mode | Runs without asking | Still asks before |
+|---|---|---|
+| **Ask** | Reading in the project | Every change and command |
+| **Edit** | Changes in the project | Every command |
+| **Auto** | Changes in the project, commands, web pages, reading elsewhere | Commands that look risky, such as `rm`, `git push`, or `sudo`, files with secrets, settings that can start programs, and changes outside the project |
+| **Full access** | Everything | Nothing |
+| **Plan** | Reading in the project | Reading elsewhere. It changes nothing |
+
+"Always allow commands" in a question does the same for commands as **Auto**, in this chat only. Lace finds risky commands by their names. That prevents accidents, but a script can still do anything.
+
 With Lace you can also:
 
 - **Edit or resend a message** with the menu beside it. The chat goes on from there. Files stay as they are.

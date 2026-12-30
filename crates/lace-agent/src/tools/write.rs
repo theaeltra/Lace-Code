@@ -169,7 +169,7 @@ impl<F: Front> Action<'_, F> {
         let content = diff(&place.path, old.as_deref(), &new);
         self.show(&place.shown, "edit", Some(&place.path), Some(content));
         let is_ordinary = place.is_inside && !place.is_powerful() && !place.is_secret();
-        let may_edit = self.memory.may_edit || self.front.mode() == Mode::Edit;
+        let may_edit = self.memory.may_edit || matches!(self.front.mode(), Mode::Edit | Mode::Auto);
         if !(is_ordinary && may_edit) {
             let always =
                 is_ordinary.then_some("Always allow changes in this project in this conversation");

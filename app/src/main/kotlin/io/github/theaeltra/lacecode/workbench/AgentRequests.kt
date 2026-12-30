@@ -127,7 +127,8 @@ private fun PermissionCard(agents: Agents, session: AgentSession, permission: Pe
             color = LaceTheme.colors["foreground"],
             fontWeight = FontWeight.Medium,
         )
-        if (tool.title.isNotBlank()) {
+        // The details show a command in full.
+        if (tool.title.isNotBlank() && tool.title != tool.command) {
             Text(
                 text = visible(tool.title),
                 color = LaceTheme.colors["descriptionForeground"],

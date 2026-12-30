@@ -20,6 +20,14 @@ pub fn system(project: &Project, mode: Mode, skills: &Skills) -> String {
             "You may change files in the project without asking. The user is asked before every \
              command."
         }
+        Mode::Auto => {
+            "You may change files in the project and run commands without asking. The user is \
+             asked before risky commands, such as those that delete, publish, or push."
+        }
+        Mode::Full => {
+            "The user is not asked before any action, so take care. Delete, publish, or push only \
+             when the request says so, and stay with what was asked."
+        }
         Mode::Plan => {
             "Plan mode: read and think, but change nothing and run nothing. End with a plan that \
              the user can approve."
