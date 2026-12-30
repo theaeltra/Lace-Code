@@ -150,6 +150,7 @@ private fun Header(workbench: Workbench, agents: Agents) {
                 }
                 Entry(R.string.choose_agent) { workbench.isAgentOpen = true }
                 Entry(R.string.api_keys) { workbench.isKeysOpen = true }
+                Entry(R.string.agent_skills) { workbench.openSkills() }
                 Entry(R.string.open_agent) { workbench.openAgent() }
             }
         }

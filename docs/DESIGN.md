@@ -115,6 +115,7 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 ```
 
 - Lace's own agent is the first choice. Without an API key, the empty chat lists the services to choose from, and a tap opens the form for the key. Models are listed as soon as a key is stored, so a wrong key shows before the first message.
+- "Agent skills" in the menu has one switch for all skills and one for each, in groups, each with one line that says what it does. Changes reach the agent when the dialog closes.
 - GitHub Copilot stands in the same list. Its dialog goes one step at a time: download with its size and progress, sign-in with a large code and one button that copies it and opens GitHub's page, then the account with sign-out and removal. One short sentence for each step. It says whose plan pays. No GitHub logo.
 - An empty chat shows suggestions. They fill the input and do not send.
 - Model and mode open a sheet from the bottom. The model sheet has the last used models on top, a search when the list is long, and the effort. The mode sheet explains each mode. The agent can only be chosen before the first message, so its name leaves the row after that.

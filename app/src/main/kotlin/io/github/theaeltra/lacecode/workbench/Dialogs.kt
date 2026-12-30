@@ -80,6 +80,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isKeysOpen || workbench.editedService != null) ServicesDialog(workbench)
     if (workbench.isCopilotOpen) CopilotDialog(workbench)
+    if (workbench.isSkillsOpen) SkillsDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
     project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)

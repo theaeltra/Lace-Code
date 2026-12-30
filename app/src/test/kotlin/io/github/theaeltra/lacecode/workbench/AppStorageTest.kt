@@ -29,6 +29,8 @@ class AppStorageTest {
             restricted = setOf(HostPath("/other")),
             programs = setOf("a.b"),
             models = listOf("claude/x", "openai/y"),
+            hasSkills = false,
+            skillsOff = setOf("how"),
         )
             .opened(root).opened(HostPath("/home/b"))
         storage.save(state)

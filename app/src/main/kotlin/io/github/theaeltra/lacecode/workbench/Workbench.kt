@@ -24,6 +24,7 @@ import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
 import io.github.theaeltra.lacecode.agent.fileUri
 import io.github.theaeltra.lacecode.agent.isMarkdown
+import io.github.theaeltra.lacecode.agent.withSkills
 import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorOptions
@@ -126,6 +127,10 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isAgentOpen by mutableStateOf(false)
     var isKeysOpen by mutableStateOf(false)
     var isCopilotOpen by mutableStateOf(false)
+
+    var isSkillsOpen by mutableStateOf(false)
+        private set
+    private var skillsBefore: Pair<Boolean, Set<String>>? = null
 
     /** The service whose key is being entered. */
     var editedService by mutableStateOf<ModelService?>(null)
@@ -457,6 +462,22 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     /** Long lists of models show the ones that were chosen last at the top. */
     fun onModelChosen(model: String) = update { copy(models = (listOf(model) + models).distinct().take(5)) }
 
+    fun openSkills() {
+        skillsBefore = state.hasSkills to state.skillsOff
+        isSkillsOpen = true
+    }
+
+    fun useSkills(isOn: Boolean) = update { copy(hasSkills = isOn) }
+
+    fun useSkill(name: String, isOn: Boolean) =
+        update { copy(skillsOff = if (isOn) skillsOff - name else skillsOff + name) }
+
+    /** The agent signs in again to learn of a change, so it is told once, at the end. */
+    fun closeSkills() {
+        isSkillsOpen = false
+        if (skillsBefore != (state.hasSkills to state.skillsOff)) project?.agents?.onKeysChanged()
+    }
+
     private fun update(change: AppState.() -> AppState) {
         val next = state.change()
         state = next
@@ -490,7 +511,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
             host.agents,
             host.languages,
             panelAgent = { settings.values[Settings.AgentCommand] },
-            agentKeys = services::secret,
+            agentKeys = { services.secret()?.withSkills(state.hasSkills, state.skillsOff) },
             renewAgentKeys = copilot::renew,
             isTrusted = { state.trusts(root) },
             isConnected = { isConnected },
