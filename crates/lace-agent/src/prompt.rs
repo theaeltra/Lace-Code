@@ -22,10 +22,14 @@ pub fn system(project: &Project, mode: Mode) -> String {
              the user can approve."
         }
     };
+    let place = if std::env::var_os("PREFIX").is_some() {
+        "You work in Termux, a Linux environment without root. Programs are installed with \
+         `pkg`. There is no /tmp and no /usr/bin: use $TMPDIR and $PREFIX."
+    } else {
+        "You work on a Linux server that the user reaches over SSH."
+    };
     let mut text = format!(
-        "You are the coding agent of Lace Code, a code editor on an Android phone. You work in \
-         Termux, a Linux environment without root. Programs are installed with `pkg`. There is \
-         no /tmp and no /usr/bin: use $TMPDIR and $PREFIX.\n\n\
+        "You are the coding agent of Lace Code, a code editor on an Android phone. {place}\n\n\
          Project folder: {}\nHome folder: {}\nDate (UTC): {}\n\n\
          {mode}\n\n\
          - Look at the relevant files before you change them, and keep to the style you find.\n\

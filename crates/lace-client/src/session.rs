@@ -11,7 +11,7 @@ use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
 
-use crate::{HostBinary, Launch, LaunchError, Stage};
+use crate::{HostBinary, Launch, LaunchError, ServerBinaries, Stage};
 
 /// What the app reads, in order, from [`Session::next`].
 #[derive(Serialize, PartialEq, Debug)]
@@ -70,6 +70,7 @@ impl From<&LaunchError> for Reason {
 /// async Rust: requests return at once and answers arrive as events.
 pub struct Session {
     script: String,
+    port: u16,
     runtime: Handle,
     link: Arc<OnceLock<Link>>,
     pending: Arc<Mutex<HashMap<i64, CancellationToken>>>,
@@ -87,8 +88,16 @@ struct Streams {
 
 impl Session {
     pub async fn start(host: Arc<HostBinary>, timeout: Duration) -> io::Result<Self> {
-        let launch = Launch::bind(host).await?;
-        let script = launch.script();
+        Ok(Self::wait(Launch::bind(host).await?, timeout))
+    }
+
+    /// See [`Launch::bind_for_server`].
+    pub async fn start_for_server(hosts: ServerBinaries, timeout: Duration) -> io::Result<Self> {
+        Ok(Self::wait(Launch::bind_for_server(hosts).await?, timeout))
+    }
+
+    fn wait(launch: Launch, timeout: Duration) -> Self {
+        let (script, port) = (launch.script(), launch.port());
         let (sender, events) = unbounded_channel();
         let link = Arc::new(OnceLock::new());
         let stop = CancellationToken::new();
@@ -99,8 +108,9 @@ impl Session {
             sender.clone(),
             stop.clone(),
         ));
-        Ok(Self {
+        Self {
             script,
+            port,
             runtime: Handle::current(),
             link,
             pending: Arc::default(),
@@ -108,12 +118,17 @@ impl Session {
             sender,
             events: tokio::sync::Mutex::new(events),
             stop,
-        })
+        }
     }
 
     /// See [`Launch::script`]. It contains the secret, so never log it.
     pub fn script(&self) -> &str {
         &self.script
+    }
+
+    /// See [`Launch::port`].
+    pub fn port(&self) -> u16 {
+        self.port
     }
 
     /// The answer arrives as an event with the same `id`, which must be unique

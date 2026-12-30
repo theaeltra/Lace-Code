@@ -1,9 +1,6 @@
 package io.github.theaeltra.lacecode.host
 
-import android.content.Context
-import android.os.Build
 import android.os.SystemClock
-import io.github.theaeltra.lacecode.BuildConfig
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
@@ -12,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,19 +21,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The connection to the host in Termux. Starts it, and gets it back after a
- * loss. Only for the main thread.
+ * The connection to a host. Starts it, and gets it back after a loss. Only for
+ * the main thread.
  */
-class HostClient(private val context: Context) {
-    private sealed interface Outcome {
+abstract class HostClient internal constructor() {
+    protected sealed interface Outcome {
         data class Connected(val event: HostEvent.Connected) : Outcome
 
         data class Failed(val problem: Problem) : Outcome
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val termux = Termux(context)
-    private val mutableState = MutableStateFlow(HostState())
+    /** Ends an attempt from inside [prepare] or [launchHost]. */
+    protected class StartException(val problem: Problem) : Exception(problem.name)
+
+    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    protected val mutableState = MutableStateFlow(HostState())
     val state: StateFlow<HostState> = mutableState.asStateFlow()
 
     private val mutableEvents = MutableSharedFlow<HostEvent.Host>(extraBufferCapacity = 64)
@@ -51,14 +51,17 @@ class HostClient(private val context: Context) {
     internal val languages: HostLanguages = RemoteLanguages(::ready)
     internal val plugins: HostPlugins = RemotePlugins(::ready)
     internal val textSearch: HostTextSearch = RemoteTextSearch(::ready)
+    internal val ssh: HostSsh = RemoteSsh(::ready)
 
     private var connection: HostConnection? = null
     private var attempt: Job? = null
     private var retry: Job? = null
     private var failures = 0
     private var wasConnected = false
-    private var launchId = SystemClock.elapsedRealtime().toInt()
-    private var outcome = CompletableDeferred<Outcome>()
+
+    /** What the attempt that runs now waits for. */
+    protected var outcome = CompletableDeferred<Outcome>()
+        private set
 
     /** A lost connection only comes back by itself while somebody is looking or an agent works. */
     var visible = false
@@ -68,7 +71,7 @@ class HostClient(private val context: Context) {
         }
 
     /** Whether an agent is in the middle of something. */
-    var working = false
+    open var working = false
         set(value) {
             field = value
             if (!isWanted) retry?.cancel()
@@ -76,54 +79,33 @@ class HostClient(private val context: Context) {
 
     private val isWanted get() = visible || working
 
-    init {
-        log("Lace Code ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
-        scope.launch { TermuxResults.flow.collect { onTermuxResult(it) } }
-    }
+    /** Called on every resume. */
+    abstract fun refresh()
 
-    /** Called on every resume, because the user comes back from Termux or Settings. */
-    fun refresh() {
-        val version = termux.version()
-        val status = when {
-            version == null -> TermuxStatus.Missing
-            Termux.isTooOld(version) -> TermuxStatus.TooOld
-            else -> TermuxStatus.Installed
-        }
-        val granted = termux.mayRunCommands()
-        val before = state.value
-        mutableState.update {
-            val permission = when {
-                granted -> PermissionStatus.Granted
-                it.permission == PermissionStatus.Granted -> PermissionStatus.NotGranted
-                else -> it.permission
-            }
-            it.copy(termux = status, permission = permission)
-        }
-        if (before.termux != status) log("Termux: ${version ?: "not installed"}")
-        if (before.permission != state.value.permission) log("Permission: ${state.value.permission}")
-        if (state.value.connection !is Connection.Connected) connect()
-    }
+    /** Everything that the host needs before it can start. */
+    protected abstract suspend fun prepare(): HostConnection
 
-    fun onPermissionAnswer(granted: Boolean, mayAskAgain: Boolean) {
-        val permission = when {
-            granted -> PermissionStatus.Granted
-            mayAskAgain -> PermissionStatus.NotGranted
-            else -> PermissionStatus.Blocked
-        }
-        mutableState.update { it.copy(permission = permission) }
-        log("Permission answer: $permission")
-        connect()
-    }
+    /** Starts the host, which then completes [outcome] by connecting to [host]. */
+    protected abstract fun launchHost(host: HostConnection)
+
+    /** The connection is over, or did not come about. */
+    protected open fun onOver() = Unit
+
+    /** Whether trying again by itself leads to the same problem, or bothers the user. */
+    protected open fun isPointless(problem: Problem): Boolean =
+        problem == Problem.ExternalAppsOff || problem == Problem.StartRefused
 
     fun connect() {
         if (!state.value.readyToConnect || attempt?.isActive == true) return
         retry?.cancel()
+        mutableState.update { it.copy(connection = Connection.Connecting) }
         attempt = scope.launch {
-            mutableState.update { it.copy(connection = Connection.Connecting) }
             val result = try {
                 start()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: StartException) {
+                Connection.Failed(e.problem)
             } catch (e: HostException) {
                 log("Request failed: ${e.code}: ${e.message}")
                 Connection.Failed(if (e.code == "disconnected") Problem.Disconnected else Problem.Internal)
@@ -135,6 +117,7 @@ class HostClient(private val context: Context) {
                 log("No connection: ${result.problem}")
                 connection?.close()
                 connection = null
+                onOver()
                 failures++
             } else {
                 failures = 0
@@ -146,8 +129,7 @@ class HostClient(private val context: Context) {
     }
 
     private fun retryLater(problem: Problem) {
-        val pointless = problem == Problem.ExternalAppsOff || problem == Problem.StartRefused
-        if (!wasConnected || !isWanted || pointless) return
+        if (!wasConnected || !isWanted || isPointless(problem)) return
         retry?.cancel()
         retry = scope.launch {
             delay(RETRY_DELAYS_MS[failures.coerceAtMost(RETRY_DELAYS_MS.lastIndex)])
@@ -161,10 +143,7 @@ class HostClient(private val context: Context) {
         connection?.close()
         val outcome = CompletableDeferred<Outcome>()
         this.outcome = outcome
-        val id = ++launchId
-        val host = HostConnection.start(BuildConfig.VERSION_NAME, START_TIMEOUT_MS) {
-            context.assets.open("host/lace-host").use { it.readBytes() }
-        }
+        val host = prepare()
         connection = host
         host.readEvents(scope) { event ->
             when (event) {
@@ -177,15 +156,7 @@ class HostClient(private val context: Context) {
 
         log("Starting the host")
         val sent = SystemClock.elapsedRealtime()
-        try {
-            termux.runScript(host.script(), id)
-        } catch (e: SecurityException) {
-            log("Termux refused: ${e.message}")
-            return Connection.Failed(Problem.StartRefused)
-        } catch (e: IllegalStateException) {
-            log("Android refused: ${e.message}")
-            return Connection.Failed(Problem.StartRefused)
-        }
+        launchHost(host)
         val event = when (val result = outcome.await()) {
             is Outcome.Failed -> return Connection.Failed(result.problem)
             is Outcome.Connected -> result.event
@@ -202,13 +173,6 @@ class HostClient(private val context: Context) {
             return Connection.Failed(Problem.OtherProtocol)
         }
         return Connection.Connected(info, Measurements(connectMs, event.installedMs, roundTrip))
-    }
-
-    private fun onTermuxResult(result: TermuxResult) {
-        log("Termux: exit code ${result.exitCode}")
-        listOf(result.error, result.stderr).filter { it.isNotBlank() }.forEach { log(it.trim().take(2_000)) }
-        if (result.launchId != launchId) return
-        Problem.of(result)?.let { outcome.complete(Outcome.Failed(it)) }
     }
 
     /**
@@ -235,17 +199,24 @@ class HostClient(private val context: Context) {
         if (connection !== host) return
         log("The connection ended")
         connection = null
+        onOver()
         mutableState.update { it.copy(connection = Connection.Failed(Problem.Disconnected)) }
         retryLater(Problem.Disconnected)
     }
 
-    private fun log(message: String) {
+    /** The host keeps running, but this client is of no use any more. */
+    open fun close() {
+        scope.cancel()
+        connection?.close()
+        connection = null
+    }
+
+    protected fun log(message: String) {
         val time = LocalTime.now().format(LOG_TIME)
         mutableState.update { it.copy(log = (it.log + "$time  $message").takeLast(LOG_LINES)) }
     }
 
     private companion object {
-        const val START_TIMEOUT_MS = 30_000L
         const val LOG_LINES = 300
         val LOG_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 

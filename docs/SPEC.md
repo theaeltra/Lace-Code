@@ -37,7 +37,7 @@ When two goals conflict, the higher one wins.
 - Web pages (webviews), custom editors, debuggers, and notebooks of VS Code extensions. Their programs run with a part of the `vscode` API only.
 - Microsoft's Marketplace. Its terms limit use to Microsoft products, so Lace uses Open VSX.
 - A bundled Linux environment. Termux is the environment.
-- Remote machines over SSH, for now. The host design leaves room for it.
+- Servers that do not run Linux with Bash on x86_64 or arm64.
 - A debugger (DAP), Jupyter notebooks, and live collaboration, for now.
 - iOS and desktop.
 
@@ -55,6 +55,7 @@ When two goals conflict, the higher one wins.
 | CON-4 | Another app on the phone cannot read files or run commands through Lace. | 0 |
 | CON-5 | If the host dies, open editors stay usable, unsaved text stays safe, and the app reconnects by itself. | 2 |
 | CON-6 | Terminals and agents survive when Android closes the app. | 3, 5 |
+| CON-7 | The app opens projects on a Linux server with the `ssh` of Termux, its keys, and its settings. Projects and unsaved text of the server and the phone never mix. | Later |
 
 ### Projects and files
 

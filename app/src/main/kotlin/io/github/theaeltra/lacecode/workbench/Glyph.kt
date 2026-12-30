@@ -42,6 +42,7 @@ internal enum class Codicon(val code: Int) {
     NewFile(0xEA7F),
     NewFolder(0xEA80),
     Refresh(0xEB37),
+    Remote(0xEB3A),
     More(0xEA7C),
     Close(0xEA76),
     ChevronRight(0xEAB6),

@@ -101,10 +101,25 @@ host → app   OK <HMAC(secret, "lace-host" | version | nonce_h | nonce_a)>
 Each step is one line of at most 256 bytes. Nonces and results are 32 bytes in lowercase hex. The version is little endian, 4 bytes, inside the HMAC. Frames start right after the last line.
 
 - HMAC-SHA256, compared in constant time.
-- The secret works for one connection and expires after 30 seconds. The boot token works once.
+- The secret works for one connection and expires after 30 seconds, or after 10 minutes for a server, because the user may have to type a password. The boot token works once.
 - Close after a wrong answer, a frame over the limit, or 5 seconds without completing. A failed attempt does not use up the secret, so another app cannot block the real host.
 - Allow at most 8 unauthenticated connections at a time. Stop listening once the host is connected.
 - The data is not encrypted. It stays inside the phone, and an app that could read loopback traffic would need root.
+
+## A host on a server
+
+The app can also use a host on a Linux server (x86_64 or arm64). The one in Termux makes the connection with the user's own `ssh`, so keys, `~/.ssh/config`, and known servers apply as in a terminal.
+
+1. The app opens a second listener with its own secret, and a boot token for each kind of server.
+2. It calls `ssh.run` with the server, the port of the listener, and a script like the one for Termux.
+3. The host runs `ssh -R 127.0.0.1:0:127.0.0.1:<port> <server> 'bash -s'`. The server picks a free port that leads to the app. The host puts it before the script as `LACE_PORT`, sends the script, and reports `started`.
+4. The script installs the host for the server's system if needed, checks its SHA-256, and runs `lace-host start`. That starts the host in a session of its own, or passes the port to the one that runs.
+5. The host on the server dials the app through the tunnel. The handshake is the same as on the phone, so another user of the server who finds the port gets nowhere.
+
+- `ssh` ends when the connection of the host does. The host on the server goes on with its terminals and agents, and ends by itself like the one on the phone when it is not used.
+- When `ssh` has a question, such as a password or an unknown server, it starts `lace-host` through `SSH_ASKPASS`. The question goes to the app as output of `ssh.run`: `{"type": "question", "id", "text", "confirm"}`. The answer is input: `{"id", "text"}`, without `text` if the user declines. Answers are not stored and not logged.
+- The answer to `ssh.run` has the exit code, whether the script was sent, and the last words of `ssh` for the user to read. Code 23 means that the server's system is not supported.
+- A name that could be an option of `ssh` is refused.
 
 ## Frames
 
@@ -133,7 +148,7 @@ u32 length (little endian) │ u8 kind │ u32 stream id │ payload
 
 ## Methods
 
-Implemented so far: the host, files, watching, terminals, finding, Git, agents, language servers, and extensions with a program. The rest is the plan.
+Implemented so far: the host, files, watching, terminals, finding, Git, agents, language servers, extensions with a program, and servers. The rest is the plan.
 
 | Area | Methods |
 |---|---|
@@ -145,6 +160,7 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.find`, `lsp.run`, `lsp.rest` |
 | Extensions with a program | `plugin.list`, `plugin.install`, `plugin.link`, `plugin.clone`, `plugin.remove` |
+| Servers | `ssh.hosts`, `ssh.run` |
 | Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
 
 ### Rules by area
@@ -189,6 +205,8 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 - **`plugin.list`** gives each installed extension with its id, version, folder, `package.json`, and texts, and the path of the program that runs them. The host carries that program (`extension-host/` in the repository) and writes it out here, so it always matches the app. The app starts it as `node <program>` with `lsp.run`, only in a trusted folder and only for extensions the user turned on. Installing never runs anything.
 - **`plugin.install`** takes a `.vsix` file as input. It refuses unsafe names, too many or too large files, and packages without a program. The old version stays until the new one is complete. A package that cannot be used is `bad_extension`.
 - **`plugin.link`** uses a folder in place, so the author of a plugin sees changes at the next start. **`plugin.clone`** gets one from a Git address, with Git's progress as output. **`plugin.remove`** deletes an installed extension, and only the link of a linked one.
+- **`ssh.hosts`** lists the names in `~/.ssh/config`, without patterns, and tells whether there is an `ssh` program.
+- **`ssh.run`** is one connection to a server for as long as the request lasts. See "A host on a server".
 - **Cancelling** a request stops the work in the host, not only the display.
 
 ### Errors

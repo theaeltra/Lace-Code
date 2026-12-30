@@ -1,6 +1,6 @@
 # User guide
 
-Lace Code edits projects that live in Termux. Commands are named as in VS Code. Most of them are in the Command Palette (gear menu, or Ctrl+Shift+P), so look there when you do not find a button.
+Lace Code edits projects that live in Termux or on a Linux server. Commands are named as in VS Code. Most of them are in the Command Palette (gear menu, or Ctrl+Shift+P), so look there when you do not find a button.
 
 ## Set up
 
@@ -18,6 +18,20 @@ After an update of the app, a line may ask you to **Close terminals and update**
 - **Trust:** a new folder is not trusted. Until you tap Trust, Lace Code runs neither Git, tasks, language servers, agents, nor extensions in it, because files in a folder can start programs. Trust only what you know.
 - Hold a file in the explorer for its menu. Hold and move to drag it. Deleted files go to a trash and can be brought back with Undo.
 - **Import** and **Export** use Android's file picker. Other apps can share files into Lace Code.
+
+## Projects on a server
+
+**Connect to SSH Server…** on the start screen or in the Command Palette opens the projects of a Linux server (x86_64 or arm64, with Bash).
+
+1. Run `pkg install openssh` in Termux once.
+2. Choose a name from your `~/.ssh/config`, or enter `user@server` or `user@server:port`.
+3. Answer what `ssh` asks, such as a password or whether you know the server. Lace Code does not keep the answers. With a key you are not asked each time.
+
+- Lace Code puts its small program into `~/.local/share/lace-code` on the server. You need no root access there. The server must allow TCP forwarding, which is the default.
+- Files, terminals, Git, language servers, and agents are then those of the server. The status bar shows its name.
+- Recent projects, trust, and unsaved text are kept apart for each server. **Close SSH Connection** brings back the projects of the phone.
+- Terminals on the server go on when the connection is lost, and Lace Code connects again.
+- The built-in agent runs on the server while you use it there, and gets your API key for that time. Use it only on servers you trust.
 
 ## Edit
 
@@ -74,6 +88,7 @@ To write one yourself, use **New Extension…** in the menu of the view. It make
 | You see | Try |
 |---|---|
 | Lace Code cannot connect | **Connection and Log** in the gear menu shows which step is missing. Open Termux once, then try again. |
+| No connection to a server | Try `ssh` with the same name in a Termux terminal. If that works, look at the text and the log that Lace Code shows. |
 | Terminals end after a while | Android stops programs in the background. Turn off battery optimization for Termux. |
 | No Git, no language server, no extension | Is the folder trusted? See **Manage Folder Trust** in the gear menu. |
 | No problems or completion in a language | Tap the status bar: it names the server and what it said. |

@@ -135,6 +135,12 @@ methods! {
     /// Installs an extension from a Git repository. The output is progress.
     PluginClone = "plugin.clone" (PluginCloneParams) -> PluginEntry;
     PluginRemove = "plugin.remove" (PluginRemoveParams) -> Empty;
+    /// The servers that the user's SSH configuration names.
+    SshHosts = "ssh.hosts" (Empty) -> SshHostsResult;
+    /// Runs a script on a server, which can reach a port of the app from there.
+    /// Lasts until the connection to the server ends. The output has one
+    /// [`SshReport`] as JSON per line, the input one [`SshAnswer`].
+    SshRun = "ssh.run" (SshRunParams) -> SshRunResult;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -994,4 +1000,56 @@ pub struct PluginCloneParams {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PluginRemoveParams {
     pub id: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct SshHostsResult {
+    /// In the order of the file. Patterns are left out.
+    pub hosts: Vec<String>,
+    /// Whether there is an `ssh` program.
+    pub installed: bool,
+}
+
+/// Has the secret of a connection in it, so it cannot be printed.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct SshRunParams {
+    /// A name from the configuration, or `user@server:port`.
+    pub host: String,
+    /// Where the app waits.
+    pub port: u16,
+    /// For Bash. Finds the port that leads to the app in `LACE_PORT`.
+    pub script: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SshReport {
+    /// `ssh` waits for an answer.
+    Question {
+        id: u32,
+        text: String,
+        /// The answer is yes or no. Otherwise it is a password or alike.
+        confirm: bool,
+    },
+    /// The script was sent.
+    Started,
+}
+
+/// Can be a password, so it cannot be printed.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct SshAnswer {
+    pub id: u32,
+    /// `None` if the user does not want to answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct SshRunResult {
+    /// The one of the script, or 255 for a problem of `ssh`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    pub started: bool,
+    /// The end of what `ssh` and the script printed, for the user to read.
+    pub words: String,
 }

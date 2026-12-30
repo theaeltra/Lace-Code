@@ -92,6 +92,8 @@ abstract class CheckNativeFiles : DefaultTask() {
 val checkNativeFiles = tasks.register<CheckNativeFiles>("checkNativeFiles") {
     files.from(
         layout.projectDirectory.file("src/main/assets/host/lace-host"),
+        layout.projectDirectory.file("src/main/assets/host/lace-host-x86_64"),
+        layout.projectDirectory.file("src/main/assets/host/lace-host-aarch64"),
         layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/liblace_jni.so"),
     )
 }

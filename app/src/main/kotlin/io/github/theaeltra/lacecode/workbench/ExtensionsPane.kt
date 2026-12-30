@@ -386,7 +386,9 @@ private fun ProgramPart(workbench: Workbench, program: Program?, offer: Offer?) 
         TextAction(R.string.turn_off) { workbench.programs.turnOff(program.id) }
         report?.output?.let { name -> TextAction(R.string.show_output) { host.showOutput(name) } }
         if (report?.state == ProgramState.Failed) TextAction(R.string.try_again) { host.retry(program.id) }
-        if (host?.isMissing == true) TextAction(R.string.install_in_terminal) { workbench.installNode() }
+        if (host?.isMissing == true && workbench.server == null) {
+            TextAction(R.string.install_in_terminal) { workbench.installNode() }
+        }
     } else {
         PanelButton(R.string.turn_on) { workbench.programs.asking = program }
     }

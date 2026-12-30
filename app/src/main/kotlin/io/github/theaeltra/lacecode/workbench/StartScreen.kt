@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.visibleProse
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.GAP
@@ -71,6 +72,15 @@ internal fun StartScreen(workbench: Workbench) {
                         StartAction(Codicon.NewFolder, R.string.new_project, isReady) { workbench.newProject() }
                         StartAction(Codicon.SourceControl, R.string.clone_repository, isReady) {
                             workbench.isCloneOpen = true
+                        }
+                        PanelButton(R.string.connect_to_server) { workbench.isServersOpen = true }
+                        workbench.server?.let { server ->
+                            PanelButton(R.string.close_server) { workbench.servers.switchTo(null) }
+                            Text(
+                                text = stringResource(R.string.ssh_title, visibleProse(server)),
+                                color = colors["descriptionForeground"],
+                                fontSize = 14.sp,
+                            )
                         }
                     }
                 }

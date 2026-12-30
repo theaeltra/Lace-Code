@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.visibleProse
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.theme.GAP
 import io.github.theaeltra.lacecode.theme.LaceTheme
@@ -146,7 +147,13 @@ internal fun ConnectionBanner(workbench: Workbench) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(if (isConnecting) R.string.connecting else R.string.not_connected),
+            text = when (val server = workbench.server) {
+                null -> stringResource(if (isConnecting) R.string.connecting else R.string.not_connected)
+                else -> stringResource(
+                    if (isConnecting) R.string.ssh_connecting else R.string.ssh_not_connected,
+                    visibleProse(server),
+                )
+            },
             modifier = Modifier.weight(1f),
             color = LaceTheme.colors["foreground"],
         )

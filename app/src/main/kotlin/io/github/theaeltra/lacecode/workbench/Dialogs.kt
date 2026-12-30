@@ -80,6 +80,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isAgentOpen) AgentDialog(workbench)
     if (workbench.isKeysOpen) ServicesDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
+    if (workbench.isServersOpen) ServersDialog(workbench)
     project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)
     project?.extensionHost?.let { ExtensionDialogs(it) }

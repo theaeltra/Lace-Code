@@ -231,7 +231,11 @@ async fn passed(mut deadline: watch::Receiver<Option<Instant>>) {
     }
 }
 
-async fn end(child: &mut Child, group: &Group, is_leaving: bool) -> std::io::Result<ExitStatus> {
+pub async fn end(
+    child: &mut Child,
+    group: &Group,
+    is_leaving: bool,
+) -> std::io::Result<ExitStatus> {
     let mut status = None;
     if is_leaving {
         status = timeout(PATIENCE, child.wait()).await.ok();

@@ -24,8 +24,11 @@ class HostConnection private constructor(private val handle: Long) {
     @Volatile
     private var ended = false
 
-    /** The script for Termux. It contains the secret, so never log it. */
+    /** The script that starts the host. It contains the secret, so never log it. */
     fun script(): String = NativeHost.script(handle)
+
+    /** Where this connection waits for the host. */
+    val port: Int get() = NativeHost.port(handle)
 
     /**
      * Reads events until the connection ends. [onEvent] gets everything except
@@ -168,6 +171,12 @@ class HostConnection private constructor(private val handle: Long) {
         suspend fun start(version: String, timeoutMs: Long, readBinary: () -> ByteArray): HostConnection =
             withContext(Dispatchers.IO) {
                 HostConnection(NativeHost.start(version, readBinary(), timeoutMs))
+            }
+
+        /** For a host on a server. [readBinary] gets the kind of its processor. */
+        suspend fun startForServer(version: String, timeoutMs: Long, readBinary: (String) -> ByteArray): HostConnection =
+            withContext(Dispatchers.IO) {
+                HostConnection(NativeHost.serve(version, readBinary("x86_64"), readBinary("aarch64"), timeoutMs))
             }
     }
 }

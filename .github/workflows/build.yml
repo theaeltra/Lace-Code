@@ -23,6 +23,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Install sshd for the tests
+        run: test -x /usr/sbin/sshd || (sudo apt-get update && sudo apt-get install -y openssh-server)
       - run: cargo test --workspace --locked
       - uses: actions/setup-node@v7
         with:
@@ -37,12 +39,14 @@ jobs:
     env:
       NDK_VERSION: 29.0.14206865
       CARGO_NDK_PLATFORM: 26
+      SERVERS: x86_64 aarch64
     steps:
       - uses: actions/checkout@v7
 
       - name: Set up Rust and the version
         run: |
           rustup target add aarch64-linux-android
+          for name in $SERVERS; do rustup target add "$name-unknown-linux-musl"; done
           for name in ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
             echo "$name=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           done
@@ -62,6 +66,16 @@ jobs:
           cp target/aarch64-linux-android/release/lace-host app/src/main/assets/host/
           cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --release --locked -p lace-jni
 
+      - name: Build the host for servers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          export PATH="$RUNNER_TEMP/zig/bin:$PATH"
+          pip install --quiet cargo-zigbuild==0.25.1 ziglang==0.17.1
+          for name in $SERVERS; do
+            cargo zigbuild --target "$name-unknown-linux-musl" --release --locked -p lace-host
+            cp "target/$name-unknown-linux-musl/release/lace-host" "app/src/main/assets/host/lace-host-$name"
+          done
+
       - name: Check the host
         run: |
           host=app/src/main/assets/host/lace-host
@@ -70,6 +84,14 @@ jobs:
           "$readelf" -d "$host" | grep NEEDED | tee needed.txt
           # Anything else would have to come from Termux packages.
           ! grep -vE '\[(libc|libm|libdl|liblog)\.so\]' needed.txt
+          for name in $SERVERS; do
+            grep -aqF "$LACE_VERSION" "$host-$name"
+            # A server can have any libc.
+            "$readelf" -d "$host-$name" > needed.txt
+            ! grep NEEDED needed.txt
+          done
+          "$host-x86_64" --version
+          ls -l app/src/main/assets/host
 
       - uses: actions/setup-java@v6
         with:
@@ -102,9 +124,11 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           apk=$(ls app/build/outputs/apk/release/*.apk)
           unzip -l "$apk" | grep lib/arm64-v8a/liblace_jni.so
-          built=$(sha256sum < app/src/main/assets/host/lace-host)
-          packed=$(unzip -p "$apk" assets/host/lace-host | sha256sum)
-          [ "$built" = "$packed" ]
+          for file in app/src/main/assets/host/*; do
+            built=$(sha256sum < "$file")
+            packed=$(unzip -p "$apk" "assets/host/$(basename "$file")" | sha256sum)
+            [ "$built" = "$packed" ]
+          done
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" | grep -E "^package|^uses-permission|dkVersion" | tee badging.txt
           grep -q "name='io.github.theaeltra.lacecode'" badging.txt
