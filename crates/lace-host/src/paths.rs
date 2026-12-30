@@ -89,6 +89,11 @@ impl Paths {
         self.data().join("extension-storage")
     }
 
+    /// The engine of GitHub Copilot and what it stores.
+    pub fn copilot(&self) -> PathBuf {
+        self.data().join("copilot")
+    }
+
     pub fn staging(&self) -> PathBuf {
         self.data().join("staging")
     }

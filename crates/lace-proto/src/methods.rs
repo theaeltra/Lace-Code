@@ -111,6 +111,7 @@ methods! {
     /// Answers a `request` event.
     AgentAnswer = "agent.answer" (AgentAnswerParams) -> Empty;
     AgentSetOption = "agent.set_option" (AgentSetOptionParams) -> Empty;
+    AgentRewind = "agent.rewind" (AgentRewindParams) -> Empty;
     /// Sends the content that a file had before a turn.
     AgentOriginal = "agent.original" (AgentOriginalParams) -> Empty;
     /// Gives files the content from before a turn.
@@ -119,6 +120,11 @@ methods! {
     /// Stops a session and removes what is stored of it.
     AgentDelete = "agent.delete" (AgentId) -> Empty;
     AgentList = "agent.list" (AgentListParams) -> AgentListResult;
+    CopilotState = "copilot.state" (Empty) -> CopilotStateResult;
+    /// Downloads the engine of GitHub Copilot. The output is [`CopilotProgress`],
+    /// one per line.
+    CopilotInstall = "copilot.install" (Empty) -> CopilotStateResult;
+    CopilotRemove = "copilot.remove" (Empty) -> CopilotStateResult;
     /// Which of these programs are installed.
     LspFind = "lsp.find" (LspFindParams) -> LspFindResult;
     /// Runs a language server until it ends. Input and output are its
@@ -535,6 +541,13 @@ pub struct AgentSetOptionParams {
     pub id: String,
     pub option: String,
     pub value: Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentRewindParams {
+    pub id: String,
+    /// The number of the `prompt` event of the first message to forget.
+    pub turn: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -966,6 +979,21 @@ pub struct LspRestParams {
     /// `None` keeps the servers running.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CopilotStateResult {
+    /// Whether the engine exists for this system.
+    pub supported: bool,
+    pub installed: bool,
+    /// How many bytes installing it downloads.
+    pub download: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CopilotProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

@@ -50,6 +50,7 @@ abstract class HostClient internal constructor() {
     internal val agents: HostAgents = RemoteAgents(::ready)
     internal val languages: HostLanguages = RemoteLanguages(::ready)
     internal val plugins: HostPlugins = RemotePlugins(::ready)
+    internal val copilot: HostCopilot = RemoteCopilot(::ready)
     internal val textSearch: HostTextSearch = RemoteTextSearch(::ready)
     internal val ssh: HostSsh = RemoteSsh(::ready)
 

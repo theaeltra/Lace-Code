@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.agent
 
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,6 +14,8 @@ internal data class UserMessage(
     override val key: Long,
     val text: String,
     val attachments: List<String>,
+    /** The attachments themselves, when the message can be sent again. */
+    val stored: List<StoredContext> = emptyList(),
 ) : AgentItem
 
 internal data class AgentText(
@@ -89,7 +92,12 @@ internal data class Permission(
 
 internal enum class FieldType { Text, Number, Integer, Switch, Choice, Choices }
 
-internal data class Choice(val value: String, val name: String, val group: String? = null)
+internal data class Choice(
+    val value: String,
+    val name: String,
+    val group: String? = null,
+    val description: String? = null,
+)
 
 internal data class Field(
     val name: String,
@@ -167,9 +175,20 @@ internal data class AgentOption(
     val currentName get() = choices.firstOrNull { it.value == current }?.name ?: current
 }
 
+/** Whether it belongs to the model, such as how long it thinks. */
+internal val AgentOption.isAboutModel get() = category == "model" || category == "thought_level"
+
 internal data class SlashCommand(val name: String, val description: String)
 
 internal data class SignIn(val id: String, val name: String, val description: String?, val args: List<String>?)
+
+/** A count that fits into a line, such as 34.5k. */
+internal fun shortNumber(count: Long): String = when {
+    count < 1_000 -> count.toString()
+    count < 100_000 -> String.format(Locale.ROOT, "%.1fk", count / 1_000.0)
+    count < 1_000_000 -> "${count / 1_000}k"
+    else -> String.format(Locale.ROOT, "%.1fM", count / 1_000_000.0)
+}
 
 /** Text of the field. Android's `optString` gives the word "null" for a JSON null. */
 internal fun JSONObject.text(name: String) = opt(name) as? String

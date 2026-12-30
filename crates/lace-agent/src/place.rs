@@ -77,8 +77,9 @@ impl Place {
 
     /// A change here can start a program later, or change what agents may do.
     pub fn is_powerful(&self) -> bool {
-        const FOLDERS: [&str; 8] = [
+        const FOLDERS: [&str; 9] = [
             ".git",
+            ".lace",
             ".vscode",
             ".idea",
             ".husky",

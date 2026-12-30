@@ -2,6 +2,7 @@ package io.github.theaeltra.lacecode.workbench
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.COPILOT
 import io.github.theaeltra.lacecode.agent.KNOWN_SERVICES
 import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.serviceAddress
@@ -49,15 +50,16 @@ import kotlinx.coroutines.launch
 /** The user's keys for the built-in agent. A stored key is never shown again. */
 @Composable
 internal fun ServicesDialog(workbench: Workbench) {
-    var edited by remember { mutableStateOf<ModelService?>(null) }
     val close = { workbench.isKeysOpen = false }
-    edited?.let { service ->
-        ServiceForm(workbench.services, service) { edited = null }
+    workbench.editedService?.let { service ->
+        ServiceForm(workbench.services, service) { workbench.editedService = null }
         return
     }
     val services = workbench.services
-    val own = services.all.filter { service -> KNOWN_SERVICES.none { it.service.id == service.id } }
-    AlertDialog(
+    val own = services.all.filter { service ->
+        service.id != COPILOT.id && KNOWN_SERVICES.none { it.service.id == service.id }
+    }
+    CardDialog(
         onDismissRequest = close,
         title = { Text(stringResource(R.string.api_keys)) },
         text = {
@@ -65,23 +67,34 @@ internal fun ServicesDialog(workbench: Workbench) {
                 if (services.isDamaged) {
                     Text(stringResource(R.string.keys_are_lost), color = LaceTheme.colors["errorForeground"])
                 }
+                val hasCopilot = workbench.copilot.account != null
+                ServiceRow(COPILOT.name, if (hasCopilot) R.string.signed_in else R.string.not_signed_in) {
+                    close()
+                    workbench.isCopilotOpen = true
+                }
                 for (known in KNOWN_SERVICES) {
                     val stored = services.all.firstOrNull { it.id == known.service.id }
-                    ServiceRow(known.service.name, stored?.key != null) { edited = stored ?: known.service }
+                    ServiceRow(known.service.name, keyState(stored)) {
+                        workbench.editedService = stored ?: known.service
+                    }
                 }
-                for (service in own) ServiceRow(service.name, service.key != null) { edited = service }
-                TextAction(R.string.add_service) {
-                    edited = ModelService("own-" + UUID.randomUUID().toString().take(8), "", "completions", "")
-                }
+                for (service in own) ServiceRow(service.name, keyState(service)) { workbench.editedService = service }
+                TextAction(R.string.add_service) { workbench.editedService = newService() }
                 Hint(R.string.api_keys_help)
             }
         },
-        confirmButton = { TextAction(R.string.close, onClick = close) },
+        dismissButton = { TextAction(R.string.close, onClick = close) },
     )
 }
 
+/** A service that the user describes himself. */
+internal fun newService() = ModelService("own-" + UUID.randomUUID().toString().take(8), "", "completions", "")
+
+@StringRes
+private fun keyState(service: ModelService?) = if (service?.key != null) R.string.key_is_stored else R.string.no_key
+
 @Composable
-private fun ServiceRow(name: String, hasKey: Boolean, onOpen: () -> Unit) {
+private fun ServiceRow(name: String, @StringRes state: Int, onOpen: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -91,7 +104,7 @@ private fun ServiceRow(name: String, hasKey: Boolean, onOpen: () -> Unit) {
     ) {
         Text(name, Modifier.weight(1f))
         Text(
-            text = stringResource(if (hasKey) R.string.key_is_stored else R.string.no_key),
+            text = stringResource(state),
             color = LaceTheme.colors["descriptionForeground"],
             fontSize = 12.sp,
         )
@@ -130,7 +143,7 @@ private fun ServiceForm(services: ModelServices, service: ModelService, onDone: 
         }
         Unit
     }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onDone,
         title = { Text(known?.service?.name ?: stringResource(R.string.other_service)) },
         text = {
@@ -187,6 +200,7 @@ private fun KeyField(value: String, @StringRes label: Int, onChange: (String) ->
         modifier = Modifier
             .fillMaxWidth()
             .background(colors["input.background"], MaterialTheme.shapes.small)
+            .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
             .padding(12.dp)
             .semantics { contentDescription = description },
         textStyle = TextStyle(

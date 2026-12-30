@@ -114,7 +114,7 @@ When two goals conflict, the higher one wins.
 | ID | Requirement | P |
 |---|---|---|
 | AGT-1 | Agent TUIs work in the terminal, with one tap to open one in the project. | 3 |
-| AGT-2 | A native Agent panel talks to any ACP agent. OpenCode is first. | 5 |
+| AGT-2 | A native Agent panel talks to any ACP agent. Lace's own agent is the first choice, and others can be chosen. | 5 |
 | AGT-3 | Send context by touch: current file, selection, problem, terminal output, image, `@file`. | 5 |
 | AGT-4 | Show the plan, tool calls, and commands while they run. Stop is always visible. | 5 |
 | AGT-5 | Permission requests show the exact command or diff, and never disappear by accident. | 5 |
@@ -124,7 +124,9 @@ When two goals conflict, the higher one wins.
 | AGT-9 | Model, mode, and slash commands come from the agent itself. | 5 |
 | AGT-10 | Other agents keep their own sign-in. Lace never reads or stores their credentials. | 5 |
 | AGT-11 | A built-in agent works without installing another one. It talks to Claude, Gemini, OpenAI, or a compatible service with the user's own API key. | 5 |
-| AGT-12 | The user's API keys are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
+| AGT-12 | The user's API keys, and the sign-in for GitHub Copilot, are encrypted with a key from the Android Keystore. They are never written to Termux storage, transcripts, logs, or the environment of a program. | 5 |
+| AGT-13 | GitHub Copilot can be used as a service of the built-in agent, only through GitHub's official SDK runtime and the user's own sign-in to Lace Code's GitHub App. The runtime is downloaded on request and can be removed. | 9 |
+| AGT-14 | The built-in agent brings skills (pstack by Lauren Tan) that work with every model. The user can turn off single ones or all. | 9 |
 
 ### Appearance, extensions, language features
 
@@ -171,5 +173,5 @@ Phases 0 to 3: open a Termux project with a tap, manage and import files, edit s
 |---|---|
 | License | MIT |
 | Order after 0.1 | Git and search (Phase 4), then the agent panel (Phase 5) |
-| Built-in agent | Yes, with the user's own API key, next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
+| Built-in agent | Yes, with the user's own API key, as the first choice next to OpenCode and other ACP agents. This replaces the rule that Lace stores no provider keys. |
 | VS Code extensions with JavaScript | First not planned, then chosen in Phase 8 as the form of all plugins. ESLint, Prettier, and Git tools come first. |

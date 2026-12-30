@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -240,7 +239,7 @@ private fun Picker(
     onChoose: (Any) -> Unit,
     onClose: () -> Unit,
 ) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(title)) },
         text = {
@@ -260,14 +259,14 @@ private fun Picker(
                 }
             }
         },
-        confirmButton = { TextAction(R.string.cancel, onClick = onClose) },
+        dismissButton = { TextAction(R.string.cancel, onClick = onClose) },
     )
 }
 
 @Composable
 private fun TextDialog(@StringRes title: Int, value: String, onSave: (Any) -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf(value) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(title)) },
         text = { CodeField(text, title, maxLines = 6) { text = it } },

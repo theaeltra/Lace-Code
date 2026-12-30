@@ -1,7 +1,10 @@
 //! What the model can do, and what the user is asked before.
 
 mod command;
+mod question;
 mod read;
+mod skill;
+mod web;
 mod write;
 
 use std::{
@@ -10,6 +13,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use serde_json::{Value, json};
@@ -18,7 +22,9 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     chat::{Message, Tool, ToolCall, ToolResult},
     cut,
+    http::Http,
     place::{Place, Project},
+    skills::Skills,
 };
 
 /// At most this much of a result is shown in the app.
@@ -44,6 +50,16 @@ pub trait Front: Sync {
     /// stopped.
     fn ask(&self, call: Value, options: Value) -> impl Future<Output = Option<String>> + Send;
 
+    /// Whether the app can show a question with a form.
+    fn can_question(&self) -> bool;
+
+    /// Asks with a form. Returns nothing when there was no answer.
+    fn question(
+        &self,
+        message: String,
+        schema: Value,
+    ) -> impl Future<Output = Option<Value>> + Send;
+
     /// A message became part of the conversation.
     fn kept(&self, message: &Message);
 
@@ -58,7 +74,12 @@ pub struct Memory {
     seen: HashMap<PathBuf, u64>,
     readable: HashSet<PathBuf>,
     commands: HashSet<String>,
+    sites: HashSet<String>,
     may_edit: bool,
+    /// Set anew for each turn.
+    pub(crate) skills: Arc<Skills>,
+    /// The model was told how to follow skills here.
+    pub(crate) has_guide: bool,
     /// Numbers answers, and with them their actions.
     pub(crate) answers: u64,
     /// Tokens of the last request with its answer.
@@ -69,6 +90,7 @@ impl Memory {
     /// The model no longer sees what it has read. What the user allowed stays.
     pub(crate) fn forget(&mut self) {
         self.seen.clear();
+        self.has_guide = false;
         self.used = 0;
     }
 }
@@ -110,6 +132,7 @@ impl Done {
 
 /// One call of a tool.
 struct Action<'a, F> {
+    http: &'a Http,
     project: &'a Project,
     memory: &'a mut Memory,
     front: &'a F,
@@ -117,12 +140,14 @@ struct Action<'a, F> {
     input: &'a Value,
     /// The action as the app knows it.
     card: Value,
+    is_shown: bool,
 }
 
 pub const STOPPED: &str = "The user stopped this.";
 
 /// Runs a tool. The result says whether the turn was stopped meanwhile.
 pub async fn run<F: Front>(
+    http: &Http,
     project: &Project,
     memory: &mut Memory,
     front: &F,
@@ -131,12 +156,14 @@ pub async fn run<F: Front>(
     call: &ToolCall,
 ) -> (ToolResult, bool) {
     let mut action = Action {
+        http,
         project,
         memory,
         front,
         stopped,
         input: &call.input,
         card: json!({"toolCallId": id, "title": call.name, "kind": "other"}),
+        is_shown: false,
     };
     let done = action.run(call).await;
     let (output, is_failed) = match done {
@@ -195,6 +222,9 @@ impl<F: Front> Action<'_, F> {
             "write_file" => self.write_file().await,
             "edit_file" => self.edit_file().await,
             "run_command" => self.run_command().await,
+            "fetch_page" => self.fetch_page().await,
+            "ask_user" => self.ask_user().await,
+            "read_skill" => self.read_skill(),
             "update_plan" => self.update_plan(),
             name => {
                 self.show(name, "other", None, None);
@@ -229,10 +259,14 @@ impl<F: Front> Action<'_, F> {
         }
         let mut update = self.card.clone();
         update["sessionUpdate"] = "tool_call".into();
+        self.is_shown = true;
         self.front.update(update);
     }
 
     fn change(&self, mut fields: Value) {
+        if !self.is_shown {
+            return;
+        }
         fields["sessionUpdate"] = "tool_call_update".into();
         fields["toolCallId"] = self.card["toolCallId"].clone();
         self.front.update(fields);
@@ -331,7 +365,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The tools for a mode.
-pub fn list(mode: Mode) -> Vec<Tool> {
+pub fn list(mode: Mode, can_question: bool, has_skills: bool) -> Vec<Tool> {
     let object = |properties: Value, required: Value| {
         json!({
             "type": "object",
@@ -409,6 +443,63 @@ pub fn list(mode: Mode) -> Vec<Tool> {
             ),
         },
     ];
+    tools.push(Tool {
+        name: "fetch_page",
+        description: "Reads a page of the public web as text. Long pages are cut: read on with \
+                      `start`. The user is asked before each new site.",
+        input: object(
+            json!({
+                "url": {"type": "string", "description": "Starts with https://."},
+                "start": {"type": "integer", "description": "Where to read on, in bytes."},
+            }),
+            json!(["url"]),
+        ),
+    });
+    if can_question {
+        tools.push(Tool {
+            name: "ask_user",
+            description: "Asks the user one question and waits for the answer. Use it when the \
+                          request can mean different things, or for a decision that is the \
+                          user's. Do not ask what you can find out yourself.",
+            input: object(
+                json!({
+                    "question": {"type": "string"},
+                    "options": {
+                        "type": "array",
+                        "description": "Short answers to choose from. The user can always write \
+                                        another one. Leave this out for a free answer.",
+                        "items": object(
+                            json!({
+                                "label": {"type": "string"},
+                                "description": {"type": "string"},
+                            }),
+                            json!(["label"]),
+                        ),
+                    },
+                    "multiple": {"type": "boolean", "description": "Several can be chosen."},
+                }),
+                json!(["question"]),
+            ),
+        });
+    }
+    if has_skills {
+        tools.push(Tool {
+            name: "read_skill",
+            description: "Reads a skill, which is a set of instructions for a kind of work, or \
+                          one of its files.",
+            input: object(
+                json!({
+                    "name": {"type": "string", "description": "Name of the skill."},
+                    "file": {
+                        "type": "string",
+                        "description": "A file that the skill names. The skill itself when left \
+                                        out."
+                    },
+                }),
+                json!(["name"]),
+            ),
+        });
+    }
     if mode == Mode::Plan {
         return tools;
     }

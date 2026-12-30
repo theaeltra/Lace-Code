@@ -50,6 +50,9 @@ internal interface HostAgents {
 
     suspend fun cancel(id: String)
 
+    /** Makes the agent forget the message with the event number [turn] and everything after it. */
+    suspend fun rewind(id: String, turn: Long)
+
     /** Answers the request that came with the event number [request]. */
     suspend fun answer(id: String, request: Long, result: JSONObject)
 
@@ -103,6 +106,8 @@ internal class RemoteAgents(private val connection: () -> HostConnection?) : Hos
         send("agent.prompt", id) { put("prompt", prompt) }
 
     override suspend fun cancel(id: String) = send("agent.cancel", id)
+
+    override suspend fun rewind(id: String, turn: Long) = send("agent.rewind", id) { put("turn", turn) }
 
     override suspend fun answer(id: String, request: Long, result: JSONObject) =
         send("agent.answer", id) { put("request", request).put("result", result) }

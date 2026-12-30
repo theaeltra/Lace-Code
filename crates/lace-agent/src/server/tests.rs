@@ -42,7 +42,7 @@ impl App {
         let (server_output, input) = duplex(1 << 20);
         let store = Store::new(home.path().join("conversations")).unwrap();
         let own = Peer::new(server_output);
-        let server = Server::new(own.clone(), "1", store, home.path().into());
+        let server = Server::new(own.clone(), Http::new(), "1", store, home.path().into());
         tokio::spawn(async move {
             own.read(server_input, |incoming| server.receive(incoming))
                 .await;
@@ -85,6 +85,21 @@ impl App {
         let peer = self.peer.clone();
         let params = json!({"sessionId": id, "prompt": [{"type": "text", "text": text}]});
         tokio::spawn(async move { peer.call("session/prompt", params).await })
+    }
+
+    /// Sends a message with the number of its turn, and waits for the end.
+    async fn turn(&self, id: &str, number: u64, text: &str) {
+        let params = json!({
+            "sessionId": id,
+            "prompt": [{"type": "text", "text": text}],
+            "_meta": {"lace": {"turn": number}},
+        });
+        self.call("session/prompt", params).await.unwrap();
+    }
+
+    async fn rewind(&self, id: &str, turn: u64) -> Result<Value, AgentError> {
+        let params = json!({"sessionId": id, "turn": turn});
+        self.call("_lace/rewind", params).await
     }
 
     /// The next message that contains this text.
@@ -273,6 +288,174 @@ async fn a_cancelled_turn_ends_and_the_next_one_starts() {
     app.peer.notify("session/cancel", json!({"sessionId": id}));
     assert_eq!(ended(turn).await, "cancelled");
     assert_eq!(ended(app.prompt(&id, "Again.")).await, "end_turn");
+}
+
+#[tokio::test]
+async fn a_message_can_be_taken_back() {
+    let home = home();
+    let fake = Fake::new([
+        models(&["m"]),
+        says("First answer."),
+        says("Second answer."),
+        says("Third answer."),
+        models(&["m"]),
+        says("Fourth answer."),
+        says("A summary."),
+        says("Fifth answer."),
+    ])
+    .await;
+    let app = App::start(&home);
+    let about = app.call("initialize", json!({})).await.unwrap();
+    assert_eq!(about["agentCapabilities"]["_meta"]["lace"]["rewind"], true);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    app.turn(&id, 1, "Red.").await;
+    app.turn(&id, 5, "Green.").await;
+    app.rewind(&id, 5).await.unwrap();
+    app.turn(&id, 9, "Blue.").await;
+    let sent = fake.body(3)["messages"].to_string();
+    assert!(sent.contains("Red.") && sent.contains("First answer.") && sent.contains("Blue."));
+    assert!(!sent.contains("Green.") && !sent.contains("Second answer."));
+    // A message that never arrived takes nothing with it.
+    app.rewind(&id, 12).await.unwrap();
+    drop(app);
+
+    let app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let params = json!({"sessionId": id, "cwd": home.path().join("p"), "mcpServers": []});
+    app.call("session/resume", params).await.unwrap();
+    app.rewind(&id, 9).await.unwrap();
+    app.turn(&id, 13, "Black.").await;
+    let sent = fake.body(5)["messages"].to_string();
+    assert!(sent.contains("Red.") && !sent.contains("Blue."));
+
+    // What is in a summary cannot be taken back.
+    app.turn(&id, 17, "/compact").await;
+    app.rewind(&id, 13).await.unwrap_err();
+    app.turn(&id, 20, "White.").await;
+    let sent = fake.body(7)["messages"].to_string();
+    assert!(sent.contains("A summary.") && !sent.contains("Black."));
+    assert!(!sent.contains("/compact"));
+    app.rewind(&id, 13).await.unwrap_err();
+    app.rewind(&id, 20).await.unwrap();
+}
+
+#[tokio::test]
+async fn nothing_is_taken_back_during_a_turn() {
+    let home = home();
+    let start = json!({"choices": [{"index": 0, "delta": {"content": "Well"}}]});
+    let fake = Fake::new([models(&["m"]), events(&[start]).hanging()]).await;
+    let mut app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let turn = app.prompt(&id, "Go.");
+    app.until("Well").await;
+    app.rewind(&id, 0).await.unwrap_err();
+    app.peer.notify("session/cancel", json!({"sessionId": id}));
+    assert_eq!(ended(turn).await, "cancelled");
+}
+
+#[tokio::test]
+async fn commands_are_announced_and_expanded() {
+    let home = home();
+    fs::create_dir_all(home.path().join("p/.lace/commands")).unwrap();
+    fs::write(
+        home.path().join("p/.lace/commands/greet.md"),
+        "Say hello to $ARGUMENTS.",
+    )
+    .unwrap();
+    let fake = Fake::new([models(&["m"]), says("Hello.")]).await;
+    let mut app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let Incoming::Notification { params, .. } = app.until("available_commands_update").await else {
+        panic!("no announcement")
+    };
+    assert_eq!(params["sessionId"], id.as_str());
+    assert_eq!(params["update"]["availableCommands"][1]["name"], "greet");
+    app.turn(&id, 1, "/greet Rust").await;
+    let sent = fake.body(1)["messages"].to_string();
+    assert!(sent.contains("Say hello to Rust.") && !sent.contains("/greet"));
+}
+
+#[tokio::test]
+async fn skills_are_announced_started_and_read() {
+    let home = home();
+    let read = || calls(&[("read_skill", json!({"name": "principle-prove-it-works"}))]);
+    let fake = Fake::new([models(&["m"]), read(), says("Because.")]).await;
+    let mut app = App::start(&home);
+    let given = json!({
+        "methodId": "key",
+        "_meta": {"services": [service(&fake)], "skills": {"off": ["how"]}},
+    });
+    app.call("authenticate", given).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let Incoming::Notification { params, .. } = app.until("available_commands_update").await else {
+        panic!("no announcement")
+    };
+    let names: Vec<_> = params["update"]["availableCommands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"why") && !names.contains(&"how"),
+        "{names:?}"
+    );
+
+    app.turn(&id, 1, "/why this file").await;
+    let asked = fake.body(1);
+    assert!(asked["tools"].to_string().contains("read_skill"));
+    assert!(asked["messages"].to_string().contains("this file"));
+    let guide = GUIDE.lines().next().unwrap();
+    let sent = fake.body(2)["messages"].to_string();
+    assert!(sent.contains("principle-prove-it-works"));
+    assert_eq!(sent.matches(guide).count(), 1, "the guide is sent once");
+}
+
+#[tokio::test]
+async fn skills_stay_away_when_they_are_off() {
+    let home = home();
+    let fake = Fake::new([models(&["m"]), says("Hello.")]).await;
+    let app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    app.turn(&id, 1, "/why this file").await;
+    let sent = fake.body(1);
+    assert!(!sent["tools"].to_string().contains("read_skill"));
+    let guide = GUIDE.lines().next().unwrap();
+    assert!(!sent["messages"].to_string().contains(guide));
+}
+
+#[tokio::test]
+async fn questions_need_an_app_that_shows_forms() {
+    let home = home();
+    let ask = || calls(&[("ask_user", json!({"question": "Which color?"}))]);
+    let fake = Fake::new([models(&["m"]), says("Fine."), ask(), says("Red it is.")]).await;
+    let mut app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    app.turn(&id, 1, "Hello.").await;
+    assert!(!fake.body(1)["tools"].to_string().contains("ask_user"));
+
+    let params = json!({"clientCapabilities": {"elicitation": {"form": {}}}});
+    app.call("initialize", params).await.unwrap();
+    let turn = app.prompt(&id, "Paint.");
+    let Incoming::Request {
+        id: question,
+        params,
+        ..
+    } = app.until("elicitation/create").await
+    else {
+        panic!("no question")
+    };
+    assert_eq!(params["message"], "Which color?");
+    let answer = json!({"action": "accept", "content": {"answer": "red"}});
+    app.peer.answer(&question, &answer);
+    assert_eq!(ended(turn).await, "end_turn");
+    let sent = fake.body(3)["messages"].to_string();
+    assert!(sent.contains("The user answered: red"));
 }
 
 #[test]

@@ -527,6 +527,7 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         WorkbenchCommand("lace.openAgent", R.string.open_agent, isEnabled = hasProject) { workbench.openAgent() },
         WorkbenchCommand("lace.chooseAgent", R.string.choose_agent) { workbench.isAgentOpen = true },
         WorkbenchCommand("lace.apiKeys", R.string.api_keys) { workbench.isKeysOpen = true },
+        WorkbenchCommand("lace.skills", R.string.agent_skills) { workbench.openSkills() },
         WorkbenchCommand(
             "editor.action.triggerSuggest",
             R.string.trigger_suggest,

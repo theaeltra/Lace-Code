@@ -25,6 +25,9 @@ internal data class ImageContext(
     val data: String,
 ) : PromptContext
 
+/** What went with an earlier message, as it was sent. */
+internal data class StoredContext(override val name: String, val block: JSONObject) : PromptContext
+
 /** The message for an agent. [takesFiles] tells whether it accepts embedded text. */
 internal fun promptOf(text: String, context: List<PromptContext>, takesFiles: Boolean): JSONArray {
     val prompt = JSONArray().put(textBlock(text))
@@ -37,6 +40,7 @@ private fun textBlock(text: String) = JSONObject().put("type", "text").put("text
 private fun blockOf(item: PromptContext, takesFiles: Boolean): JSONObject = when (item) {
     is FileContext ->
         JSONObject().put("type", "resource_link").put("uri", fileUri(item.path)).put("name", item.name)
+    is StoredContext -> item.block
     is ImageContext ->
         JSONObject().put("type", "image").put("mimeType", item.mimeType).put("data", item.data)
     is TextContext ->

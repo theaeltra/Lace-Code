@@ -17,7 +17,7 @@ use lace_link::Sender;
 use lace_proto::{
     AgentAnswerParams, AgentAttachParams, AgentAttachResult, AgentAuthenticateParams, AgentEntry,
     AgentListResult, AgentOriginalParams, AgentPromptParams, AgentRevertParams, AgentRevertResult,
-    AgentSetOptionParams, ErrorCode, RpcError,
+    AgentRewindParams, AgentSetOptionParams, ErrorCode, RpcError,
 };
 use serde_json::{Value, json};
 use tokio::sync::{oneshot, watch};
@@ -226,6 +226,10 @@ impl Agents {
     pub async fn set_option(&self, params: &AgentSetOptionParams) -> Result<(), RpcError> {
         let session = self.find(&params.id)?;
         session.set_option(&params.option, &params.value).await
+    }
+
+    pub async fn rewind(&self, params: &AgentRewindParams) -> Result<(), RpcError> {
+        self.find(&params.id)?.rewind(params.turn).await
     }
 
     pub fn cancel(&self, id: &str) -> Result<(), RpcError> {

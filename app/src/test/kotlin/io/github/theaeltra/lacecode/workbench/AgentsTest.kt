@@ -11,6 +11,7 @@ import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.Permission
 import io.github.theaeltra.lacecode.agent.PermissionOption
 import io.github.theaeltra.lacecode.agent.SignIn
+import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.secretOf
 import io.github.theaeltra.lacecode.editor.DiffChange
 import io.github.theaeltra.lacecode.editor.TextDiff
@@ -40,6 +41,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 private const val READY = """{"kind": "state", "state": "ready"}"""
+private const val END = """{"kind": "turn_end", "stop_reason": "end_turn"}"""
 private const val NEEDS_KEY = """{"kind": "state", "state": "failed", "code": "auth_required"}"""
 
 /** Keeps the events of each session, as the host does. */
@@ -52,6 +54,7 @@ private class FakeAgents : HostAgents {
     val attached = mutableListOf<Long>()
     var failure: HostException? = null
     var promptFailure: HostException? = null
+    var rewindFailure: HostException? = null
 
     /** Ends the attachments once. */
     var end: AgentEnd? = null
@@ -63,8 +66,8 @@ private class FakeAgents : HostAgents {
     var hasKeys = false
     var onRevert: suspend (List<String>) -> Reverted = { Reverted(emptyList(), emptyList()) }
 
-    fun add(id: String, vararg states: String) {
-        entries += AgentEntry(id, HostPath("/p"), listOf("agent"), null, "stopped", false, 0, 0)
+    fun add(id: String, vararg states: String, command: String = "agent") {
+        entries += AgentEntry(id, HostPath("/p"), listOf(command), null, "stopped", false, 0, 0)
         for (state in states) event(id, """{"kind": "state", "state": "$state"}""")
     }
 
@@ -82,7 +85,8 @@ private class FakeAgents : HostAgents {
         check()
         calls += "open $command"
         val id = "new${entries.size}"
-        add(id, "starting")
+        entries += AgentEntry(id, folder, command, null, "starting", false, 0, 0)
+        event(id, """{"kind": "state", "state": "starting"}""")
         if (command == listOf("lace")) {
             event(id, if (hasKeys) READY else NEEDS_KEY)
         }
@@ -130,6 +134,12 @@ private class FakeAgents : HostAgents {
     override suspend fun cancel(id: String) {
         calls += "cancel $id"
         event(id, """{"kind": "turn_end", "stop_reason": "cancelled"}""")
+    }
+
+    override suspend fun rewind(id: String, turn: Long) {
+        rewindFailure?.let { throw it }
+        calls += "rewind $turn"
+        event(id, """{"kind": "rewound", "turn": $turn}""")
     }
 
     override suspend fun answer(id: String, request: Long, result: JSONObject) {
@@ -180,6 +190,10 @@ class AgentsTest {
     private var command = "my agent 'a b'"
     private var keys: JSONObject? = null
 
+    /** Whether a turn was running each time the keys could be renewed. */
+    private val renewals = mutableListOf<Boolean>()
+    private var isRenewed = false
+
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
     @After
@@ -188,7 +202,24 @@ class AgentsTest {
     private fun run(test: suspend Setup.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val editors = Editors(scope, files, storage, notices, disk) { bytes, _ -> FakeText(bytes) }
-        val agents = Agents(scope, host, root, files, editors, notices, { isTrusted }, { command }, { opened += it }) { keys }
+        lateinit var agents: Agents
+        agents = Agents(
+            scope,
+            host,
+            root,
+            files,
+            editors,
+            notices,
+            isTrusted = { isTrusted },
+            command = { command },
+            openTerminal = { opened += it },
+            secret = { keys },
+            renewKeys = { isRunning ->
+                renewals += isRunning
+                if (isRenewed) agents.onKeysRenewed()
+                isRenewed = false
+            },
+        )
         try {
             editors.restore(storage.session())
             Setup(scope, agents, editors).test()
@@ -335,6 +366,89 @@ class AgentsTest {
         until { notices.current != null && !session.isSending }
         assertEquals(R.string.could_not_send, notices.current?.message?.id)
         assertEquals("hello", session.draft.text)
+    }
+
+    /** A conversation with two messages, the second one with a file. */
+    private suspend fun Setup.openAnswered(): AgentSession {
+        host.event("a", """{"kind": "agent", "capabilities": {"_meta": {"lace": {"rewind": true}}}}""")
+        host.event("a", """{"kind": "prompt", "prompt": [{"type": "text", "text": "one"}]}""")
+        host.event("a", END)
+        host.event(
+            "a",
+            """{"kind": "prompt", "prompt": [{"type": "text", "text": "two"},
+                {"type": "resource_link", "uri": "file:///p/a", "name": "a"}]}""",
+        )
+        host.event("a", END)
+        host.add("a", "ready")
+        val session = openFirst()
+        until { session.transcript.state == AgentState.Ready }
+        return session
+    }
+
+    private fun texts(session: AgentSession) =
+        session.transcript.items.filterIsInstance<UserMessage>().map { it.text }
+
+    @Test
+    fun aChangedMessageTakesThePlaceOfTheOldOne() = run {
+        val session = openAnswered()
+        session.draft = TextFieldValue("later")
+        val message = session.transcript.items.last { it is UserMessage } as UserMessage
+        agents.edit(session, message)
+        assertEquals("two", session.draft.text)
+        assertEquals(listOf("a"), agents.context.map { it.name })
+        assertTrue(host.calls.isEmpty())
+        type(session, "three")
+        until { host.prompts == listOf("three") && !session.isSending }
+        until { texts(session) == listOf("one", "three") }
+        assertEquals(listOf("rewind ${message.key}"), host.calls)
+        assertEquals("file:///p/a", host.lastPrompt?.getJSONObject(1)?.getString("uri"))
+        assertNull(session.editing)
+        assertEquals("later", session.draft.text)
+        assertEquals(0, agents.context.size)
+    }
+
+    @Test
+    fun givingUpAChangeLeavesEverything() = run {
+        val session = openAnswered()
+        session.draft = TextFieldValue("later")
+        agents.edit(session, session.transcript.items.last { it is UserMessage } as UserMessage)
+        agents.stopEditing(session)
+        assertEquals("later", session.draft.text)
+        assertEquals(0, agents.context.size)
+        assertEquals(listOf("one", "two"), texts(session))
+        assertTrue(host.calls.isEmpty())
+    }
+
+    @Test
+    fun aChangeThatFailsKeepsBothTexts() = run {
+        val session = openAnswered()
+        session.draft = TextFieldValue("later")
+        agents.edit(session, session.transcript.items.last { it is UserMessage } as UserMessage)
+        host.rewindFailure = HostException("failed", "too old")
+        type(session, "three")
+        until { notices.current != null && !session.isSending }
+        assertEquals("three", session.draft.text)
+        assertEquals("later", session.editing?.draft?.text)
+        assertTrue(host.prompts.isEmpty())
+
+        host.rewindFailure = null
+        host.promptFailure = HostException("disconnected", "")
+        agents.send(session)
+        until { host.calls.isNotEmpty() && !session.isSending }
+        assertNull(session.editing)
+        assertEquals("three\nlater", session.draft.text)
+    }
+
+    @Test
+    fun aMessageIsSentAgain() = run {
+        val session = openAnswered()
+        session.draft = TextFieldValue("later")
+        agents.sendAgain(session, session.transcript.items.last { it is UserMessage } as UserMessage)
+        until { host.prompts == listOf("two") && !session.isSending }
+        until { texts(session) == listOf("one", "two") }
+        assertEquals(1, host.calls.size)
+        assertEquals("resource_link", host.lastPrompt?.getJSONObject(1)?.getString("type"))
+        assertEquals("later", session.draft.text)
     }
 
     @Test
@@ -485,6 +599,18 @@ class AgentsTest {
     }
 
     @Test
+    fun aConversationThatWasNeverUsedIsTakenOver() = run {
+        useBuiltIn("claude")
+        host.add("a", "stopped", command = "lace")
+        val session = type("Hello")
+        agents.send(session)
+        until { host.prompts == listOf("Hello") }
+        assertEquals("a", session.id)
+        assertTrue(host.calls.none { it.startsWith("open") })
+        assertEquals(listOf(session), agents.sessions.toList())
+    }
+
+    @Test
     fun withoutKeysTheMessageStays() = run {
         useBuiltIn()
         val session = type("Hello")
@@ -517,6 +643,47 @@ class AgentsTest {
         agents.onKeysChanged()
         until { session.transcript.code == "auth_required" && !session.isWaking }
         assertEquals(false, host.hasKeys)
+    }
+
+    @Test
+    fun renewedKeysReachTheAgentBeforeTheMessage() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.send(session)
+        until { session.isRunning && !session.isSending }
+        host.event(session.id, END)
+        until { !session.isRunning }
+        host.calls.clear()
+        isRenewed = true
+        session.draft = TextFieldValue("Again")
+        agents.send(session)
+        until { host.prompts == listOf("Hello", "Again") }
+        assertEquals(listOf("stop ${session.id}", "authenticate key"), host.calls)
+        assertEquals(listOf(false, false), renewals)
+    }
+
+    @Test
+    fun aRefusedKeyIsHandedOverAgain() = run {
+        useBuiltIn("claude")
+        val session = type("Hello")
+        agents.send(session)
+        until { session.isRunning && !session.isSending }
+        host.calls.clear()
+        host.event(session.id, """{"kind": "turn_end", "error": {"code": "auth_required", "message": "no"}}""")
+        until { !session.isRunning }
+        session.draft = TextFieldValue("Again")
+        agents.send(session)
+        until { host.prompts == listOf("Hello", "Again") }
+        assertEquals(listOf("stop ${session.id}", "authenticate key"), host.calls)
+    }
+
+    @Test
+    fun otherAgentsKeepTheirOwnKeys() = run {
+        host.add("a", "ready")
+        val session = openFirst()
+        type(session, "hello")
+        until { host.prompts == listOf("hello") }
+        assertTrue(renewals.isEmpty())
     }
 
     @Test

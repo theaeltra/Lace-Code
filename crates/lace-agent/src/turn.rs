@@ -6,7 +6,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    chat::{Ask, Delta, Message, Model, Part, Reply, Stop, ToolResult},
+    chat::{Ask, Delta, Message, Model, Part, Reply, Stop, ToolResult, Usage},
     cut,
     http::{ApiError, Http, Reason},
     place::Project,
@@ -90,7 +90,10 @@ impl<F: Front> Turn<'_, F> {
     pub async fn run(mut self) -> Result<End, ApiError> {
         for _ in 0..self.limits.steps {
             let size = self.model.context.unwrap_or(USUAL_CONTEXT);
-            if self.memory.used > size / 5 * 4 && self.history.len() > 2 && !self.compact().await? {
+            if self.memory.used > size / 5 * 4
+                && self.history.len() > 2
+                && !self.compact(true).await?
+            {
                 return Ok(End::Stopped);
             }
             let mut was_compacted = false;
@@ -108,7 +111,7 @@ impl<F: Front> Turn<'_, F> {
                             && self.history.len() > 2 =>
                     {
                         was_compacted = true;
-                        if !self.compact().await? {
+                        if !self.compact(true).await? {
                             return Ok(End::Stopped);
                         }
                     }
@@ -119,13 +122,7 @@ impl<F: Front> Turn<'_, F> {
                 }
             };
             self.memory.used = reply.usage.input + reply.usage.output;
-            if let (Some(size), true) = (self.model.context, self.memory.used > 0) {
-                self.front.update(json!({
-                    "sessionUpdate": "usage_update",
-                    "used": self.memory.used,
-                    "size": size,
-                }));
-            }
+            self.count(reply.usage, self.memory.used);
             let end = match reply.stop {
                 Stop::Done => End::Done,
                 Stop::Length => End::Length,
@@ -154,6 +151,7 @@ impl<F: Front> Turn<'_, F> {
                 let id = format!("{}-{index}", self.memory.answers);
                 let result;
                 (result, is_stopped) = tools::run(
+                    self.http,
                     self.project,
                     self.memory,
                     self.front,
@@ -170,6 +168,34 @@ impl<F: Front> Turn<'_, F> {
             }
         }
         Ok(End::Steps)
+    }
+
+    /// Only summarizes, because the user asked for it.
+    pub async fn summarize(mut self) -> Result<End, ApiError> {
+        if self.history.len() < 2 {
+            self.notice("There is nothing to summarize yet.", "");
+            return Ok(End::Done);
+        }
+        self.memory.answers += 1;
+        Ok(if self.compact(false).await? {
+            End::Done
+        } else {
+            End::Stopped
+        })
+    }
+
+    /// Tells what a request cost, and how full the model is now. A size of
+    /// zero is an unknown one.
+    fn count(&self, usage: Usage, used: u64) {
+        if usage == Usage::default() {
+            return;
+        }
+        self.front.update(json!({
+            "sessionUpdate": "usage_update",
+            "used": used,
+            "size": self.model.context.unwrap_or(0),
+            "_meta": {"lace": {"input": usage.input, "output": usage.output}},
+        }));
     }
 
     fn keep(&mut self, message: Message) {
@@ -190,8 +216,12 @@ impl<F: Front> Turn<'_, F> {
     /// Asks the model, and again when the service was only busy.
     async fn ask(&self, history: &[Message], is_shown: bool) -> Answer {
         let mode = self.front.mode();
-        let system = prompt::system(self.project, mode);
-        let tools = tools::list(mode);
+        let system = prompt::system(self.project, mode, &self.memory.skills);
+        let tools = tools::list(
+            mode,
+            self.front.can_question(),
+            !self.memory.skills.is_empty(),
+        );
         let ask = Ask {
             model: self.model,
             system: &system,
@@ -252,11 +282,15 @@ impl<F: Front> Turn<'_, F> {
         }));
     }
 
-    /// Puts a summary in the place of the conversation. Returns false when the
-    /// user stopped it.
-    async fn compact(&mut self) -> Result<bool, ApiError> {
+    /// Puts a summary in the place of the conversation. In a turn, the message
+    /// that is being worked on stays. Returns false when the user stopped it.
+    async fn compact(&mut self, is_in_turn: bool) -> Result<bool, ApiError> {
         self.notice(
-            "The conversation is long. The agent summarizes it.",
+            if is_in_turn {
+                "The conversation is long. The agent summarizes it."
+            } else {
+                "The agent summarizes the conversation."
+            },
             "The agent goes on with the summary. You can still read everything here.",
         );
         let mut old = self.history.clone();
@@ -271,7 +305,10 @@ impl<F: Front> Turn<'_, F> {
         }
         old.push(Message::User(vec![Part::Text(SUMMARIZE.into())]));
         let summary = match self.ask(&old, false).await {
-            Answer::Whole(reply) => reply.text,
+            Answer::Whole(reply) => {
+                self.count(reply.usage, reply.usage.output);
+                reply.text
+            }
             Answer::Stopped(_) => return Ok(false),
             Answer::Failed(_, error) => return Err(error),
         };
@@ -280,21 +317,24 @@ impl<F: Front> Turn<'_, F> {
                 "The conversation is too long, and the model gave no summary. Start a new one.",
             ));
         }
-        let mut parts = vec![Part::Text(format!(
-            "{SUMMARY}\n\n{summary}\n\nThe latest message of the user \
-             follows, word for word. Go on from where the summary ends."
-        ))];
-        let latest = self.history.iter().rev().find_map(|message| match message {
-            Message::User(parts) => Some(parts.clone()),
-            _ => None,
-        });
-        // An earlier summary is part of the new one.
-        parts.extend(
-            latest
-                .into_iter()
-                .flatten()
-                .filter(|part| !matches!(part, Part::Text(text) if text.starts_with(SUMMARY))),
-        );
+        let mut text = format!("{SUMMARY}\n\n{summary}");
+        let mut latest = None;
+        if is_in_turn {
+            text += "\n\nThe latest message of the user follows, word for word. Go on from where \
+                     the summary ends.";
+            latest = self.history.iter().rev().find_map(|message| match message {
+                Message::User(parts) => Some(parts.clone()),
+                _ => None,
+            });
+        }
+        let mut parts = vec![Part::Text(text)];
+        // An earlier summary is part of the new one. Without its number, nobody
+        // can go back to a message whose conversation is gone.
+        parts.extend(latest.into_iter().flatten().filter(|part| match part {
+            Part::Text(text) => !text.starts_with(SUMMARY),
+            Part::Image { .. } => true,
+            Part::Turn(_) => false,
+        }));
         *self.history = vec![Message::User(parts)];
         self.memory.forget();
         self.front.rewritten(self.history);
@@ -306,7 +346,7 @@ impl<F: Front> Turn<'_, F> {
 pub fn plain(parts: &[Part]) -> String {
     let texts = parts.iter().filter_map(|part| match part {
         Part::Text(text) => Some(text.as_str()),
-        Part::Image { .. } => None,
+        Part::Image { .. } | Part::Turn(_) => None,
     });
     texts.collect::<Vec<_>>().join("\n")
 }

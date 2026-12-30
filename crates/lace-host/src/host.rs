@@ -659,6 +659,31 @@ impl Handler for Methods {
                 })
                 .await
             }
+            lace_proto::AgentRewind::NAME => {
+                answer::<lace_proto::AgentRewind, _>(params, |params| async move {
+                    host.0.agents.rewind(&params).await?;
+                    Ok(Empty {})
+                })
+                .await
+            }
+            lace_proto::CopilotState::NAME => {
+                files::<lace_proto::CopilotState>(params, move |_| {
+                    Ok(crate::copilot::state(&host.0.paths))
+                })
+                .await
+            }
+            lace_proto::CopilotInstall::NAME => {
+                answer::<lace_proto::CopilotInstall, _>(params, |_| async move {
+                    crate::copilot::install(&host.0.paths, &output, &cancel).await
+                })
+                .await
+            }
+            lace_proto::CopilotRemove::NAME => {
+                files::<lace_proto::CopilotRemove>(params, move |_| {
+                    crate::copilot::remove(&host.0.paths)
+                })
+                .await
+            }
             AgentOriginal::NAME => {
                 answer::<AgentOriginal, _>(params, |params| async move {
                     let content = host.0.agents.original(&params)?;

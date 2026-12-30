@@ -32,6 +32,9 @@ internal class Transcript {
         private set
     var takesFiles by mutableStateOf(false)
         private set
+    /** The agent can go back to before a message. */
+    var canRewind by mutableStateOf(false)
+        private set
     var options by mutableStateOf(emptyList<AgentOption>())
         private set
     var commands by mutableStateOf(emptyList<SlashCommand>())
@@ -41,8 +44,18 @@ internal class Transcript {
     var isRunning by mutableStateOf(false)
         private set
 
+    /** When the last turn began, by the clock of the host in milliseconds. */
+    var began by mutableLongStateOf(0)
+        private set
+
     /** Share of the context window that is in use, from 0 to 1. */
     var contextUsed by mutableStateOf<Float?>(null)
+        private set
+
+    /** What all requests of the conversation used, when the agent tells it. */
+    var tokensIn by mutableLongStateOf(0)
+        private set
+    var tokensOut by mutableLongStateOf(0)
         private set
 
     /** Number of the newest event. */
@@ -73,9 +86,11 @@ internal class Transcript {
             "state" -> onState(event)
             "agent" -> {
                 agentName = event.optJSONObject("info")?.run { text("title") ?: text("name") }
-                val prompts = event.optJSONObject("capabilities")?.optJSONObject("promptCapabilities")
+                val capabilities = event.optJSONObject("capabilities")
+                val prompts = capabilities?.optJSONObject("promptCapabilities")
                 takesImages = prompts?.optBoolean("image") == true
                 takesFiles = prompts?.optBoolean("embeddedContext") == true
+                canRewind = capabilities?.let(::ownFields)?.optBoolean("rewind") == true
             }
             "options" -> options = optionsOf(event)
             "prompt" -> onPrompt(number, event)
@@ -83,6 +98,7 @@ internal class Transcript {
             "request" -> onRequest(number, event)
             "answered" -> onAnswered(event)
             "turn_end" -> onTurnEnd(number, event)
+            "rewound" -> onRewound(event.optLong("turn"))
             "changes" -> add(changesOf(number, event))
             "baseline" -> add(Unrecorded(number, event.optJSONObject("error")?.text("message").orEmpty()))
             "fault" -> add(Note(number, NoteLevel.Error, null, event.text("message").orEmpty()))
@@ -112,11 +128,13 @@ internal class Transcript {
     private fun onPrompt(number: Long, event: JSONObject) {
         val blocks = event.objects("prompt")
         val text = blocks.filter { it.text("type") == "text" }.joinToString("\n") { it.text("text").orEmpty() }
-        val attachments = blocks.filter { it.text("type") != "text" }.map(::nameOf)
-        add(UserMessage(number, text, attachments))
+        val attached = blocks.filter { it.text("type") != "text" }.map { StoredContext(nameOf(it), it) }
+        // Images are large, so they are only kept when they can be used.
+        add(UserMessage(number, text, attached.map { it.name }, if (canRewind) attached else emptyList()))
         tools.clear()
         plan = null
         isRunning = true
+        began = event.optLong("at")
     }
 
     private fun onUpdate(number: Long, update: JSONObject) {
@@ -136,6 +154,10 @@ internal class Transcript {
             "usage_update" -> {
                 val size = update.optDouble("size", 0.0)
                 contextUsed = if (size > 0) (update.optDouble("used", 0.0) / size).toFloat() else null
+                ownFields(update)?.let {
+                    tokensIn += it.optLong("input")
+                    tokensOut += it.optLong("output")
+                }
             }
             "notice" -> {
                 val level = when (update.text("severity")) {
@@ -243,6 +265,16 @@ internal class Transcript {
         if (error != null || reason != "end_turn") add(TurnEnd(number, reason, error?.text("message")))
     }
 
+    /** The agent forgot the message with the number [turn] and everything after it. */
+    private fun onRewound(turn: Long) {
+        settle()
+        list.removeAll { it.key >= turn }
+        tools.clear()
+        plan = null
+        growing.setLength(0)
+        (list.lastOrNull() as? AgentText)?.let { growing.append(it.text) }
+    }
+
     private fun add(item: AgentItem) {
         settle()
         growing.setLength(0)
@@ -257,6 +289,9 @@ internal class Transcript {
 }
 
 private const val MODE = "mode"
+
+/** What the built-in agent adds to the protocol. */
+private fun ownFields(json: JSONObject): JSONObject? = json.optJSONObject("_meta")?.optJSONObject("lace")
 
 /** Only the fields that [update] has are changed. */
 private fun merge(tool: ToolCall, update: JSONObject): ToolCall {
@@ -334,7 +369,7 @@ private fun optionsOf(event: JSONObject): List<AgentOption> {
     if (options.isNotEmpty()) return options
     val modes = event.optJSONObject("modes") ?: return emptyList()
     val choices = modes.objects("availableModes").mapNotNull { mode ->
-        mode.text("id")?.let { Choice(it, mode.text("name") ?: it) }
+        mode.text("id")?.let { Choice(it, mode.text("name") ?: it, description = mode.text("description")) }
     }
     return listOf(AgentOption(MODE, "Mode", MODE, modes.text("currentModeId").orEmpty(), choices, isSwitch = false))
 }
@@ -361,7 +396,7 @@ private fun configOptions(options: JSONArray?) = options.items<JSONObject>().map
 }
 
 private fun choiceOf(choice: JSONObject, group: String?) =
-    choice.text("value")?.let { Choice(it, choice.text("name") ?: it, group) }
+    choice.text("value")?.let { Choice(it, choice.text("name") ?: it, group, choice.text("description")) }
 
 /** Fields of a form, from the small part of JSON Schema that agents may use. */
 private fun fieldsOf(schema: JSONObject?): List<Field> {

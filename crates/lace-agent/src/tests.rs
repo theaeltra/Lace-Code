@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     chat::{Message, Model, Part, ToolResult},
-    fake::{Answer, Fake, answer, events},
+    fake::{Answer, Fake, answer, events, page},
     http::{ApiError, Http},
     place::Project,
     tools::{Front, Memory, Mode},
@@ -26,6 +26,9 @@ struct User {
     mode: Mode,
     answers: Mutex<Vec<&'static str>>,
     asked: Mutex<Vec<(Value, Value)>>,
+    /// Answers to forms, and the forms that were shown.
+    filled: Mutex<Vec<Value>>,
+    forms: Mutex<Vec<(String, Value)>>,
     updates: Mutex<Vec<Value>>,
     kept: Mutex<usize>,
     rewritten: Mutex<usize>,
@@ -63,6 +66,15 @@ impl Front for User {
         Some(answer.into())
     }
 
+    fn can_question(&self) -> bool {
+        true
+    }
+
+    async fn question(&self, message: String, schema: Value) -> Option<Value> {
+        self.forms.lock().unwrap().push((message, schema));
+        self.filled.lock().unwrap().pop()
+    }
+
     fn kept(&self, _: &Message) {
         *self.kept.lock().unwrap() += 1;
     }
@@ -91,6 +103,8 @@ impl Setup {
                 mode: Mode::Ask,
                 answers: Mutex::new(answers.to_vec()),
                 asked: Mutex::default(),
+                filled: Mutex::default(),
+                forms: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
                 rewritten: Mutex::default(),
@@ -126,13 +140,18 @@ impl Setup {
     async fn run(&mut self, fake: &Fake) -> Result<End, ApiError> {
         self.history
             .push(Message::User(vec![Part::Text("Do it.".into())]));
+        self.go(fake, false).await
+    }
+
+    /// Runs a turn, or only summarizes.
+    async fn go(&mut self, fake: &Fake, is_compact: bool) -> Result<End, ApiError> {
         let project = Project::new(&self.path("."), &self.folder.path().join("home")).unwrap();
         let limits = Limits {
             steps: self.limits.steps,
             wait: self.limits.wait,
         };
         let turn = Turn {
-            http: &Http::new(),
+            http: &Http::reaching_local(),
             service: &fake.service("other", Wire::Completions),
             model: &self.model,
             effort: None,
@@ -143,7 +162,14 @@ impl Setup {
             history: &mut self.history,
             limits,
         };
-        tokio::time::timeout(Duration::from_secs(20), turn.run())
+        let end = async {
+            if is_compact {
+                turn.summarize().await
+            } else {
+                turn.run().await
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), end)
             .await
             .expect("the turn does not end")
     }
@@ -541,7 +567,15 @@ async fn long_conversations_are_summarized() {
     let sent = fake.body(2)["messages"].to_string();
     assert!(sent.contains("It is about a.") && sent.contains("Do it."));
     assert!(!sent.contains("tool_call_id"));
-    assert_eq!(setup.updates("usage_update")[0]["size"], 100);
+    let counted = setup.updates("usage_update");
+    assert_eq!(counted[0]["size"], 100);
+    // The summary costs tokens too, and leaves the model almost empty.
+    assert_eq!(counted.len(), 3);
+    assert_eq!(counted[1]["used"], 10);
+    assert_eq!(
+        counted[1]["_meta"]["lace"],
+        json!({"input": 90, "output": 10})
+    );
 
     // The service says that it is too long. The old summary is not repeated.
     setup.model.context = None;
@@ -571,4 +605,99 @@ async fn wrong_calls_are_answered_and_steps_are_limited() {
     setup.limits.steps = 5;
     setup.call("update_plan", steps).await;
     assert_eq!(setup.updates("plan")[0]["entries"][0]["content"], "First");
+}
+
+#[tokio::test]
+async fn a_conversation_is_summarized_when_the_user_wants_it() {
+    let mut setup = Setup::new(&[]);
+    let fake = Fake::new([]).await;
+    assert_eq!(setup.go(&fake, true).await.unwrap(), End::Done);
+    assert_eq!(setup.updates("notice").len(), 1);
+
+    let fake = Fake::new([says("Hello."), says("They said hello."), says("Hm.")]).await;
+    setup.run(&fake).await.unwrap();
+    assert_eq!(setup.go(&fake, true).await.unwrap(), End::Done);
+    assert_eq!(setup.history.len(), 1);
+    setup.run(&fake).await.unwrap();
+    let sent = fake.body(2)["messages"].to_string();
+    assert!(sent.contains("They said hello.") && !sent.contains("Hello."));
+
+    // A failure keeps everything.
+    let before = setup.history.len();
+    let no = answer(400, "", json!({"error": {"message": "no"}}));
+    let fake = Fake::new([no]).await;
+    assert!(setup.go(&fake, true).await.is_err());
+    assert_eq!(setup.history.len(), before);
+}
+
+#[tokio::test]
+async fn the_user_can_be_asked() {
+    let mut setup = Setup::new(&[]);
+    let ask = json!({"question": "Which?", "options": [{"label": "A"}, {"label": "B"}]});
+    *setup.user.filled.lock().unwrap() = vec![
+        json!({"action": "decline"}),
+        json!({"action": "accept", "content": {"answer": "B"}}),
+    ];
+    let result = setup.call("ask_user", ask.clone()).await;
+    assert_eq!(result.output, "The user answered: B");
+    let result = setup.call("ask_user", ask.clone()).await;
+    assert!(result.output.contains("did not want") && !result.failed);
+    assert_eq!(setup.user.forms.lock().unwrap()[0].0, "Which?");
+    // The app shows the question, so there is nothing else to show.
+    assert!(setup.updates("tool_call").is_empty());
+    assert!(setup.updates("tool_call_update").is_empty());
+    assert!(setup.call("ask_user", json!({"question": ""})).await.failed);
+}
+
+#[tokio::test]
+async fn pages_are_read_after_a_question_for_each_site() {
+    let mut setup = Setup::new(&["once", "always", "reject"]);
+    setup.user.mode = Mode::Plan;
+    let html = "content-type: text/html\r\n";
+    let web = Fake::new([
+        page(200, html, "<h1>Hi</h1><script>bad()</script><p>there"),
+        page(302, "location: /moved\r\n", ""),
+        page(200, html, "moved here"),
+        page(404, html, "gone"),
+        page(302, "location: http://localhost.example/x\r\n", ""),
+    ])
+    .await;
+    let input = json!({"url": format!("{}/a", web.url)});
+    let result = setup.call("fetch_page", input.clone()).await;
+    assert!(result.output.contains("# Hi\n\nthere"), "{}", result.output);
+    assert!(!result.output.contains("bad()"));
+    let result = setup.call("fetch_page", input.clone()).await;
+    assert!(result.output.ends_with("moved here"), "{}", result.output);
+    assert!(result.output.contains("/moved"));
+    assert_eq!(setup.questions(), 2);
+    let result = setup.call("fetch_page", input.clone()).await;
+    assert!(result.failed && result.output.contains("404"));
+    // Only addresses outside, and encrypted ones, can be opened.
+    let result = setup.call("fetch_page", input).await;
+    assert!(result.failed);
+    assert_eq!(setup.questions(), 2);
+    assert_eq!(web.asked.lock().unwrap().len(), 5);
+    assert_eq!(setup.user.asked.lock().unwrap()[0].0["kind"], "fetch");
+
+    let other = Fake::new([page(200, html, "never")]).await;
+    let input = json!({"url": other.url});
+    let result = setup.call("fetch_page", input).await;
+    assert_eq!(result.output, "The user rejected this.");
+    assert!(other.asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_stop_ends_a_page() {
+    let mut setup = Setup::new(&["once"]);
+    let web = Fake::new([page(200, "content-length: 9\r\n", "part").hanging()]).await;
+    let stopped = setup.user.stopped.clone();
+    *setup.user.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            stopped.cancel();
+        });
+    }));
+    let fake = Fake::new([calls(&[("fetch_page", json!({"url": web.url}))])]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
+    assert_eq!(setup.results().len(), 1);
 }

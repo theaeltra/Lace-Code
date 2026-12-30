@@ -110,14 +110,23 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 ├──────────────────────────────┤
 │ lib.rs ×   14–20 ×           │  context chips
 │ Ask anything, @ for files    │
-│ + OpenCode ▾ model ▾ mode ▾ ■│  ■ stop, ➤ send
+│ + Lace ▾ model ▾ mode ▾     ■│  ■ stop, ➤ send
 └──────────────────────────────┘
 ```
 
+- Lace's own agent is the first choice. Without an API key, the empty chat lists the services to choose from, and a tap opens the form for the key. Models are listed as soon as a key is stored, so a wrong key shows before the first message.
+- "Agent skills" in the menu has one switch for all skills and one for each, in groups, each with one line that says what it does. Changes reach the agent when the dialog closes.
+- GitHub Copilot stands in the same list. Its dialog goes one step at a time: download with its size and progress, sign-in with a large code and one button that copies it and opens GitHub's page, then the account with sign-out and removal. One short sentence for each step. It says whose plan pays. No GitHub logo.
 - An empty chat shows suggestions. They fill the input and do not send.
+- Model and mode open a sheet from the bottom. The model sheet has the last used models on top, a search when the list is long, and the effort. The mode sheet explains each mode. The agent can only be chosen before the first message, so its name leaves the row after that.
+- A sent message has a menu with "Edit message", and "Send again" for the last one. Both remove what came after it from the chat, and only once the new message is sent. Files stay as they are, and the line above the input says so.
+- Finished steps that only read or search share one row, which opens on tap.
+- The list of sessions shows the agent and the time, and has a search when it is long.
+- While the agent works, a line above the input says what it does right now (thinking, writing, reading, changing files, running a command) and for how long. Its icon pulses and a light wanders over the text. When the connection is lost, the same line says so. It hides while the agent waits for an answer of the user.
+- The status line shows how full the context is and how many tokens the session has used, if the agent reports them.
 - A sent message appears at once, also while the agent still starts. If it does not arrive, its text returns to the input.
 - If the host in Termux is older than the app, a banner says so and offers the update. It names what the update closes.
-- Lace's own agent needs an API key. The chat has a button for it when the key is missing or refused. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
+- When a service refuses the key, the chat has a button to change it. A stored key is never shown again, only replaced or deleted, and the dialog says where keys are kept and who bills their use.
 - Permission buttons have at least 8dp between them, and ignore taps for the first 500 ms so a tap meant for something else cannot approve a command.
 - Show the full command. Long ones scroll, and are never cut without a sign.
 - Text streams in without moving what the user is reading. Follow the end only if the user is at the end.
@@ -253,7 +262,8 @@ An extension with a program is installed in Termux too. It stays off until the u
 | Corners | 8dp for controls and rows, 12dp for cards, menus, and dialogs, 16dp for the drawer |
 | Cards | The side bar, editor, terminal, and agent are cards with a thin border, 4dp apart. The border stays quiet, even in a theme that draws its borders in a loud color. |
 | Menus | Rounded, with the edge of a card. Entries are rounded rows in groups, with a thin line between the groups. |
-| Motion | 180 to 260 ms for sheets, quick at first and slow at the end. The answer to a tap is shown at once. None when the system turns animations off. |
+| Dialogs | A card with a short title. The main action is a filled button, the others are plain text beside it, or below it when the line is too narrow. |
+| Motion | 180 to 260 ms for sheets, quick at first and slow at the end. The answer to a tap is shown at once. Motion that repeats only shows work that is going on. None when the system turns animations off. |
 | Touch targets | At least 48dp, even if the drawn part is smaller. Tree rows are 40dp by default, with a compact option. |
 
 One soft gradient lies behind the cards. It is the title bar color with a little of the theme's accent, so it fits every installed theme, and it gets weaker where text on it would be hard to read. The mark in the activity bar is the only other gradient. High contrast themes have neither, and show outlines instead.

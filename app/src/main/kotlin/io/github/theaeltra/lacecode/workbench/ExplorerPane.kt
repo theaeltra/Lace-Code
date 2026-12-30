@@ -189,7 +189,7 @@ internal fun ManageMenu(
                 "workbench.action.selectIconTheme",
                 "lace.keyRow",
             ),
-            listOf("lace.chooseAgent", "lace.apiKeys"),
+            listOf("lace.chooseAgent", "lace.apiKeys", "lace.skills"),
             listOf("lace.showConnection", "lace.testEditor", "lace.about"),
         ),
         offset = offset,

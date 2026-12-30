@@ -18,10 +18,13 @@ import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.GitHubSite
+import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
 import io.github.theaeltra.lacecode.agent.fileUri
 import io.github.theaeltra.lacecode.agent.isMarkdown
+import io.github.theaeltra.lacecode.agent.withSkills
 import io.github.theaeltra.lacecode.editor.Command
 import io.github.theaeltra.lacecode.editor.EditorDocument
 import io.github.theaeltra.lacecode.editor.EditorOptions
@@ -131,11 +134,29 @@ internal class Workbench(
     var isKeyRowOpen by mutableStateOf(false)
     var isAgentOpen by mutableStateOf(false)
     var isKeysOpen by mutableStateOf(false)
+    var isCopilotOpen by mutableStateOf(false)
+
+    var isSkillsOpen by mutableStateOf(false)
+        private set
+    private var skillsBefore: Pair<Boolean, Set<String>>? = null
+
+    /** The service whose key is being entered. */
+    var editedService by mutableStateOf<ModelService?>(null)
 
     /** The keys of the built-in agent. */
     val services = ModelServices(scope, disk, File(context.filesDir, "services"), KeystoreSeal()) {
         project?.agents?.onKeysChanged()
     }
+
+    val copilot = CopilotAccount(
+        scope = scope,
+        services = services,
+        github = GitHubSite(),
+        host = host.copilot,
+        io = Dispatchers.IO,
+        onInstalled = { project?.agents?.onKeysChanged() },
+        onRenewed = { project?.agents?.onKeysRenewed() },
+    )
 
     val settings =
         UserSettings(scope, disk, File(context.filesDir, "settings.json"), notices) { onSettingsChanged() }
@@ -447,6 +468,25 @@ internal class Workbench(
 
     val wraps get() = settings.values[Settings.WordWrap] == "on"
 
+    /** Long lists of models show the ones that were chosen last at the top. */
+    fun onModelChosen(model: String) = update { copy(models = (listOf(model) + models).distinct().take(5)) }
+
+    fun openSkills() {
+        skillsBefore = state.hasSkills to state.skillsOff
+        isSkillsOpen = true
+    }
+
+    fun useSkills(isOn: Boolean) = update { copy(hasSkills = isOn) }
+
+    fun useSkill(name: String, isOn: Boolean) =
+        update { copy(skillsOff = if (isOn) skillsOff - name else skillsOff + name) }
+
+    /** The agent signs in again to learn of a change, so it is told once, at the end. */
+    fun closeSkills() {
+        isSkillsOpen = false
+        if (skillsBefore != (state.hasSkills to state.skillsOff)) project?.agents?.onKeysChanged()
+    }
+
     private fun update(change: AppState.() -> AppState) {
         val next = state.change()
         state = next
@@ -480,7 +520,8 @@ internal class Workbench(
             host.agents,
             host.languages,
             panelAgent = { settings.values[Settings.AgentCommand] },
-            agentKeys = services::secret,
+            agentKeys = { services.secret()?.withSkills(state.hasSkills, state.skillsOff) },
+            renewAgentKeys = copilot::renew,
             isTrusted = { state.trusts(root) },
             isConnected = { isConnected },
             settings = { settings.values },
@@ -1096,9 +1137,23 @@ internal class Workbench(
 
     fun askAgentAboutProblem(path: HostPath, problem: Diagnostic) {
         val line = problem.span.start.line + 1
+        attachTextForAgent("${HostText.display(path.name)}:$line", "${fileUri(path)}#L$line", described(problem))
+    }
+
+    val activeProblems: List<Diagnostic>
+        get() = activeFile?.let { project?.servers?.problems(it) }.orEmpty()
+
+    fun askAgentAboutProblems() {
+        val path = activeFile?.path ?: return
+        val problems = activeProblems.sortedBy { it.span.start.line }
+        val text = problems.joinToString("\n") { "Line ${it.span.start.line + 1}: ${described(it)}" }
+        val name = context.getString(R.string.problems_of, HostText.display(path.name))
+        if (text.isNotEmpty()) attachTextForAgent(name, "${fileUri(path)}#problems", text)
+    }
+
+    private fun described(problem: Diagnostic): String {
         val source = listOfNotNull(problem.source, problem.code).joinToString(" ")
-        val text = "${problem.severity}: ${problem.message}" + if (source.isEmpty()) "" else " ($source)"
-        attachTextForAgent("${HostText.display(path.name)}:$line", "${fileUri(path)}#L$line", text)
+        return "${problem.severity}: ${problem.message}" + if (source.isEmpty()) "" else " ($source)"
     }
 
     /** The app came to the screen or left it. */
@@ -1365,7 +1420,7 @@ internal class Workbench(
         copyText(path.relativeTo(root))
     }
 
-    private fun copyText(text: String) {
+    fun copyText(text: String) {
         putOnClipboard(text)
         notices.show(Message(R.string.copied, text))
     }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 
 /** The parts of the app that others made, and the file with the license of each. */
 internal val LICENSES = listOf(
+    "Agent skills: pstack" to "AgentSkills.txt",
     "Android libraries" to "AndroidLibraries.txt",
     "Codicons" to "Codicons.txt",
     "JetBrains Mono" to "JetBrainsMono.txt",

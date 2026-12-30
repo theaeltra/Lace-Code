@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.secretOf
 import io.github.theaeltra.lacecode.agent.servicesOf
+import io.github.theaeltra.lacecode.agent.storedOf
 import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -85,6 +86,10 @@ internal class ModelServices(
     var all by mutableStateOf(emptyList<ModelService>())
         private set
 
+    /** Before that, an empty list says nothing. */
+    var isLoaded by mutableStateOf(false)
+        private set
+
     /** Android lost the key of the file, so the user has to enter his keys again. */
     var isDamaged by mutableStateOf(false)
         private set
@@ -96,40 +101,44 @@ internal class ModelServices(
         }
         isDamaged = stored == null
         all = stored.orEmpty()
+        isLoaded = true
     }
+
+    /** Waits until the stored services are known. */
+    suspend fun load() = loading.join()
 
     /** What the agent signs in with. Null when there is nothing. */
     suspend fun secret(): JSONObject? {
-        loading.join()
+        load()
         return if (all.isEmpty()) null else secretOf(all)
     }
 
-    /** False when it could not be stored. Nothing changes in that case. */
-    suspend fun save(service: ModelService): Boolean {
-        loading.join()
+    /** False when it could not be stored. Nothing changes in that case. A quiet change is not reported. */
+    suspend fun save(service: ModelService, isQuiet: Boolean = false): Boolean {
+        load()
         val isKnown = all.any { it.id == service.id }
-        return store(if (isKnown) all.map { if (it.id == service.id) service else it } else all + service)
+        return store(if (isKnown) all.map { if (it.id == service.id) service else it } else all + service, isQuiet)
     }
 
     suspend fun remove(id: String): Boolean {
-        loading.join()
+        load()
         return store(all.filter { it.id != id })
     }
 
-    private suspend fun store(services: List<ModelService>): Boolean {
+    private suspend fun store(services: List<ModelService>, isQuiet: Boolean = false): Boolean {
         val isStored = withContext(disk) {
             guarded<Unit> {
                 if (services.isEmpty()) {
                     if (file.exists() && !file.delete()) throw IOException("cannot delete ${file.name}")
                 } else {
-                    replace(file, seal.close(secretOf(services).toString().toByteArray()))
+                    replace(file, seal.close(storedOf(services).toString().toByteArray()))
                 }
             }
         } != null
         if (isStored) {
             all = services
             isDamaged = false
-            onChanged()
+            if (!isQuiet) onChanged()
         }
         return isStored
     }

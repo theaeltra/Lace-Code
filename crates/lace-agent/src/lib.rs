@@ -10,14 +10,18 @@ use rustix::process::{DumpableBehavior, set_dumpable_behavior};
 use tokio::signal::unix::{SignalKind, signal};
 
 pub mod chat;
+mod commands;
+pub mod copilot;
 #[cfg(test)]
 mod fake;
 pub mod group;
 pub mod http;
+mod page;
 pub mod place;
 mod prompt;
 pub mod rpc;
 mod server;
+pub mod skills;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -31,18 +35,28 @@ pub use store::forget;
 const PATIENCE: Duration = Duration::from_secs(3);
 
 /// Serves one app until the input ends or the process is asked to stop.
-pub async fn run(version: &str, conversations: PathBuf, home: PathBuf) -> io::Result<()> {
+pub async fn run(
+    version: &str,
+    conversations: PathBuf,
+    home: PathBuf,
+    copilot: PathBuf,
+) -> io::Result<()> {
     // Keys are in memory, and other programs of the same user could read it.
     let _ = set_dumpable_behavior(DumpableBehavior::NotDumpable);
     let mut ended = signal(SignalKind::terminate())?;
     let peer = rpc::Peer::new(tokio::io::stdout());
     let store = store::Store::new(conversations)?;
-    let server = server::Server::new(peer.clone(), version, store, home);
+    let files = copilot::Install::new(copilot.clone()).files();
+    let mut http = http::Http::new();
+    http.copilot = copilot::Copilot::new(files, copilot, version);
+    let copilot = http.copilot.clone();
+    let server = server::Server::new(peer.clone(), http, version, store, home);
     tokio::select! {
         () = peer.read(tokio::io::stdin(), |incoming| server.receive(incoming)) => {}
         _ = ended.recv() => {}
     }
     let _ = tokio::time::timeout(PATIENCE, server.stop()).await;
+    copilot.stop().await;
     Ok(())
 }
 

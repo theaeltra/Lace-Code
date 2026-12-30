@@ -463,7 +463,12 @@ impl Session {
         let unsent = CancellationToken::new();
         inner.unsent = Some(unsent.clone());
         let counted = Counted::new(self.running.clone());
-        let params = json!({"sessionId": id, "prompt": prompt});
+        // The number lets an agent take the message back later.
+        let params = json!({
+            "sessionId": id,
+            "prompt": prompt,
+            "_meta": {"lace": {"turn": turn}},
+        });
         tokio::spawn(self.clone().run_turn(turn, agent, params, unsent, counted));
         Ok(())
     }
@@ -665,6 +670,26 @@ impl Session {
             .map_err(super::refused)?;
         let options = json!({"config_options": answer["configOptions"].take()});
         self.append(&mut self.lock(), "options", options)?;
+        Ok(())
+    }
+
+    /// Lets the agent forget a message and everything after it. Files stay as
+    /// they are, and the events stay stored.
+    pub async fn rewind(&self, turn: u64) -> Result<(), RpcError> {
+        let (agent, id) = {
+            let inner = self.lock();
+            if inner.turn.is_some() {
+                return Err(RpcError::new(ErrorCode::Conflict, "a turn is in progress"));
+            }
+            inner.agent.clone().ok_or_else(not_running)?
+        };
+        let params = json!({"sessionId": id, "turn": turn});
+        agent
+            .peer
+            .call("_lace/rewind", params)
+            .await
+            .map_err(super::refused)?;
+        self.append(&mut self.lock(), "rewound", json!({"turn": turn}))?;
         Ok(())
     }
 

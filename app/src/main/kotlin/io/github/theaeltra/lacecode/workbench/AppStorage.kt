@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import io.github.theaeltra.lacecode.agent.items
 import io.github.theaeltra.lacecode.editor.ScrollPlace
 import io.github.theaeltra.lacecode.host.FileVersion
 import io.github.theaeltra.lacecode.host.HostPath
@@ -42,6 +43,11 @@ internal data class AppState(
     val trusted: Set<HostPath> = emptySet(),
     /** Extensions whose program the user turned on. */
     val programs: Set<String> = emptySet(),
+    /** Models that the user chose for an agent, the latest first. */
+    val models: List<String> = emptyList(),
+    /** Whether the built-in agent has skills, and which of them the user turned off. */
+    val hasSkills: Boolean = true,
+    val skillsOff: Set<String> = emptySet(),
     /** Projects for which the user does not want to be asked about trust again. */
     val restricted: Set<HostPath> = emptySet(),
 ) {
@@ -91,6 +97,9 @@ internal class AppStorage(private val folder: File) {
             askedToNotify = json.optBoolean("askedToNotify"),
             accepted = json.paths("accepted").toSet(),
             trusted = json.paths("trusted").toSet(),
+            models = json.optJSONArray("models").items<String>(),
+            hasSkills = json.optBoolean("hasSkills", true),
+            skillsOff = json.optJSONArray("skillsOff").items<String>().toSet(),
             programs = json.optJSONArray("programs")
                 ?.let { ids -> List(ids.length()) { ids.getString(it) }.toSet() }.orEmpty(),
             restricted = json.paths("restricted").toSet(),
@@ -106,6 +115,9 @@ internal class AppStorage(private val folder: File) {
             .put("askedToNotify", state.askedToNotify)
             .put("accepted", state.accepted.json())
             .put("trusted", state.trusted.json())
+            .put("models", JSONArray(state.models))
+            .put("hasSkills", state.hasSkills)
+            .put("skillsOff", JSONArray(state.skillsOff.toList()))
             .put("programs", JSONArray(state.programs.toList()))
             .put("restricted", state.restricted.json())
         replace(stateFile, json.toString().toByteArray())

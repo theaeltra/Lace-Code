@@ -3,6 +3,7 @@
 
 mod agents;
 mod control;
+mod copilot;
 mod files;
 mod find;
 mod git;
@@ -70,7 +71,13 @@ async fn main() -> ExitCode {
 
 async fn agent() -> std::io::Result<()> {
     let paths = Paths::find()?;
-    lace_agent::run(VERSION, paths.conversations(), paths.home).await?;
+    lace_agent::run(
+        VERSION,
+        paths.conversations(),
+        paths.home.clone(),
+        paths.copilot(),
+    )
+    .await?;
     // Ends at once, although a thread may still wait for input.
     std::process::exit(0)
 }

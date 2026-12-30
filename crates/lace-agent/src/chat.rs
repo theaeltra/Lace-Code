@@ -12,6 +12,8 @@ pub enum Part {
         mime: String,
         data: String,
     },
+    /// The number that the app gave the turn. No service sees it.
+    Turn(u64),
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]

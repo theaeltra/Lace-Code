@@ -20,6 +20,7 @@ import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.Question
 import io.github.theaeltra.lacecode.agent.SignIn
 import io.github.theaeltra.lacecode.agent.Transcript
+import io.github.theaeltra.lacecode.agent.TurnEnd
 import io.github.theaeltra.lacecode.agent.UserMessage
 import io.github.theaeltra.lacecode.agent.promptOf
 import io.github.theaeltra.lacecode.agent.secretOf
@@ -45,7 +46,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** The command of the agent panel. It has to speak the Agent Client Protocol. */
-internal const val DEFAULT_PANEL_AGENT = "opencode acp"
+internal const val DEFAULT_PANEL_AGENT = BUILT_IN_AGENT
 
 /** Splits a command line into arguments. Quotes keep blanks together, and nothing else is special. */
 internal fun words(line: String): List<String> {
@@ -80,6 +81,9 @@ private const val KEY_METHOD = "key"
 
 internal enum class Decision { Kept, Reverted }
 
+/** A message that is being changed. [draft] is what was in the input before. */
+internal class Edit(val message: UserMessage, val draft: TextFieldValue)
+
 internal class AgentSession(entry: AgentEntry) {
     /** Empty until the host knows the conversation. */
     val id get() = entry.id
@@ -95,6 +99,10 @@ internal class AgentSession(entry: AgentEntry) {
 
     /** The message that is on its way. It returns to the draft when it does not arrive. */
     var pending by mutableStateOf<String?>(null)
+        internal set
+
+    /** The message that the next one takes the place of. */
+    var editing by mutableStateOf<Edit?>(null)
         internal set
 
     /** The request whose answer is on its way. */
@@ -126,6 +134,10 @@ internal class AgentSession(entry: AgentEntry) {
     val title get() = transcript.title ?: entry.title
     val isRunning get() = if (isLoaded) transcript.isRunning else entry.isRunning
     val isWaiting get() = if (isLoaded) transcript.waiting.isNotEmpty() else entry.waiting > 0
+
+    /** Opened for the built-in agent, but nothing was ever sent. The next conversation takes it over. */
+    val isUnused
+        get() = isBuiltIn && !isNew && title == null && !isSending && !hasBegun && !isRunning && !isWaiting
 }
 
 /**
@@ -145,6 +157,8 @@ internal class Agents(
     private val openTerminal: (String) -> Unit,
     /** The keys for the built-in agent. Null when there are none. */
     private val secret: suspend () -> JSONObject? = { null },
+    /** Renews keys that end soon. Learns whether a turn runs, which still needs the old ones. */
+    private val renewKeys: suspend (Boolean) -> Unit = {},
 ) {
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
@@ -163,6 +177,7 @@ internal class Agents(
 
     /** The arguments that start the agent of the next conversation. */
     val nextCommand get() = words(command())
+    val isNextBuiltIn get() = nextCommand == listOf(BUILT_IN_AGENT)
     val needsAnswer get() = sessions.any { it.isWaiting }
 
     /** Goes with the next message, in whichever conversation that is. */
@@ -178,6 +193,8 @@ internal class Agents(
 
     /** The keys changed, and the built-in agent still has the old ones. */
     private var hasOldKeys = false
+
+    private var hasListed = false
 
     /** Keeps a new session from being missed by a list that was asked for before. */
     private val turns = Mutex()
@@ -204,6 +221,7 @@ internal class Agents(
         }
         val known = sessions.associateBy { it.id }
         val listed = entries.map { entry -> known[entry.id]?.also { it.entry = entry } ?: AgentSession(entry) }
+        hasListed = true
         sessions.clear()
         sessions += listed
         for (session in setOf(active, fresh)) if (!session.isNew && session !in listed) replace(session)
@@ -253,10 +271,17 @@ internal class Agents(
     private suspend fun create(session: AgentSession) = session.opening.withLock {
         if (!session.isNew) return@withLock
         val words = nextCommand
+        if (isNextBuiltIn && !hasListed) list()
         turns.withLock {
-            val id = agents.open(root, words)
-            session.entry = AgentEntry(id, root, words, null, "starting", false, 0, System.currentTimeMillis())
-            sessions.add(0, session)
+            val unused = sessions.indexOfFirst { it.isUnused && !it.isLoaded && it.entry.command == words }
+            if (unused >= 0) {
+                session.entry = sessions[unused].entry
+                sessions[unused] = session
+            } else {
+                val id = agents.open(root, words)
+                session.entry = AgentEntry(id, root, words, null, "starting", false, 0, System.currentTimeMillis())
+                sessions.add(0, session)
+            }
         }
         follow(session)
     }
@@ -270,15 +295,73 @@ internal class Agents(
         if (session.isNew) session.isAbandoned = true else delete(session)
     }
 
-    /** Sends the draft. Unsaved text is saved first, because the agent reads and writes the files on the disk. */
+    /** Sends the draft. When a message is being changed, the draft takes its place. */
     fun send(session: AgentSession) {
         val text = session.draft.text.trim()
-        if (text.isEmpty() || session.isSending || session.isRunning || !isTrusted()) return
+        if (text.isEmpty() || !isFree(session)) return
         val attached = context.toList()
+        val edit = session.editing
+        session.draft = TextFieldValue()
+        deliver(session, text, attached, edit?.message) { hasArrived ->
+            if (hasArrived) {
+                context.removeAll(attached)
+                if (edit != null && session.draft.text.isBlank()) session.draft = edit.draft
+            } else {
+                // The message is gone already, so nothing is being changed any more.
+                if (edit != null && session.editing == null) session.draft = edit.draft
+                giveBack(session, text)
+            }
+        }
+    }
+
+    /** Puts a message into the input again. Nothing is taken back before it is sent. */
+    fun edit(session: AgentSession, message: UserMessage) {
+        if (!isFree(session) || !session.transcript.canRewind) return
+        stopEditing(session)
+        session.editing = Edit(message, session.draft)
+        session.draft = TextFieldValue(message.text, TextRange(message.text.length))
+        message.stored.forEach(::attach)
+    }
+
+    fun stopEditing(session: AgentSession) {
+        val edit = session.editing ?: return
+        session.editing = null
+        session.draft = edit.draft
+        context.removeAll(edit.message.stored)
+    }
+
+    /** Asks the same once more, in place of the answer that is there. */
+    fun sendAgain(session: AgentSession, message: UserMessage) {
+        if (!isFree(session) || !session.transcript.canRewind) return
+        stopEditing(session)
+        deliver(session, message.text, message.stored, message) { hasArrived ->
+            if (hasArrived) return@deliver
+            giveBack(session, message.text)
+            message.stored.forEach(::attach)
+        }
+    }
+
+    private fun isFree(session: AgentSession) = !session.isSending && !session.isRunning && isTrusted()
+
+    private fun giveBack(session: AgentSession, text: String) {
+        val whole = listOf(text, session.draft.text).filter { it.isNotBlank() }.joinToString("\n")
+        session.draft = TextFieldValue(whole, TextRange(whole.length))
+    }
+
+    /**
+     * Unsaved text is saved first, because the agent reads and writes the files on the disk.
+     * The agent forgets [replaced] and what came after it. [onEnd] learns whether the message arrived.
+     */
+    private fun deliver(
+        session: AgentSession,
+        text: String,
+        attached: List<PromptContext>,
+        replaced: UserMessage?,
+        onEnd: (Boolean) -> Unit,
+    ) {
         var hasArrived = false
         session.isSending = true
         session.pending = text
-        session.draft = TextFieldValue()
         session.sending = attempt(R.string.could_not_send) {
             if (!saveAll()) return@attempt
             create(session)
@@ -287,19 +370,19 @@ internal class Agents(
                 notices.show(Message(R.string.agent_takes_no_images))
                 return@attempt
             }
+            if (replaced != null) {
+                agents.rewind(session.id, replaced.key)
+                session.editing = null
+            }
             agents.prompt(session.id, promptOf(text, attached, session.transcript.takesFiles))
             hasArrived = true
-            context.removeAll(attached)
             refresh()
         }.also { job ->
             // A job that is cancelled before it runs never reaches a finally block.
             job.invokeOnCompletion {
                 session.isSending = false
                 session.pending = null
-                if (!hasArrived) {
-                    val whole = listOf(text, session.draft.text).filter { it.isNotBlank() }.joinToString("\n")
-                    session.draft = TextFieldValue(whole, TextRange(whole.length))
-                }
+                onEnd(hasArrived)
             }
         }
     }
@@ -319,6 +402,7 @@ internal class Agents(
     private suspend fun makeReady(session: AgentSession): Boolean {
         session.isWaking = true
         try {
+            if (session.isBuiltIn) renewKeys(sessions.any { it.isBuiltIn && it.isRunning })
             return wake(session)
         } finally {
             session.isWaking = false
@@ -357,6 +441,11 @@ internal class Agents(
             else -> agents.resume(session.id)
         }
         if (session.isBuiltIn) hasOldKeys = false
+    }
+
+    /** The next message starts the agent with the new keys. */
+    fun onKeysRenewed() {
+        hasOldKeys = true
     }
 
     /** The user changed the keys of the built-in agent. */
@@ -550,6 +639,9 @@ internal class Agents(
         session.transcript.apply(events)
         session.changes.value += events.count { it.optString("kind") == "state" }
         if (wasRunning && !session.transcript.isRunning) {
+            // The agent may have been started before the keys were renewed.
+            val end = session.transcript.items.lastOrNull() as? TurnEnd
+            if (session.isBuiltIn && end?.reason == "auth_required") hasOldKeys = true
             editors.check(null)
             refresh()
         }

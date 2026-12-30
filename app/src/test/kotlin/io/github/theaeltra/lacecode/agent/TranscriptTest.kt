@@ -72,6 +72,50 @@ class TranscriptTest {
     }
 
     @Test
+    fun aTurnKnowsWhenItBegan() {
+        val event = JSONObject(prompt("Go")).put("n", 1).put("at", 1_700_000_000_000)
+        transcript.apply(listOf(event))
+        assertEquals(1_700_000_000_000, transcript.began)
+    }
+
+    @Test
+    fun aForgottenMessageDisappears() {
+        val own = """{"kind":"agent","capabilities":{"_meta":{"lace":{"rewind":true}}}}"""
+        val end = """{"kind":"turn_end","stop_reason":"end_turn"}"""
+        assertFalse(transcript.canRewind)
+        apply(own, prompt("one"), text("m1", "First"), end)
+        assertTrue(transcript.canRewind)
+        val turn = apply(
+            """{"kind":"prompt","prompt":[{"type":"text","text":"two"},
+                {"type":"resource_link","uri":"file:///p/a","name":"a"}]}""",
+        )
+        val stored = (transcript.items.last() as UserMessage).stored.single()
+        assertEquals("a", stored.name)
+        assertEquals("file:///p/a", stored.block.getString("uri"))
+        apply(text("m2", "Second"), end, """{"kind":"rewound","turn":$turn}""")
+        assertEquals(2, transcript.items.size)
+        apply(prompt("three"), text("m3", "Third"))
+        assertEquals("three", (transcript.items[2] as UserMessage).text)
+        assertEquals("Third", (transcript.items[3] as AgentText).text)
+        assertEquals("First", (transcript.items[1] as AgentText).text)
+    }
+
+    @Test
+    fun tokensAreAddedUp() {
+        apply(
+            update("usage_update", """"used":50,"size":100,"_meta":{"lace":{"input":40,"output":10}}"""),
+            update("usage_update", """"used":60,"size":0,"_meta":{"lace":{"input":55,"output":5}}"""),
+        )
+        assertEquals(95L, transcript.tokensIn)
+        assertEquals(15L, transcript.tokensOut)
+        assertNull(transcript.contextUsed)
+        assertEquals("999", shortNumber(999))
+        assertEquals("34.5k", shortNumber(34_500))
+        assertEquals("250k", shortNumber(250_000))
+        assertEquals("1.2M", shortNumber(1_200_000))
+    }
+
+    @Test
     fun eventsAreAppliedOnce() {
         val event = JSONObject(text("m", "a")).put("n", 1)
         transcript.apply(listOf(event))

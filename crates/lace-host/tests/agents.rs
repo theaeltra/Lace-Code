@@ -14,9 +14,9 @@ use lace_proto::{
     AgentAnswer, AgentAnswerParams, AgentAttach, AgentAttachParams, AgentAuthenticate,
     AgentAuthenticateParams, AgentCancel, AgentDelete, AgentEntry, AgentId, AgentList,
     AgentListParams, AgentOpen, AgentOpenParams, AgentOriginal, AgentOriginalParams, AgentPrompt,
-    AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult, AgentSecret,
-    AgentSetOption, AgentSetOptionParams, AgentState, AgentStop, Empty, ErrorCode, HostShutdown,
-    Method,
+    AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult, AgentRewind,
+    AgentRewindParams, AgentSecret, AgentSetOption, AgentSetOptionParams, AgentState, AgentStop,
+    Empty, ErrorCode, HostShutdown, Method,
 };
 use phone::{Phone, TIMEOUT};
 use serde_json::{Value, json, to_value};
@@ -454,6 +454,7 @@ async fn the_built_in_agent_works_with_a_key() {
         json!({"data": [{"id": "m"}]}).to_string(),
         streamed(&call, "tool_calls"),
         streamed(&json!({"content": "Done."}), "stop"),
+        streamed(&json!({"content": "Again."}), "stop"),
     ])
     .await;
     let session = setup.open_command(vec!["lace".into()]).await.unwrap();
@@ -477,6 +478,12 @@ async fn the_built_in_agent_works_with_a_key() {
     let shown = request["params"].to_string();
     assert!(shown.contains("echo made > made.txt"), "{shown}");
     assert!(!setup.phone.at("p/made.txt").exists());
+    let during = AgentRewindParams {
+        id: session.clone(),
+        turn: 0,
+    };
+    let refused = setup.call::<AgentRewind>(during).await;
+    assert_eq!(refused, Err(ErrorCode::Conflict));
     setup.answer(&session, &request, "once").await.unwrap();
     let turn = events.until("turn_end").await;
     assert_eq!(turn.last().unwrap()["stop_reason"], "end_turn");
@@ -491,8 +498,20 @@ async fn the_built_in_agent_works_with_a_key() {
 
     let conversations = data.join("share/lace-code/conversations");
     assert!(holds(&conversations, "Make a file."));
-    setup.call::<AgentDelete>(id(&session)).await.unwrap();
+
+    let first = AgentRewindParams {
+        id: session.clone(),
+        turn: changes["turn"].as_u64().unwrap(),
+    };
+    setup.call::<AgentRewind>(first).await.unwrap();
+    let rewound = events.until("rewound").await.pop().unwrap();
+    assert_eq!(rewound["turn"], changes["turn"]);
     assert!(!holds(&conversations, "Make a file."));
+    setup.prompt(&session, "Something else.").await.unwrap();
+    assert_eq!(said(&events.until("turn_end").await), "Again.");
+    assert!(holds(&conversations, "Something else."));
+    setup.call::<AgentDelete>(id(&session)).await.unwrap();
+    assert!(!holds(&conversations, "Something else."));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -32,7 +32,7 @@ The editor and the terminal are native views, not a web page inside an app.
 | **Terminal** | Several terminals that keep running while the app is closed, as long as Termux runs, plus tasks from `.vscode/tasks.json` |
 | **Git** | Staging of files or single changes, commits, branches, sync, clone, and change marks in the editor |
 | **Language support** | Completion, problems, Go to Definition, rename, formatting, and quick fixes through language servers |
-| **AI agents** | Chat with OpenCode, Gemini CLI, or the built-in agent with your own API key, and review or revert the changed files after each turn |
+| **AI agents** | Chat with the built-in agent, using your own API key or GitHub Copilot plan, or with OpenCode or Gemini CLI, and review or revert the changed files after each turn |
 | **Customization** | Color themes, icon themes, and snippets from [Open VSX](https://open-vsx.org), a settings screen, `settings.json`, and custom shortcuts |
 | **Servers** | Projects, terminals, Git, and agents on a Linux server over SSH, with your own keys and `~/.ssh/config` |
 | **Extensions** | Extensions written in JavaScript with a supported part of the VS Code API |
@@ -78,7 +78,7 @@ The app brings `lace-host` with it, installs it, and starts it when needed. Typi
 
 - **Folder trust:** a new folder starts untrusted. Git, tasks, language servers, agents, and extensions do not run in it until you allow them.
 - **Local connection:** the app and `lace-host` talk only on the device, and both sides prove who they are before any request is handled.
-- **API keys:** keys for the built-in agent are encrypted with the Android Keystore. They are never written to Termux.
+- **API keys:** keys for the built-in agent and the sign-in for GitHub Copilot are encrypted with the Android Keystore. They are never written to Termux.
 - **No sandbox:** agents and extensions with a program have full access to Termux once you turn them on. Lace Code asks first, but cannot limit them afterwards.
 
 ## Project status

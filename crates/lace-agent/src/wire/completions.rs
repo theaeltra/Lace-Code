@@ -16,8 +16,8 @@ pub fn request(ask: &Ask, author: &str) -> Value {
                 "role": "user",
                 "content": match parts.as_slice() {
                     // Some services take only plain text.
-                    [Part::Text(text)] => text.as_str().into(),
-                    parts => parts.iter().map(part).collect::<Value>(),
+                    [Part::Text(text)] | [Part::Turn(_), Part::Text(text)] => text.as_str().into(),
+                    parts => parts.iter().filter_map(part).collect::<Value>(),
                 },
             })),
             Message::Agent(reply) => match reply.raw_for(author) {
@@ -62,12 +62,13 @@ pub fn request(ask: &Ask, author: &str) -> Value {
     body
 }
 
-fn part(part: &Part) -> Value {
+fn part(part: &Part) -> Option<Value> {
     match part {
-        Part::Text(text) => json!({"type": "text", "text": text}),
+        Part::Text(text) => Some(json!({"type": "text", "text": text})),
         Part::Image { mime, data } => {
-            json!({"type": "image_url", "image_url": {"url": data_url(mime, data)}})
+            Some(json!({"type": "image_url", "image_url": {"url": data_url(mime, data)}}))
         }
+        Part::Turn(_) => None,
     }
 }
 

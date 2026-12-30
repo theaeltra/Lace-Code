@@ -2,7 +2,6 @@ package io.github.theaeltra.lacecode.workbench
 
 import io.github.theaeltra.lacecode.agent.KNOWN_SERVICES
 import java.io.File
-import java.security.GeneralSecurityException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -22,21 +21,6 @@ class ModelServicesTest {
     private val claude = KNOWN_SERVICES.first().service.copy(key = "sk-secret")
     private var changes = 0
 
-    /** Not a cipher, but the content is not readable, and another key cannot open it. */
-    private class FakeSeal(private val key: Int) : Seal {
-        var isBroken = false
-
-        override fun close(content: ByteArray): ByteArray {
-            if (isBroken) throw GeneralSecurityException()
-            return byteArrayOf(key.toByte()) + content.map { (it.toInt() xor key).toByte() }
-        }
-
-        override fun open(sealed: ByteArray): ByteArray {
-            if (sealed[0] != key.toByte()) throw GeneralSecurityException()
-            return ByteArray(sealed.size - 1) { (sealed[it + 1].toInt() xor key).toByte() }
-        }
-    }
-
     private fun CoroutineScope.services(seal: Seal) = ModelServices(this, Dispatchers.IO, file, seal) { changes++ }
 
     @Test
@@ -55,6 +39,16 @@ class ModelServicesTest {
         assertNull(later.secret())
         assertFalse(file.exists())
         assertEquals(3, changes)
+    }
+
+    @Test
+    fun aQuietChangeIsStoredButNotReported() = runBlocking {
+        val services = services(FakeSeal(7))
+        assertTrue(services.save(claude, isQuiet = true))
+        assertEquals(0, changes)
+        val later = services(FakeSeal(7))
+        later.load()
+        assertEquals(listOf(claude), later.all)
     }
 
     @Test

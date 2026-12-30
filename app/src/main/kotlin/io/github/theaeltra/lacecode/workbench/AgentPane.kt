@@ -1,5 +1,7 @@
 package io.github.theaeltra.lacecode.workbench
 
+import android.text.format.DateUtils
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,20 +59,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
-import io.github.theaeltra.lacecode.agent.AgentOption
 import io.github.theaeltra.lacecode.agent.AgentRequest
 import io.github.theaeltra.lacecode.agent.AgentState
 import io.github.theaeltra.lacecode.agent.AgentText
+import io.github.theaeltra.lacecode.agent.COPILOT
 import io.github.theaeltra.lacecode.agent.Changes
 import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.KNOWN_SERVICES
 import io.github.theaeltra.lacecode.agent.Note
 import io.github.theaeltra.lacecode.agent.Plan
 import io.github.theaeltra.lacecode.agent.ToolCall
 import io.github.theaeltra.lacecode.agent.TurnEnd
 import io.github.theaeltra.lacecode.agent.Unrecorded
 import io.github.theaeltra.lacecode.agent.UserMessage
+import io.github.theaeltra.lacecode.agent.isAboutModel
 import io.github.theaeltra.lacecode.agent.knownAgent
 import io.github.theaeltra.lacecode.agent.mentionAt
+import io.github.theaeltra.lacecode.agent.shortNumber
 import io.github.theaeltra.lacecode.agent.visible
 import io.github.theaeltra.lacecode.agent.visibleProse
 import io.github.theaeltra.lacecode.host.FoundFile
@@ -146,6 +150,7 @@ private fun Header(workbench: Workbench, agents: Agents) {
                 }
                 Entry(R.string.choose_agent) { workbench.isAgentOpen = true }
                 Entry(R.string.api_keys) { workbench.isKeysOpen = true }
+                Entry(R.string.agent_skills) { workbench.openSkills() }
                 Entry(R.string.open_agent) { workbench.openAgent() }
             }
         }
@@ -156,7 +161,7 @@ private fun Header(workbench: Workbench, agents: Agents) {
 
 @Composable
 private fun DeleteDialog(agents: Agents, session: AgentSession, onClose: () -> Unit) {
-    AlertDialog(
+    CardDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.delete_session_question)) },
         text = { Text(stringResource(R.string.delete_session_explained)) },
@@ -173,49 +178,72 @@ private fun DeleteDialog(agents: Agents, session: AgentSession, onClose: () -> U
 @Composable
 private fun SessionList(agents: Agents) {
     var deleting by remember { mutableStateOf<AgentSession?>(null) }
-    val colors = LaceTheme.colors
+    var filter by remember { mutableStateOf(TextFieldValue()) }
+    val sessions = agents.sessions.filter { !it.isUnused }
+    val found = sessions.filter { it.title.orEmpty().contains(filter.text.trim(), ignoreCase = true) }
+    if (sessions.size > 8) {
+        QueryField(
+            value = filter,
+            label = R.string.search_sessions,
+            onValueChange = { filter = it },
+            onEnter = { found.singleOrNull()?.let(agents::open) },
+            onKey = { false },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-        if (agents.sessions.isEmpty()) {
+        if (found.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    text = stringResource(R.string.no_sessions),
+                    text = stringResource(if (sessions.isEmpty()) R.string.no_sessions else R.string.no_session_found),
                     modifier = Modifier.padding(16.dp),
-                    color = colors["descriptionForeground"],
+                    color = LaceTheme.colors["descriptionForeground"],
                 )
             }
         }
-        items(agents.sessions, key = { it.id }) { session ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(role = Role.Button) { agents.open(session) }
-                    .heightIn(min = 56.dp)
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(titleOf(session), color = colors["foreground"], maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val state = when {
-                        session.isWaiting -> R.string.agent_waits
-                        session.isRunning -> R.string.agent_works
-                        else -> null
-                    }
-                    Text(
-                        text = state?.let { stringResource(it) } ?: visible(session.entry.command.joinToString(" ")),
-                        color = colors[if (session.isWaiting) "editorWarning.foreground" else "descriptionForeground"],
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconAction(Codicon.Trash, R.string.delete_session) { deleting = session }
-            }
+        items(found, key = { it.id }) { session ->
+            SessionRow(session, onOpen = { agents.open(session) }, onDelete = { deleting = session })
         }
     }
     deleting?.let { DeleteDialog(agents, it) { deleting = null } }
 }
+
+@Composable
+private fun SessionRow(session: AgentSession, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val colors = LaceTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .heightIn(min = 56.dp)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titleOf(session), color = colors["foreground"], maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val state = when {
+                session.isWaiting -> R.string.agent_waits
+                session.isRunning -> R.string.agent_works
+                else -> null
+            }
+            val command = session.entry.command
+            val agent = knownAgent(command)?.name ?: visible(command.joinToString(" "))
+            val time = DateUtils.getRelativeTimeSpanString(session.entry.updated).toString()
+            Text(
+                text = state?.let { stringResource(it) } ?: stringResource(R.string.agent_and_time, agent, time),
+                color = colors[if (session.isWaiting) "editorWarning.foreground" else "descriptionForeground"],
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconAction(Codicon.Trash, R.string.delete_session, onClick = onDelete)
+    }
+}
+
+private const val APPEAR_MS = 220
 
 /** The number of the newest entry that the list has followed. No state, because nothing is drawn from it. */
 private class Followed(var key: Long? = null)
@@ -241,6 +269,13 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
         followed.key = newest
     }
 
+    // The models can be chosen, and a wrong key is seen, before the first message is written.
+    val services = workbench.services.all
+    LaunchedEffect(session, services, workbench.isConnected, agents.isNextBuiltIn) {
+        if (services.isNotEmpty() && workbench.isConnected && agents.isNextBuiltIn) agents.prepare(session)
+    }
+
+    val lastMessage by remember { derivedStateOf { transcript.items.lastOrNull { it is UserMessage }?.key } }
     // The host repeats the message as soon as the turn runs.
     val pending = session.pending?.takeIf { !session.isRunning }
     val isEmpty = pending == null && rows.isEmpty() && (session.isNew || session.isLoaded)
@@ -256,19 +291,27 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
         ) {
             if (pending != null) item(key = "pending") { UserRow(UserMessage(-1, pending, emptyList())) }
             items(rows, key = { it.key }, contentType = { it::class }) { row ->
-                when (row) {
-                    is AgentRow.Part -> MessageBlock(row.block, place)
-                    is AgentRow.Entry -> when (val item = row.item) {
-                        is UserMessage -> UserRow(item)
-                        is AgentText -> ThoughtRow(item)
-                        is ToolCall -> ToolRow(item, place)
-                        is Plan -> PlanRow(item)
-                        is AgentRequest -> RequestRow(agents, session, item, place)
-                        is Note -> NoteRow(item)
-                        is TurnEnd -> TurnEndRow(item)
-                        is Unrecorded -> UnrecordedRow(item)
-                        is Changes -> ChangesRow(agents, session, item) { file ->
-                            workbench.reviewTurn(session, item.turn, file)
+                // A sent message was already there while it was on its way.
+                val isSent = (row as? AgentRow.Entry)?.item is UserMessage
+                val appear = if (isSent) null else tween<Float>(APPEAR_MS)
+                Column(Modifier.animateItem(fadeInSpec = appear, placementSpec = null, fadeOutSpec = null)) {
+                    when (row) {
+                        is AgentRow.Part -> MessageBlock(row.block, place)
+                        is AgentRow.Group -> GroupRow(row.tools, place)
+                        is AgentRow.Entry -> when (val item = row.item) {
+                            is UserMessage -> UserRow(item) {
+                                if (transcript.canRewind) MessageMenu(agents, session, item, item.key == lastMessage)
+                            }
+                            is AgentText -> ThoughtRow(item)
+                            is ToolCall -> ToolRow(item, place)
+                            is Plan -> PlanRow(item)
+                            is AgentRequest -> RequestRow(agents, session, item, place)
+                            is Note -> NoteRow(item)
+                            is TurnEnd -> TurnEndRow(item)
+                            is Unrecorded -> UnrecordedRow(item)
+                            is Changes -> ChangesRow(agents, session, item) { file ->
+                                workbench.reviewTurn(session, item.turn, file)
+                            }
                         }
                     }
                 }
@@ -298,13 +341,85 @@ private fun ColumnScope.Conversation(workbench: Workbench, project: Project, ses
             if (index >= 0) scope.launch { list.animateScrollToItem(index) }
         }
     }
+    WorkingRow(session, workbench.isConnected)
     StatusRow(workbench, agents, session)
     Composer(workbench, project, session) { list.requestScrollToItem(0) }
+}
+
+@Composable
+private fun MessageMenu(agents: Agents, session: AgentSession, message: UserMessage, isLast: Boolean) {
+    var isOpen by remember { mutableStateOf(false) }
+    val isFree = !session.isRunning && !session.isSending
+    Box {
+        IconAction(Codicon.More, R.string.more, width = 40.dp) { isOpen = true }
+        Menu(isOpen, onClose = { isOpen = false }) {
+            MenuEntry(R.string.edit_message, enabled = isFree) {
+                isOpen = false
+                agents.edit(session, message)
+            }
+            if (isLast) {
+                MenuEntry(R.string.send_again, enabled = isFree) {
+                    isOpen = false
+                    agents.sendAgain(session, message)
+                }
+            }
+        }
+    }
+}
+
+/** The built-in agent can do nothing without a service, so the first step is to choose one. */
+@Composable
+private fun ServiceChoice(workbench: Workbench) {
+    val colors = LaceTheme.colors
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text(
+            text = stringResource(R.string.choose_service),
+            modifier = Modifier.padding(horizontal = 12.dp),
+            color = colors["foreground"],
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = stringResource(R.string.choose_service_help),
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            color = colors["descriptionForeground"],
+            fontSize = 12.sp,
+        )
+        ServiceRow(COPILOT.name, stringResource(R.string.copilot_short)) { workbench.isCopilotOpen = true }
+        for (known in KNOWN_SERVICES) {
+            ServiceRow(known.service.name, known.keyPage) { workbench.editedService = known.service }
+        }
+        TextAction(R.string.add_service) { workbench.editedService = newService() }
+        TextAction(R.string.use_other_agent) { workbench.isAgentOpen = true }
+    }
+}
+
+@Composable
+private fun ServiceRow(name: String, detail: String, onOpen: () -> Unit) {
+    val colors = LaceTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = colors["foreground"])
+            Text(detail, color = colors["descriptionForeground"], fontSize = 12.sp)
+        }
+        Glyph(Codicon.ChevronRight, size = 12.dp, color = colors["descriptionForeground"])
+    }
 }
 
 /** Shown until the first message. A suggestion only fills the input. */
 @Composable
 private fun Welcome(workbench: Workbench, agents: Agents, session: AgentSession) {
+    val services = workbench.services
+    val isBuiltIn = if (session.isNew) agents.isNextBuiltIn else session.isBuiltIn
+    if (isBuiltIn && services.isLoaded && services.all.isEmpty()) return ServiceChoice(workbench)
     val colors = LaceTheme.colors
     val file = workbench.activeFile
     val suggestions = if (file != null) {
@@ -335,6 +450,7 @@ private fun Welcome(workbench: Workbench, agents: Agents, session: AgentSession)
             val text = stringResource(suggestion)
             Box(
                 modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
                     .border(1.dp, colors["input.border"], MaterialTheme.shapes.small)
                     .clickable(role = Role.Button) {
                         if (file != null) agents.attach(FileContext(file.path))
@@ -350,142 +466,69 @@ private fun Welcome(workbench: Workbench, agents: Agents, session: AgentSession)
 }
 
 @Composable
-private fun Picker(name: String, value: String, isEnabled: Boolean, hasList: Boolean, onClick: () -> Unit) {
+private fun Picker(name: String, value: String, isEnabled: Boolean, onClick: () -> Unit) {
     val colors = LaceTheme.colors
     Row(
         modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
             .clickable(enabled = isEnabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "$name: $value" }
             .heightIn(min = 48.dp)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = value,
-            modifier = Modifier.widthIn(max = 160.dp),
+            modifier = Modifier.widthIn(max = 200.dp),
             color = colors["descriptionForeground"],
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (hasList) Glyph(Codicon.ChevronDown, size = 12.dp, color = colors["descriptionForeground"])
+        Glyph(Codicon.ChevronDown, size = 12.dp, color = colors["descriptionForeground"])
     }
 }
 
-/** The agent, and the settings that it offers, such as its model and mode. */
+/** The agent until the first message, its model, and how it works. A tap opens everything that can be set. */
 @Composable
 private fun Pickers(workbench: Workbench, agents: Agents, session: AgentSession, modifier: Modifier) {
     val transcript = session.transcript
-    var picking by remember { mutableStateOf<String?>(null) }
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        val command = if (session.isNew) agents.nextCommand else session.entry.command
-        val hasBegun = session.isSending || session.hasBegun || !session.isNew && !session.isLoaded
-        val agent = transcript.agentName ?: knownAgent(command)?.name ?: command.firstOrNull().orEmpty()
-        Picker(stringResource(R.string.agent), visible(agent), isEnabled = !hasBegun, hasList = !hasBegun) {
-            workbench.isAgentOpen = true
+    val isReady = transcript.state == AgentState.Ready
+    var picking by remember { mutableStateOf<Picking?>(null) }
+    Row(modifier.horizontalScroll(rememberScrollState())) {
+        if (!session.isSending && !session.hasBegun && (session.isNew || session.isLoaded)) {
+            val command = if (session.isNew) agents.nextCommand else session.entry.command
+            val agent = transcript.agentName ?: knownAgent(command)?.name ?: command.firstOrNull().orEmpty()
+            Picker(stringResource(R.string.agent), visible(agent), isEnabled = true) { workbench.isAgentOpen = true }
         }
-        for (option in transcript.options) {
+        val (about, others) = transcript.options.partition { it.isAboutModel }
+        if (about.isNotEmpty()) {
+            val name = stringResource(R.string.model)
+            // The usual effort needs no words.
+            val values = about.filter { it.category == "model" || it.current != "default" }.map { it.currentName }
+            val value = values.filter { it.isNotBlank() }.joinToString(" · ", transform = ::visible).ifEmpty { name }
+            Picker(name, value, isReady) { picking = Picking.Model }
+        }
+        (others.firstOrNull { it.category == "mode" } ?: others.firstOrNull())?.let { option ->
             val name = visible(option.name)
-            val value = if (option.isSwitch) {
-                name + ": " + stringResource(
-                    if (option.current == "true") R.string.switched_on else R.string.switched_off,
-                )
-            } else {
-                visible(option.currentName)
-            }
-            Picker(name, value, isEnabled = transcript.state == AgentState.Ready, hasList = !option.isSwitch) {
-                if (option.isSwitch) {
-                    agents.setOption(session, option.id, option.current != "true")
-                } else {
-                    picking = option.id
-                }
-            }
+            val value = if (option.isSwitch) name else visible(option.currentName)
+            Picker(name, value, isReady) { picking = Picking.Work }
         }
     }
-    transcript.options.firstOrNull { it.id == picking }?.let { option ->
-        OptionDialog(option, onClose = { picking = null }) { agents.setOption(session, option.id, it) }
-    }
+    picking?.let { AgentSheet(workbench, agents, session, it) { picking = null } }
 }
 
-@Composable
-private fun OptionDialog(option: AgentOption, onClose: () -> Unit, onPick: (String) -> Unit) {
-    var filter by remember { mutableStateOf(TextFieldValue()) }
-    val words = filter.text.split(' ').filter { it.isNotEmpty() }
-    val found = remember(option, filter.text) {
-        option.choices.filter { choice ->
-            words.all { word ->
-                choice.name.contains(word, ignoreCase = true) || choice.value.contains(word, ignoreCase = true) ||
-                    choice.group?.contains(word, ignoreCase = true) == true
-            }
-        }
-    }
-    val pick = { value: String ->
-        onClose()
-        if (value != option.current) onPick(value)
-    }
-    val colors = LaceTheme.colors
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(visible(option.name)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (option.choices.size > 8) {
-                    QueryField(
-                        value = filter,
-                        label = R.string.filter_choices,
-                        onValueChange = { filter = it },
-                        onEnter = { found.singleOrNull()?.let { pick(it.value) } },
-                        onKey = { false },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
-                    items(found) { choice ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(role = Role.Button) { pick(choice.value) }
-                                .heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(visible(choice.name), color = colors["foreground"])
-                                choice.group?.let {
-                                    Text(visible(it), color = colors["descriptionForeground"], fontSize = 12.sp)
-                                }
-                            }
-                            if (choice.value == option.current) Glyph(Codicon.Check, stringResource(R.string.chosen))
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextAction(R.string.cancel, onClick = onClose) },
-    )
-}
-
-/** What the agent is doing, or why it does nothing and what helps. */
+/** How much the conversation has used, or why the agent does nothing and what helps. */
 @Composable
 private fun StatusRow(workbench: Workbench, agents: Agents, session: AgentSession) {
     val transcript = session.transcript
     val colors = LaceTheme.colors
-    if (!session.isLoaded) {
-        if (session.isSending) {
-            Text(
-                text = stringResource(R.string.agent_starts),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                color = colors["descriptionForeground"],
-                fontSize = 12.sp,
-            )
-        }
-        return
-    }
+    if (!session.isLoaded) return
     val state = if (session.isWaking && transcript.state != AgentState.Ready) AgentState.Starting else transcript.state
     val hasKeys = workbench.services.all.isNotEmpty()
     val text = when (state) {
-        AgentState.Starting -> R.string.agent_starts
-        AgentState.Ready -> if (session.isRunning) R.string.agent_works else null
+        AgentState.Starting, AgentState.Ready -> null
         AgentState.Stopped -> when (transcript.code) {
             "not_reacting" -> R.string.turn_not_reacting
             "ended" -> R.string.turn_agent_ended
@@ -504,11 +547,18 @@ private fun StatusRow(workbench: Workbench, agents: Agents, session: AgentSessio
     }
     val used = transcript.contextUsed?.let { (it * 100).toInt() }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (text != null || used != null) {
+        val tokens = if (transcript.tokensIn + transcript.tokensOut == 0L) {
+            null
+        } else {
+            val sent = shortNumber(transcript.tokensIn)
+            stringResource(R.string.tokens_used, sent, shortNumber(transcript.tokensOut))
+        }
+        if (text != null || used != null || tokens != null) {
             Text(
                 text = listOfNotNull(
                     text?.let { stringResource(it) },
                     used?.let { stringResource(R.string.context_used, it) },
+                    tokens,
                 ).joinToString("  "),
                 color = colors[if (state == AgentState.Failed) "errorForeground" else "descriptionForeground"],
                 fontSize = 12.sp,
@@ -568,6 +618,17 @@ private fun Composer(workbench: Workbench, project: Project, session: AgentSessi
             .border(1.dp, colors["input.border"], MaterialTheme.shapes.medium)
             .background(colors["input.background"], MaterialTheme.shapes.medium),
     ) {
+        if (session.editing != null) {
+            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.editing_message),
+                    modifier = Modifier.weight(1f),
+                    color = colors["descriptionForeground"],
+                    fontSize = 12.sp,
+                )
+                TextAction(R.string.cancel, enabled = !isBusy) { agents.stopEditing(session) }
+            }
+        }
         ContextChips(agents)
         BasicTextField(
             value = draft,
@@ -700,6 +761,7 @@ private fun AddContext(workbench: Workbench, session: AgentSession) {
             }
             entry(R.string.context_file, workbench.activeFile != null, workbench::askAgentAboutFile)
             entry(R.string.context_selection, workbench.hasEditorSelection, workbench::askAgentAboutSelection)
+            entry(R.string.context_problems, workbench.activeProblems.isNotEmpty(), workbench::askAgentAboutProblems)
             entry(R.string.context_terminal, workbench.hasTerminalSelection, workbench::askAgentAboutTerminal)
             entry(R.string.context_image, session.transcript.takesImages) {
                 workbench.transfers.system?.pickImages()

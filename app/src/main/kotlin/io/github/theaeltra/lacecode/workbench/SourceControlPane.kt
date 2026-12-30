@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -284,7 +283,7 @@ private fun OperationRow(git: SourceControl, operation: GitOperation) {
         }
     }
     if (isAsking) {
-        AlertDialog(
+        CardDialog(
             onDismissRequest = { isAsking = false },
             title = { Text(stringResource(R.string.abort_question)) },
             text = { Text(stringResource(R.string.abort_explained)) },
@@ -471,7 +470,7 @@ private fun BranchPicker(git: SourceControl) {
     val name = filter.text.trim()
     val branches = git.branches
     val found = branches.orEmpty().filter { name.isEmpty() || it.name.contains(name, ignoreCase = true) }
-    AlertDialog(
+    CardDialog(
         onDismissRequest = { git.isPickingBranch = false },
         title = { Text(stringResource(R.string.switch_branch)) },
         text = {
@@ -504,7 +503,7 @@ private fun BranchPicker(git: SourceControl) {
                 }
             }
         },
-        confirmButton = { TextAction(R.string.cancel) { git.isPickingBranch = false } },
+        dismissButton = { TextAction(R.string.cancel) { git.isPickingBranch = false } },
     )
 }
 
