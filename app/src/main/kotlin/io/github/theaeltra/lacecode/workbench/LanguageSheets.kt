@@ -278,7 +278,8 @@ internal fun ServerRow(workbench: Workbench, project: Project, file: OpenFile) {
             )
         }
         val isBroken = server.state == ServerState.Missing || server.state == ServerState.Failed
-        if (isBroken) {
+        val canInstall = isBroken && workbench.server == null
+        if (canInstall) {
             Text(
                 text = stringResource(R.string.server_install_hint, server.known.install),
                 modifier = Modifier.padding(top = 4.dp),
@@ -287,7 +288,7 @@ internal fun ServerRow(workbench: Workbench, project: Project, file: OpenFile) {
             )
         }
         Row(Modifier.align(Alignment.End)) {
-            if (isBroken) {
+            if (canInstall) {
                 TextAction(R.string.install_in_terminal) {
                     workbench.isStatusOpen = false
                     project.terminals.openWith(server.known.install)

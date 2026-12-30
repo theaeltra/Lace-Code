@@ -64,6 +64,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -80,13 +81,20 @@ internal enum class Page { Main, Connection, EditorTest, Settings, SettingsFile,
 
 internal enum class SideView { Explorer, Search, SourceControl, Extensions, Panels }
 
-/** Everything the user has open. It lives as long as the process. Only for the main thread. */
-internal class Workbench(private val context: Context, val host: HostClient) {
+/** Everything the user has open on the phone or on one server. Only for the main thread. */
+internal class Workbench(
+    private val context: Context,
+    val host: HostClient,
+    /** The server that [host] runs on, or null for the phone. */
+    val server: String?,
+    folder: File,
+    val servers: Servers,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** One at a time, so that later writes win. */
     private val disk = Dispatchers.IO.limitedParallelism(1)
-    private val storage = AppStorage(context.filesDir)
+    private val storage = AppStorage(folder)
     private val switching = Mutex()
 
     val notices = Notices()
@@ -174,6 +182,7 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     var isTrustOpen by mutableStateOf(false)
     var isCloneOpen by mutableStateOf(false)
+    var isServersOpen by mutableStateOf(false)
     var isSnippetsOpen by mutableStateOf(false)
 
     /** For the language of the shown file. */
@@ -509,6 +518,16 @@ internal class Workbench(private val context: Context, val host: HostClient) {
                 if (leaveProject()) update { copy(last = null) }
             }
         }
+    }
+
+    /** Ends everything here, so that another workbench can take over. False when unsaved text could not be kept. */
+    suspend fun close(): Boolean = switching.withLock {
+        if (!leaveProject()) return@withLock false
+        closeBrowser()
+        withContext(disk) {}
+        agentWork.end()
+        scope.cancel()
+        true
     }
 
     private suspend fun leaveProject(): Boolean {

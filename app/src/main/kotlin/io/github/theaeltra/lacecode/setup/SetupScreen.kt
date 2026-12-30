@@ -297,5 +297,14 @@ private val Problem.message: Int
         Problem.HostDidNotConnect -> R.string.problem_host_did_not_connect
         Problem.OtherProtocol -> R.string.problem_other_protocol
         Problem.Disconnected -> R.string.problem_disconnected
-        Problem.Internal -> R.string.problem_internal
+        Problem.Internal,
+        // Only a server has these, and ServerScreen explains them.
+        Problem.NoTermux,
+        Problem.SshMissing,
+        Problem.ServerNameOdd,
+        Problem.ServerRefused,
+        Problem.ServerWithoutBash,
+        Problem.ServerUnsupported,
+        Problem.Declined,
+        -> R.string.problem_internal
     }

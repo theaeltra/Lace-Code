@@ -18,7 +18,7 @@
 
 Lace Code is a development environment for Android phones and tablets. It follows the layout, commands, and shortcuts of VS Code, adapted to touch and small screens.
 
-Your code stays in Termux, together with your compilers, Git, and command-line tools. Other Android editors often reach those files through an SSH server that you start by hand. Lace Code needs no `sshd`: after a one-time setup, you open the app and pick a project.
+Your code stays in Termux, together with your compilers, Git, and command-line tools. Other Android editors often reach those files through an SSH server that you start by hand. Lace Code needs no `sshd`: after a one-time setup, you open the app and pick a project. Projects on a Linux server can be opened too, with the `ssh` of Termux.
 
 The editor and the terminal are native views, not a web page inside an app.
 
@@ -34,6 +34,7 @@ The editor and the terminal are native views, not a web page inside an app.
 | **Language support** | Completion, problems, Go to Definition, rename, formatting, and quick fixes through language servers |
 | **AI agents** | Chat with OpenCode, Gemini CLI, or the built-in agent with your own API key, and review or revert the changed files after each turn |
 | **Customization** | Color themes, icon themes, and snippets from [Open VSX](https://open-vsx.org), a settings screen, `settings.json`, and custom shortcuts |
+| **Servers** | Projects, terminals, Git, and agents on a Linux server over SSH, with your own keys and `~/.ssh/config` |
 | **Extensions** | Extensions written in JavaScript with a supported part of the VS Code API |
 
 ## Requirements

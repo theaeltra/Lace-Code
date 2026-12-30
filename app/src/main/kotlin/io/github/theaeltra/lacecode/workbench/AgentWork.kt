@@ -94,6 +94,13 @@ internal class AgentWork(
         for (session in agents.sessions.filter { it.isSending || it.isRunning }) agents.cancel(session)
     }
 
+    /** Takes the notification away, because another workbench takes over. */
+    fun end() {
+        shown = null
+        service?.finish()
+        workbench.host.working = false
+    }
+
     /** Called when the service was started. Null when there is nothing left to do. */
     fun onServiceStarted(service: AgentService): Notification? {
         this.service = service

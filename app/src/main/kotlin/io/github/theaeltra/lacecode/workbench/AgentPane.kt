@@ -526,7 +526,7 @@ private fun StatusRow(workbench: Workbench, agents: Agents, session: AgentSessio
         }
         transcript.stateMessage?.takeIf { it.isNotBlank() }?.let { ScrollingCode(visible(it)) }
         val known = knownAgent(session.entry.command)
-        known?.install?.takeIf { transcript.code == "tool_missing" }?.let { line ->
+        known?.install?.takeIf { transcript.code == "tool_missing" && workbench.server == null }?.let { line ->
             TextAction(R.string.install_in_terminal) { agents.runInTerminal(line) }
         }
         known?.signIn?.takeIf { transcript.code == "auth_required" }?.let { line ->

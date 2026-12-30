@@ -9,7 +9,13 @@ internal object NativeHost {
     /** Hashes [binary], so call it on a worker thread. */
     external fun start(version: String, binary: ByteArray, timeoutMs: Long): Long
 
-    /** The script for Termux. It contains the secret, so never log it. */
+    /** Like [start], for a server that may be one of two kinds. */
+    external fun serve(version: String, x86_64: ByteArray, aarch64: ByteArray, timeoutMs: Long): Long
+
+    /** Where the app waits for the host. */
+    external fun port(handle: Long): Int
+
+    /** The script that starts the host. It contains the secret, so never log it. */
     external fun script(handle: Long): String
 
     /** Blocks until the next event as JSON. Null once the session is closed. */

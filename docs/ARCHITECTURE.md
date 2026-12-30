@@ -26,6 +26,8 @@ Statements marked **[phone]** were tested on the owner's phone inside Termux in 
 
 Android isolates apps from each other, so Lace cannot open files in Termux's home. It needs something that runs as Termux. `sshd` is one answer, but the user has to start it. Lace uses Termux's own `RUN_COMMAND` service to start a purpose-built program.
 
+The same program also runs on Linux servers. The host in Termux starts `ssh` with a tunnel back to the app, and the host on the server dials through it, as described in "A host on a server" in `docs/PROTOCOL.md`.
+
 ## Components
 
 | Component | Owns | Must not contain |
@@ -61,6 +63,14 @@ Lace-Code/
 3. The project tree loads one level at a time. Expanded folders and open tabs are restored.
 4. The host watches expanded folders and open files. It skips `.git/objects`, `node_modules`, `target`, and ignored folders that are not expanded.
 
+### Connect to a server
+
+1. The app asks the host in Termux to run `ssh`. Questions of `ssh`, such as a password, appear in the app and are not stored.
+2. The app closes the open workbench: unsaved text goes to its backup, and nothing of it stays in memory.
+3. A new workbench opens for the server. It has its own recents, trusted folders, tabs, and backups. Settings, themes, and extensions of the app are shared.
+
+One machine is open at a time, like a window of VS Code. The connection to Termux stays open, because `ssh` runs there.
+
 ### Type a character
 
 1. The IME or a hardware key reaches the editor view.
@@ -94,7 +104,8 @@ If the folder does not allow a temporary file, the host reports it and offers a 
 |---|---|
 | Project files | Termux home or shared storage. Only the host touches them. |
 | Unsaved buffers, tabs, cursor positions, recents, settings, themes | App private storage |
-| Host binary | `~/.local/share/lace-code/bin/<version>/lace-host` |
+| The same for a server | App private storage, in a folder of its own for each server |
+| Host binary | `~/.local/share/lace-code/bin/<version>/lace-host`, in Termux and on each server |
 | Control socket, lock | `~/.local/state/lace-code/` with mode 0700 |
 | Trash, agent transcripts, turn baselines | `~/.local/share/lace-code/` with mode 0700, with size limits |
 
@@ -106,6 +117,7 @@ Lace writes nothing into a project unless the user asks for it.
 |---|---|
 | Setup is incomplete | The app shows the missing step, not a generic error |
 | Host dies or Termux is force-stopped | Editors stay open and editable. The app restarts the host. Terminals are marked as ended. |
+| Connection to a server is lost | Editors stay open and editable. The app connects again by itself, and the host on the server keeps terminals and agents. |
 | App is killed | The host keeps terminals and agents. On return, the app reattaches and replays missed output. |
 | Disk full or permission denied on save | The original file is untouched, the buffer stays dirty, the backup stays |
 | File changed outside the editor | Clean buffer: reload and keep the cursor. Dirty buffer: ask. |
@@ -161,6 +173,7 @@ Starting limits, to be tuned with measurements: no highlighting above 2 MB or wi
 | D12 | The open project, tabs, and connection belong to the application object, not to a view model | Unsaved text survives when Android recreates or destroys the activity | Views must be released explicitly |
 | D13 | While an agent works, the app runs a foreground service of the type `specialUse` | The connection stays, so the notification can say "done" or "needs your answer". `dataSync` ends after 6 hours a day. Chosen by the owner. | An ongoing notification and three permissions. A store may ask for a reason. Agents of a project that is not open are not followed. |
 | D14 | The built-in agent is a mode of the host's program (`lace-host agent`) that speaks ACP over its input and output, like any other agent | Chat, permissions, transcripts, baselines, and notifications work without a second path. A crash does not end the host. | The host needs an HTTP client with TLS, which makes it larger. The keys are in the memory of a Termux process. It is marked as not dumpable, which should keep other programs of the same user out, but root can still read them. |
+| D15 | Servers are reached with the `ssh` program of Termux, not with a library in the app | Keys, agents, jump hosts, and `~/.ssh/config` work as in the terminal, and the app holds no keys | Needs `openssh` in Termux and TCP forwarding on the server. The APK carries two more host programs. The built-in agent runs on the server there, so its API keys are in the memory of a process on it. |
 
 ### Rejected
 

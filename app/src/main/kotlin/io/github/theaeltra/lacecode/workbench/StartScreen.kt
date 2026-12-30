@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
+import io.github.theaeltra.lacecode.agent.visibleProse
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
@@ -55,11 +56,22 @@ internal fun StartScreen(workbench: Workbench) {
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Text(stringResource(R.string.app_name), color = colors["foreground"], fontSize = 28.sp)
+                    workbench.server?.let {
+                        Text(
+                            text = stringResource(R.string.ssh_title, visibleProse(it)),
+                            color = colors["descriptionForeground"],
+                            fontSize = 14.sp,
+                        )
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PanelButton(R.string.open_folder, enabled = state.home != null) { workbench.openBrowser() }
                         PanelButton(R.string.new_project, enabled = state.home != null) { workbench.newProject() }
                         PanelButton(R.string.clone_repository, enabled = state.home != null) {
                             workbench.isCloneOpen = true
+                        }
+                        PanelButton(R.string.connect_to_server) { workbench.isServersOpen = true }
+                        if (workbench.server != null) {
+                            PanelButton(R.string.close_server) { workbench.servers.switchTo(null) }
                         }
                     }
                 }
