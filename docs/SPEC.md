@@ -2,7 +2,7 @@
 
 ## Goal
 
-Open Lace Code, tap a project that lives in Termux, and work: edit, run, search, commit, and use an AI agent, in an interface a VS Code user already knows.
+Open Lace Code, tap a project that lives in Termux, and work: edit, run, search, commit, and use an AI agent, in an interface that users of desktop code editors already know.
 
 The problem today is that other Android editors need `sshd` started by hand before they can reach a Termux project, or they have an uncomfortable interface.
 
@@ -15,7 +15,7 @@ When two goals conflict, the higher one wins.
 1. Never lose text or files
 2. Open Termux projects with zero typing
 3. Smooth, correct typing
-4. Familiar to VS Code users and comfortable for thumbs
+4. Familiar to users of desktop code editors and comfortable for thumbs
 5. Excellent use of AI agents
 6. Low battery and memory use
 7. More features
@@ -82,7 +82,7 @@ When two goals conflict, the higher one wins.
 | EDT-4 | If a file changed on disk while it had unsaved edits, the user picks: compare, keep mine, or take disk. | 2 |
 | EDT-5 | Highlighting for common languages, line numbers, indent guides, bracket matching, word wrap, folding. | 1, 2 |
 | EDT-6 | Works with ordinary Android keyboards, with composition and suggestions, and with Lace Keyboard. | 1 |
-| EDT-7 | Physical keyboard and mouse, with VS Code shortcuts. | 2 |
+| EDT-7 | Physical keyboard and mouse, with the usual shortcuts of VS Code. | 2 |
 | EDT-8 | Multiple cursors, "select next occurrence", move and duplicate line, toggle comment, auto-close brackets. | 2 |
 | EDT-9 | Find and replace in the file with case, word, and regex options. | 2 |
 | EDT-10 | A key row above the keyboard: Tab, Esc, Ctrl, Alt, arrows, and symbols. It can be hidden and reordered. | 2 |

@@ -75,7 +75,7 @@
     <string name="about">Tentang</string>
     <string name="about_version">Versi %1$s</string>
     <string name="about_license">Kode terbuka dengan lisensi MIT.</string>
-    <string name="about_credits">Ikon: Codicons dari Microsoft, CC BY 4.0. Font kode: JetBrains Mono, SIL Open Font License 1.1. Warna terang dan kontras tinggi, serta sebagian snippet: Visual Studio Code, MIT License.</string>
+    <string name="about_credits">Ikon: Codicons dari Microsoft, CC BY 4.0. Font kode: JetBrains Mono, SIL Open Font License 1.1. Skill agent: pstack dari Lauren Tan, MIT License. Warna tema dan sebagian snippet: Visual Studio Code dari Microsoft, MIT License.\n\nLace Code adalah proyek independen. Aplikasi ini tidak dibuat atau didukung oleh Microsoft maupun GitHub.</string>
 
     <!-- Shell -->
     <string name="more">Tindakan lain</string>

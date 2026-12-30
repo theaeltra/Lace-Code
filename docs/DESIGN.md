@@ -1,6 +1,6 @@
 # Interface design
 
-A VS Code user should find everything on the first try. Keep the names, icons, places, and shortcuts of VS Code. Change only what a thumb and a small screen require.
+Someone who knows a desktop code editor should find everything on the first try. Lace Code takes VS Code as its reference for common names, places, and shortcuts, and changes what a thumb and a small screen require. It has its own name, logo, and code, and never uses the name or logo of VS Code as its own.
 
 ## Principles
 
@@ -60,7 +60,7 @@ With the keyboard open, hide the status bar and the breadcrumbs. In landscape on
 └────┴─────────────────────┴───┘
 ```
 
-The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, and Settings at the bottom. The agent has its button in the title bar. A rounded mark in the accent color lies behind the icon of the open view. It is there the moment an icon is tapped, before the view is built. The settings menu opens beside the strip and does not cover it. The drawer is a rounded sheet with a small gap to the edges of the window, and the open view is a card in it. Only the card has an edge. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
+The left strip is the activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, and Settings at the bottom. The agent has its button in the title bar. A rounded mark in the accent color lies behind the icon of the open view. It is there the moment an icon is tapped, before the view is built. The settings menu opens beside the strip and does not cover it. The drawer is a rounded sheet with a small gap to the edges of the window, and the open view is a card in it. Only the card has an edge. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
 
 Do not open the drawer with a swipe from the screen edge alone, because Android uses that for Back.
 
@@ -90,7 +90,7 @@ A terminal tab shows the running program. Its header has a keyboard button, beca
 
 ### Agent panel
 
-VS Code's secondary side bar. Full screen on a phone, a right column on wide screens. It works like Copilot Chat: it opens with the input ready, and the first message starts the session.
+A second side bar. Full screen on a phone, a right column on wide screens. It works like Copilot Chat: it opens with the input ready, and the first message starts the session.
 
 ```text
 ┌──────────────────────────────┐
@@ -139,7 +139,7 @@ VS Code's secondary side bar. Full screen on a phone, a right column on wide scr
 |---|---|
 | Under 600dp | Phone layout |
 | 600 to 839dp | Activity bar always visible. The side bar pushes the editor. |
-| 840dp and up | VS Code's desktop layout: activity bar, side bar, editor groups, agent column, bottom panel, all resizable |
+| 840dp and up | Desktop layout: activity bar, side bar, editor groups, agent column, bottom panel, all resizable |
 
 Resize and fold without losing state. Physical keyboards hide the key row.
 
@@ -233,7 +233,7 @@ The button at the right end of the tab row switches a Markdown file between its 
 
 Every color comes from a VS Code color id, such as `editor.background`. Installed themes then apply to the whole app. Compose code never contains a literal color.
 
-Default theme, "Lace Dark", with the colors of VS Code's own default, Dark 2026. Lace Light uses Light 2026:
+Default theme, "Lace Dark", with colors adapted from the theme Dark 2026 of VS Code (MIT License). Lace Light uses Light 2026:
 
 | Color id | Value |
 |---|---|
@@ -272,7 +272,7 @@ No gradients behind code or lists, no glass effects, and no Material default pur
 
 ## Wording
 
-- Use VS Code's terms: Explorer, Source Control, Command Palette, Quick Open, Problems.
+- Use the usual terms of code editors: Explorer, Source Control, Command Palette, Quick Open, Problems.
 - Indonesian strings keep these names and translate the sentences around them.
 - An error says what happened and what to do: "Couldn't save lib.rs. The storage is full. Your changes are kept." Never show only a code.
 - Buttons name the action: "Delete", not "OK".

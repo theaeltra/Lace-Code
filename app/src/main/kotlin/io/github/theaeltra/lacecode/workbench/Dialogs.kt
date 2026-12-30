@@ -482,7 +482,10 @@ private fun About(onLicenses: () -> Unit, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.app_name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
                 Text(stringResource(R.string.about_license))
                 Text(stringResource(R.string.about_credits))

@@ -1,3 +1,6 @@
+The colors of the built-in themes come from Visual Studio Code: Lace Dark is adapted from Dark 2026, Lace Light is Light 2026, and High Contrast Dark and Light are its high-contrast themes.
+https://github.com/microsoft/vscode
+
 MIT License
 
 Copyright (c) 2015 - present Microsoft Corporation

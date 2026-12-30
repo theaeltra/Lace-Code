@@ -69,7 +69,7 @@ Lace-Code/
 2. The app closes the open workbench: unsaved text goes to its backup, and nothing of it stays in memory.
 3. A new workbench opens for the server. It has its own recents, trusted folders, tabs, and backups. Settings, themes, and extensions of the app are shared.
 
-One machine is open at a time, like a window of VS Code. The connection to Termux stays open, because `ssh` runs there.
+One machine is open at a time. The connection to Termux stays open, because `ssh` runs there.
 
 ### Type a character
 

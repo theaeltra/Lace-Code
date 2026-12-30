@@ -1,4 +1,10 @@
-﻿Attribution 4.0 International
+The icons of the interface are Codicons by Microsoft Corporation:
+https://github.com/microsoft/vscode-codicons
+
+They are licensed under the Creative Commons Attribution 4.0 International Public License:
+https://creativecommons.org/licenses/by/4.0/
+
+Attribution 4.0 International
 
 =======================================================================
 
