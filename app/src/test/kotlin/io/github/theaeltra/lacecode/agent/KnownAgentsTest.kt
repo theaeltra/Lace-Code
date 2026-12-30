@@ -10,8 +10,9 @@ class KnownAgentsTest {
     @Test
     fun theUsualOneIsKnown() {
         val usual = KNOWN_AGENTS.single { it.command == DEFAULT_PANEL_AGENT }
-        assertEquals(DEFAULT_AGENT, usual.terminal)
-        assertEquals("Lace", knownAgent(listOf(BUILT_IN_AGENT))?.name)
+        assertEquals("Lace", usual.name)
+        assertEquals(usual, knownAgent(listOf(BUILT_IN_AGENT)))
+        assertEquals("OpenCode", KNOWN_AGENTS.single { it.terminal == DEFAULT_AGENT }.name)
     }
 
     @Test

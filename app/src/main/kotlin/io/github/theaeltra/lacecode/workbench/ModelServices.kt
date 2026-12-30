@@ -85,6 +85,10 @@ internal class ModelServices(
     var all by mutableStateOf(emptyList<ModelService>())
         private set
 
+    /** Before that, an empty list says nothing. */
+    var isLoaded by mutableStateOf(false)
+        private set
+
     /** Android lost the key of the file, so the user has to enter his keys again. */
     var isDamaged by mutableStateOf(false)
         private set
@@ -96,6 +100,7 @@ internal class ModelServices(
         }
         isDamaged = stored == null
         all = stored.orEmpty()
+        isLoaded = true
     }
 
     /** What the agent signs in with. Null when there is nothing. */

@@ -49,10 +49,9 @@ import kotlinx.coroutines.launch
 /** The user's keys for the built-in agent. A stored key is never shown again. */
 @Composable
 internal fun ServicesDialog(workbench: Workbench) {
-    var edited by remember { mutableStateOf<ModelService?>(null) }
     val close = { workbench.isKeysOpen = false }
-    edited?.let { service ->
-        ServiceForm(workbench.services, service) { edited = null }
+    workbench.editedService?.let { service ->
+        ServiceForm(workbench.services, service) { workbench.editedService = null }
         return
     }
     val services = workbench.services
@@ -67,18 +66,21 @@ internal fun ServicesDialog(workbench: Workbench) {
                 }
                 for (known in KNOWN_SERVICES) {
                     val stored = services.all.firstOrNull { it.id == known.service.id }
-                    ServiceRow(known.service.name, stored?.key != null) { edited = stored ?: known.service }
+                    ServiceRow(known.service.name, stored?.key != null) {
+                        workbench.editedService = stored ?: known.service
+                    }
                 }
-                for (service in own) ServiceRow(service.name, service.key != null) { edited = service }
-                TextAction(R.string.add_service) {
-                    edited = ModelService("own-" + UUID.randomUUID().toString().take(8), "", "completions", "")
-                }
+                for (service in own) ServiceRow(service.name, service.key != null) { workbench.editedService = service }
+                TextAction(R.string.add_service) { workbench.editedService = newService() }
                 Hint(R.string.api_keys_help)
             }
         },
         confirmButton = { TextAction(R.string.close, onClick = close) },
     )
 }
+
+/** A service that the user describes himself. */
+internal fun newService() = ModelService("own-" + UUID.randomUUID().toString().take(8), "", "completions", "")
 
 @Composable
 private fun ServiceRow(name: String, hasKey: Boolean, onOpen: () -> Unit) {

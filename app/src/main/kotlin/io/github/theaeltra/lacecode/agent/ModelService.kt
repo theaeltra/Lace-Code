@@ -46,6 +46,22 @@ internal val KNOWN_SERVICES = listOf(
         ModelService("gemini", "Gemini", "completions", "https://generativelanguage.googleapis.com/v1beta/openai"),
         keyPage = "aistudio.google.com",
     ),
+    KnownService(
+        ModelService("openrouter", "OpenRouter", "completions", "https://openrouter.ai/api/v1"),
+        keyPage = "openrouter.ai/keys",
+    ),
+    KnownService(
+        ModelService("deepseek", "DeepSeek", "completions", "https://api.deepseek.com/v1"),
+        keyPage = "platform.deepseek.com",
+    ),
+    KnownService(
+        ModelService("groq", "Groq", "completions", "https://api.groq.com/openai/v1"),
+        keyPage = "console.groq.com",
+    ),
+    KnownService(
+        ModelService("xai", "xAI", "completions", "https://api.x.ai/v1"),
+        keyPage = "console.x.ai",
+    ),
 )
 
 internal fun servicesOf(json: JSONObject): List<ModelService> = json.objects("services").map {

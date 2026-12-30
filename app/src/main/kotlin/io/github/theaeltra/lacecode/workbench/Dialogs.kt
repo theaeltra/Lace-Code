@@ -78,7 +78,7 @@ internal fun Dialogs(workbench: Workbench) {
     if (workbench.isSnippetsOpen) SnippetDialog(workbench)
     project?.let { LanguageSheets(workbench, it) }
     if (workbench.isAgentOpen) AgentDialog(workbench)
-    if (workbench.isKeysOpen) ServicesDialog(workbench)
+    if (workbench.isKeysOpen || workbench.editedService != null) ServicesDialog(workbench)
     if (workbench.isCloneOpen) CloneDialog(workbench)
     project?.let { if (it.tasks.isOpen) TasksDialog(workbench, it) }
     if (workbench.isTrustOpen && project != null) TrustDialog(workbench, project)

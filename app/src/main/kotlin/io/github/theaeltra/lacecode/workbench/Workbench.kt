@@ -18,6 +18,7 @@ import io.github.theaeltra.lacecode.BuildConfig
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.agent.ChangedFile
 import io.github.theaeltra.lacecode.agent.FileContext
+import io.github.theaeltra.lacecode.agent.ModelService
 import io.github.theaeltra.lacecode.agent.PromptContext
 import io.github.theaeltra.lacecode.agent.TextContext
 import io.github.theaeltra.lacecode.agent.fileUri
@@ -123,6 +124,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     var isKeyRowOpen by mutableStateOf(false)
     var isAgentOpen by mutableStateOf(false)
     var isKeysOpen by mutableStateOf(false)
+
+    /** The service whose key is being entered. */
+    var editedService by mutableStateOf<ModelService?>(null)
 
     /** The keys of the built-in agent. */
     val services = ModelServices(scope, disk, File(context.filesDir, "services"), KeystoreSeal()) {
@@ -437,6 +441,9 @@ internal class Workbench(private val context: Context, val host: HostClient) {
     )
 
     val wraps get() = settings.values[Settings.WordWrap] == "on"
+
+    /** Long lists of models show the ones that were chosen last at the top. */
+    fun onModelChosen(model: String) = update { copy(models = (listOf(model) + models).distinct().take(5)) }
 
     private fun update(change: AppState.() -> AppState) {
         val next = state.change()
@@ -1077,9 +1084,23 @@ internal class Workbench(private val context: Context, val host: HostClient) {
 
     fun askAgentAboutProblem(path: HostPath, problem: Diagnostic) {
         val line = problem.span.start.line + 1
+        attachTextForAgent("${HostText.display(path.name)}:$line", "${fileUri(path)}#L$line", described(problem))
+    }
+
+    val activeProblems: List<Diagnostic>
+        get() = activeFile?.let { project?.servers?.problems(it) }.orEmpty()
+
+    fun askAgentAboutProblems() {
+        val path = activeFile?.path ?: return
+        val problems = activeProblems.sortedBy { it.span.start.line }
+        val text = problems.joinToString("\n") { "Line ${it.span.start.line + 1}: ${described(it)}" }
+        val name = context.getString(R.string.problems_of, HostText.display(path.name))
+        if (text.isNotEmpty()) attachTextForAgent(name, "${fileUri(path)}#problems", text)
+    }
+
+    private fun described(problem: Diagnostic): String {
         val source = listOfNotNull(problem.source, problem.code).joinToString(" ")
-        val text = "${problem.severity}: ${problem.message}" + if (source.isEmpty()) "" else " ($source)"
-        attachTextForAgent("${HostText.display(path.name)}:$line", "${fileUri(path)}#L$line", text)
+        return "${problem.severity}: ${problem.message}" + if (source.isEmpty()) "" else " ($source)"
     }
 
     /** The app came to the screen or left it. */

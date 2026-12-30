@@ -3,15 +3,17 @@ package io.github.theaeltra.lacecode.workbench
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -109,6 +112,11 @@ internal sealed interface AgentRow {
     data class Part(val item: Long, val index: Int, val block: Block) : AgentRow {
         override val key = "$item:$index"
     }
+
+    /** Several things that the agent looked at, one after the other. */
+    data class Group(val tools: List<ToolCall>) : AgentRow {
+        override val key = "g${tools.first().key}"
+    }
 }
 
 /** Splits items into rows, and reads each text again only when it has changed. */
@@ -128,8 +136,30 @@ internal class AgentRows {
             read.second.forEachIndexed { index, block -> rows += AgentRow.Part(item.key, index, block) }
         }
         known = used
-        return rows
+        return fold(rows)
     }
+}
+
+/** Reading changes nothing, so finished steps of that kind share a row. */
+private fun fold(rows: List<AgentRow>): List<AgentRow> {
+    val folded = ArrayList<AgentRow>(rows.size)
+    val group = ArrayList<ToolCall>()
+    fun close() {
+        if (group.size > 1) folded += AgentRow.Group(group.toList()) else group.mapTo(folded) { AgentRow.Entry(it) }
+        group.clear()
+    }
+    for (row in rows) {
+        val tool = (row as? AgentRow.Entry)?.item as? ToolCall
+        val isReading = tool?.kind == ToolKind.Read || tool?.kind == ToolKind.Search
+        if (tool != null && isReading && tool.status == ToolStatus.Done) {
+            group += tool
+        } else {
+            close()
+            folded += row
+        }
+    }
+    close()
+    return folded
 }
 
 @Composable
@@ -211,27 +241,30 @@ internal fun styled(text: RichText, place: AgentPlace): AnnotatedString {
     }
 }
 
+/** [menu] stands beside the message, in the room that shows whose message it is. */
 @Composable
-internal fun UserRow(message: UserMessage) {
+internal fun UserRow(message: UserMessage, menu: @Composable () -> Unit = {}) {
     val colors = LaceTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 32.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
-            .background(colors["input.background"], MaterialTheme.shapes.medium)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        SelectionContainer { Text(visibleProse(message.text), color = colors["input.foreground"]) }
-        for (name in message.attachments) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Glyph(Codicon.Link, size = 12.dp)
-                Text(
-                    text = visible(name),
-                    modifier = Modifier.padding(start = 4.dp),
-                    color = colors["descriptionForeground"],
-                    fontSize = 12.sp,
-                )
+    Row(Modifier.fillMaxWidth().padding(end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+        Box(Modifier.width(40.dp)) { menu() }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .background(colors["input.background"], MaterialTheme.shapes.medium)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SelectionContainer { Text(visibleProse(message.text), color = colors["input.foreground"]) }
+            for (name in message.attachments) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(Codicon.Link, size = 12.dp)
+                    Text(
+                        text = visible(name),
+                        modifier = Modifier.padding(start = 4.dp),
+                        color = colors["descriptionForeground"],
+                        fontSize = 12.sp,
+                    )
+                }
             }
         }
     }
@@ -255,6 +288,26 @@ internal fun ThoughtRow(thought: AgentText) {
                 color = LaceTheme.colors["descriptionForeground"],
                 fontSize = 13.sp,
             )
+        }
+    }
+}
+
+@Composable
+internal fun GroupRow(tools: List<ToolCall>, place: AgentPlace) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    Column {
+        FoldRow(
+            icon = Codicon.Check,
+            status = stringResource(R.string.tool_done),
+            title = AnnotatedString(stringResource(R.string.tools_looked, tools.size)),
+            isOpen = isOpen,
+            color = LaceTheme.colors["testing.iconPassed"],
+            onToggle = { isOpen = !isOpen },
+        )
+        if (isOpen) {
+            Column(Modifier.padding(start = 16.dp)) {
+                for (tool in tools) key(tool.key) { ToolRow(tool, place) }
+            }
         }
     }
 }
