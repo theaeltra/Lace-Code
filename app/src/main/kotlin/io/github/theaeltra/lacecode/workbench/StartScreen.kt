@@ -56,13 +56,6 @@ internal fun StartScreen(workbench: Workbench) {
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     Text(stringResource(R.string.app_name), color = colors["foreground"], fontSize = 28.sp)
-                    workbench.server?.let {
-                        Text(
-                            text = stringResource(R.string.ssh_title, visibleProse(it)),
-                            color = colors["descriptionForeground"],
-                            fontSize = 14.sp,
-                        )
-                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PanelButton(R.string.open_folder, enabled = state.home != null) { workbench.openBrowser() }
                         PanelButton(R.string.new_project, enabled = state.home != null) { workbench.newProject() }
@@ -70,8 +63,13 @@ internal fun StartScreen(workbench: Workbench) {
                             workbench.isCloneOpen = true
                         }
                         PanelButton(R.string.connect_to_server) { workbench.isServersOpen = true }
-                        if (workbench.server != null) {
+                        workbench.server?.let { server ->
                             PanelButton(R.string.close_server) { workbench.servers.switchTo(null) }
+                            Text(
+                                text = stringResource(R.string.ssh_title, visibleProse(server)),
+                                color = colors["descriptionForeground"],
+                                fontSize = 14.sp,
+                            )
                         }
                     }
                 }
