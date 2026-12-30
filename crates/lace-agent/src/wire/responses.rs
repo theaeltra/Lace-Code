@@ -17,7 +17,7 @@ pub fn request(ask: &Ask, author: &str) -> Value {
         match message {
             Message::User(parts) => input.push(json!({
                 "role": "user",
-                "content": parts.iter().map(part).collect::<Vec<_>>(),
+                "content": parts.iter().filter_map(part).collect::<Vec<_>>(),
             })),
             Message::Agent(reply) => match reply.raw_for(author) {
                 Some(raw) => input.extend_from_slice(raw),
@@ -73,12 +73,13 @@ pub fn request(ask: &Ask, author: &str) -> Value {
     body
 }
 
-fn part(part: &Part) -> Value {
+fn part(part: &Part) -> Option<Value> {
     match part {
-        Part::Text(text) => json!({"type": "input_text", "text": text}),
+        Part::Text(text) => Some(json!({"type": "input_text", "text": text})),
         Part::Image { mime, data } => {
-            json!({"type": "input_image", "image_url": data_url(mime, data)})
+            Some(json!({"type": "input_image", "image_url": data_url(mime, data)}))
         }
+        Part::Turn(_) => None,
     }
 }
 

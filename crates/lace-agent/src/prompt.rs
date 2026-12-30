@@ -3,11 +3,14 @@
 use std::{
     fs::File,
     io::Read,
+    path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use crate::{place::Project, tools::Mode};
 
+/// Rules and commands of the user, below the home folder.
+pub const OWN_FOLDER: &str = ".config/lace-code";
 const MAX_INSTRUCTIONS: u64 = 40 * 1024;
 
 pub fn system(project: &Project, mode: Mode) -> String {
@@ -29,7 +32,8 @@ pub fn system(project: &Project, mode: Mode) -> String {
          Project folder: {}\nHome folder: {}\nDate (UTC): {}\n\n\
          {mode}\n\n\
          - Look at the relevant files before you change them, and keep to the style you find.\n\
-         - Do what was asked, and no more. Ask when the request is unclear.\n\
+         - Do what was asked, and no more. Ask when the request is unclear, with \
+         ask_user where you have it.\n\
          - Prefer the file tools to shell commands for reading, searching, and editing.\n\
          - Check your work where the project has a way to do it, and say honestly what you did \
          not check.\n\
@@ -42,21 +46,27 @@ pub fn system(project: &Project, mode: Mode) -> String {
         project.home.display(),
         date(),
     );
+    if let Some(rules) = read(&project.home.join(OWN_FOLDER).join("AGENTS.md")) {
+        text += &format!("\nRules of the user for all projects:\n\n{rules}\n");
+    }
     for name in ["AGENTS.md", "CLAUDE.md"] {
-        let path = project.root.join(name);
-        let is_file = path.symlink_metadata().is_ok_and(|found| found.is_file());
-        let mut content = Vec::new();
-        if is_file
-            && File::open(&path)
-                .and_then(|file| file.take(MAX_INSTRUCTIONS).read_to_end(&mut content))
-                .is_ok()
-        {
-            let content = String::from_utf8_lossy(&content);
+        if let Some(content) = read(&project.root.join(name)) {
             text += &format!("\nInstructions of the project, from {name}:\n\n{content}\n");
             break;
         }
     }
     text
+}
+
+/// The start of a text file. Links are not followed.
+pub fn read(path: &Path) -> Option<String> {
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut content = Vec::new();
+    let file = File::open(path).ok()?;
+    file.take(MAX_INSTRUCTIONS).read_to_end(&mut content).ok()?;
+    Some(String::from_utf8_lossy(&content).into_owned())
 }
 
 fn date() -> String {

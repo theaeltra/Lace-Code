@@ -111,6 +111,7 @@ methods! {
     /// Answers a `request` event.
     AgentAnswer = "agent.answer" (AgentAnswerParams) -> Empty;
     AgentSetOption = "agent.set_option" (AgentSetOptionParams) -> Empty;
+    AgentRewind = "agent.rewind" (AgentRewindParams) -> Empty;
     /// Sends the content that a file had before a turn.
     AgentOriginal = "agent.original" (AgentOriginalParams) -> Empty;
     /// Gives files the content from before a turn.
@@ -529,6 +530,13 @@ pub struct AgentSetOptionParams {
     pub id: String,
     pub option: String,
     pub value: Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct AgentRewindParams {
+    pub id: String,
+    /// The number of the `prompt` event of the first message to forget.
+    pub turn: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

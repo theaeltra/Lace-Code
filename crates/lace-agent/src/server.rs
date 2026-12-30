@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 use crate::chat::{Message, Model, Part};
+use crate::commands::{self, COMPACT};
 use crate::http::{ApiError, Http, Reason};
 use crate::place::Project;
 use crate::rpc::{AgentError, INVALID, Incoming, METHOD_NOT_FOUND, Peer};
@@ -36,6 +38,8 @@ struct Shared {
     store: Store,
     home: PathBuf,
     version: String,
+    /// Whether the app can show a form.
+    can_question: AtomicBool,
     offers: Mutex<Arc<Vec<Offer>>>,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
 }
@@ -81,6 +85,7 @@ impl Server {
             store,
             home,
             version: version.into(),
+            can_question: AtomicBool::new(false),
             offers: Mutex::default(),
             sessions: Mutex::default(),
         }))
@@ -105,7 +110,16 @@ impl Server {
             Incoming::Request { id, method, params } => {
                 tokio::spawn(async move {
                     let result = shared.handle(&method, &params).await;
+                    // The app knows a new conversation only after the answer.
+                    let opened = match (&*method, &result) {
+                        ("session/new", Ok(answer)) => shared.session(answer).ok(),
+                        ("session/resume", Ok(_)) => shared.session(&params).ok(),
+                        _ => None,
+                    };
                     shared.reply(&id, result);
+                    if let Some(session) = opened {
+                        shared.greet(&session, method == "session/new");
+                    }
                 });
             }
             Incoming::Notification { method, params } if method == "session/cancel" => {
@@ -155,11 +169,17 @@ impl Shared {
 
     async fn handle(&self, method: &str, params: &Value) -> Result<Value, AgentError> {
         match method {
-            "initialize" => Ok(self.introduction()),
+            "initialize" => {
+                let forms = &params["clientCapabilities"]["elicitation"];
+                self.can_question
+                    .store(forms.is_object(), Ordering::Relaxed);
+                Ok(self.introduction())
+            }
             "authenticate" => self.authenticate(params).await,
             "session/new" => self.create(params),
             "session/resume" => self.resume(params),
             "session/set_config_option" => self.choose(params),
+            "_lace/rewind" => self.rewind(params),
             "session/close" => {
                 let session = self.session(params)?;
                 lock(&self.sessions).remove(&session.id);
@@ -178,6 +198,7 @@ impl Shared {
                 "loadSession": false,
                 "promptCapabilities": {"image": true, "embeddedContext": true},
                 "sessionCapabilities": {"resume": {}, "close": {}},
+                "_meta": {"lace": {"rewind": true}},
             },
             "authMethods": [{"id": METHOD, "name": "API key"}],
         })
@@ -264,7 +285,6 @@ impl Shared {
             .map_err(|problem| error(INVALID, format!("cannot store a conversation: {problem}")))?;
         let options = options(&offers, &choice);
         self.insert(&id, project, choice, Vec::new());
-        self.warn(&id, &offers);
         Ok(json!({"sessionId": id, "configOptions": options}))
     }
 
@@ -357,9 +377,12 @@ impl Shared {
         params: &Value,
     ) -> Result<(Arc<Session>, Vec<Part>, CancellationToken), AgentError> {
         let session = self.session(params)?;
-        let parts = parts(&params["prompt"]);
+        let mut parts = parts(&params["prompt"]);
         if parts.is_empty() {
             return Err(error(INVALID, "the message is empty"));
+        }
+        if let Some(number) = params["_meta"]["lace"]["turn"].as_u64() {
+            parts.insert(0, Part::Turn(number));
         }
         let mut turn = lock(&session.turn);
         if turn.is_some() {
@@ -374,7 +397,7 @@ impl Shared {
     async fn turn(
         &self,
         session: &Session,
-        parts: Vec<Part>,
+        mut parts: Vec<Part>,
         stopped: &CancellationToken,
     ) -> Result<Value, AgentError> {
         let offers = self.offers()?;
@@ -401,10 +424,24 @@ impl Shared {
         };
         let mut talk = session.talk.lock().await;
         let Talk { memory, history } = &mut *talk;
-        let message = Message::User(parts);
-        front.kept(&message);
-        history.push(message);
-        let end = Turn {
+        let written = parts.iter_mut().find_map(|part| match part {
+            Part::Text(text) => Some(text),
+            _ => None,
+        });
+        let is_compact = written
+            .as_deref()
+            .is_some_and(|text| commands::split(text).is_some_and(|(name, _)| name == COMPACT));
+        if !is_compact {
+            if let Some(text) = written
+                && let Some(expanded) = commands::expand(&session.project, text)
+            {
+                *text = expanded;
+            }
+            let message = Message::User(parts);
+            front.kept(&message);
+            history.push(message);
+        }
+        let turn = Turn {
             http: &self.http,
             service: &offer.service,
             model,
@@ -415,25 +452,70 @@ impl Shared {
             memory,
             history,
             limits: Limits::default(),
-        }
-        .run()
-        .await
-        .map_err(|problem| offer.error(&problem))?;
+        };
+        let end = if is_compact {
+            turn.summarize().await
+        } else {
+            turn.run().await
+        };
+        let end = end.map_err(|problem| offer.error(&problem))?;
         Ok(json!({"stopReason": end.reason()}))
     }
 
-    /// Tells about services that cannot be used while others can.
-    fn warn(&self, id: &str, offers: &[Offer]) {
-        for failure in offers.iter().filter_map(Offer::failure) {
-            self.peer.notify(
-                "session/update",
-                json!({"sessionId": id, "update": {
+    /// Takes back a message and everything after it. Files stay as they are.
+    fn rewind(&self, params: &Value) -> Result<Value, AgentError> {
+        let session = self.session(params)?;
+        let turn = params["turn"]
+            .as_u64()
+            .ok_or_else(|| error(INVALID, "the turn is missing"))?;
+        // Held to the end, so that no turn starts meanwhile.
+        let running = lock(&session.turn);
+        let Some(mut talk) = running
+            .is_none()
+            .then(|| session.talk.try_lock().ok())
+            .flatten()
+        else {
+            return Err(error(INVALID, "a turn is in progress"));
+        };
+        let Talk { memory, history } = &mut *talk;
+        let Some(place) = place_of(history, turn) else {
+            return Err(error(
+                INVALID,
+                "This message is part of a summary now, or it is too old.",
+            ));
+        };
+        if place < history.len() {
+            self.store
+                .rewrite(&session.id, &history[..place])
+                .map_err(|problem| {
+                    error(INVALID, format!("cannot store the conversation: {problem}"))
+                })?;
+            history.truncate(place);
+            memory.forget();
+        }
+        Ok(json!({}))
+    }
+
+    /// Tells which commands there are, and which services cannot be used while
+    /// others can.
+    fn greet(&self, session: &Session, is_new: bool) {
+        let front = Stage {
+            shared: self,
+            session,
+        };
+        if is_new && let Ok(offers) = self.offers() {
+            for failure in offers.iter().filter_map(Offer::failure) {
+                front.update(json!({
                     "sessionUpdate": "notice",
                     "severity": "warning",
                     "title": failure.message,
-                }}),
-            );
+                }));
+            }
         }
+        front.update(json!({
+            "sessionUpdate": "available_commands_update",
+            "availableCommands": commands::list(&session.project),
+        }));
     }
 }
 
@@ -487,12 +569,52 @@ impl Front for Stage<'_> {
             .flatten()
     }
 
+    fn can_question(&self) -> bool {
+        self.shared.can_question.load(Ordering::Relaxed)
+    }
+
+    async fn question(&self, message: String, schema: Value) -> Option<Value> {
+        let params = json!({
+            "sessionId": self.session.id,
+            "mode": "form",
+            "message": message,
+            "requestedSchema": schema,
+        });
+        let peer = &self.shared.peer;
+        peer.call("elicitation/create", params).await.ok()
+    }
+
     fn kept(&self, message: &Message) {
         report(self.shared.store.append(&self.session.id, message));
     }
 
     fn rewritten(&self, history: &[Message]) {
         report(self.shared.store.rewrite(&self.session.id, history));
+    }
+}
+
+/// Where the message of a turn is in the history. The end when it never got
+/// there, and nothing when it is gone or has no number.
+fn place_of(history: &[Message], turn: u64) -> Option<usize> {
+    let mut numbered = history
+        .iter()
+        .enumerate()
+        .filter_map(|(index, message)| match message {
+            Message::User(parts) => parts.iter().find_map(|part| match part {
+                Part::Turn(number) => Some((index, *number)),
+                _ => None,
+            }),
+            _ => None,
+        })
+        .peekable();
+    match numbered.peek() {
+        None => history.is_empty().then_some(0),
+        // Later messages than this one are here, but earlier ones have no
+        // number: it may be one of those.
+        Some((index, first)) if *first > turn => (*index == 0).then_some(0),
+        Some(_) => numbered
+            .find(|(_, number)| *number >= turn)
+            .map_or(Some(history.len()), |(index, _)| Some(index)),
     }
 }
 

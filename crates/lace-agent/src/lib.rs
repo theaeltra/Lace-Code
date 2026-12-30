@@ -10,10 +10,12 @@ use rustix::process::{DumpableBehavior, set_dumpable_behavior};
 use tokio::signal::unix::{SignalKind, signal};
 
 pub mod chat;
+mod commands;
 #[cfg(test)]
 mod fake;
 pub mod group;
 pub mod http;
+mod page;
 pub mod place;
 mod prompt;
 pub mod rpc;

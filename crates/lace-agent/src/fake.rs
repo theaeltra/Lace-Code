@@ -53,6 +53,16 @@ pub fn answer(status: u16, headers: &str, body: Value) -> Answer {
     }
 }
 
+/// A page of the web.
+pub fn page(status: u16, headers: &str, body: &str) -> Answer {
+    Answer {
+        status,
+        headers: headers.into(),
+        body: body.into(),
+        hangs: false,
+    }
+}
+
 impl Answer {
     pub fn hanging(self) -> Self {
         Self {

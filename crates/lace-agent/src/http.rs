@@ -1,24 +1,41 @@
 //! Requests to a provider, and the stream of events that comes back.
 
-use std::{fmt, time::Duration};
+use std::{
+    fmt,
+    future::Future,
+    io,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    pin::Pin,
+    task::{Context, Poll},
+    time::Duration,
+};
 
 use bytes::{Buf, Bytes, BytesMut};
 use http_body_util::{BodyExt, Full};
 use hyper::{Method, Request, Response, StatusCode, Uri, body::Incoming, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::{
-    client::legacy::{Client, connect::HttpConnector},
+    client::legacy::{
+        Client,
+        connect::{
+            HttpConnector,
+            dns::{GaiResolver, Name},
+        },
+    },
     rt::{TokioExecutor, TokioTimer},
 };
 use rustls::crypto::ring;
 use serde_json::Value;
 use tokio::time::timeout;
+use tower_service::Service;
 
 const CONNECT: Duration = Duration::from_secs(20);
 /// A model can think for minutes before it says anything.
 const SILENCE: Duration = Duration::from_secs(300);
 const MAX_BODY: usize = 16 << 20;
 const MAX_EVENT: usize = 32 << 20;
+/// At most this much of a page is read.
+const MAX_PAGE: usize = 2 << 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reason {
@@ -161,31 +178,138 @@ pub struct Call {
     pub body: Option<Value>,
 }
 
+type Connector<R> = HttpsConnector<HttpConnector<R>>;
+
+fn connector<R>(mut connector: HttpConnector<R>) -> Connector<R> {
+    connector.enforce_http(false);
+    connector.set_connect_timeout(Some(CONNECT));
+    connector.set_nodelay(true);
+    // The other providers need a C compiler setup that is hard to get right
+    // for Android.
+    #[expect(deprecated)]
+    let provider = ring::default_provider();
+    HttpsConnectorBuilder::new()
+        .with_provider_and_webpki_roots(provider)
+        .expect("ring supports the default versions of TLS")
+        .https_or_http()
+        .enable_all_versions()
+        .wrap_connector(connector)
+}
+
 #[derive(Clone)]
-pub struct Http(Client<HttpsConnector<HttpConnector>, Full<Bytes>>);
+pub struct Http {
+    services: Client<Connector<GaiResolver>, Full<Bytes>>,
+    /// For addresses that a model chose. Never reaches the own network.
+    pages: Client<Connector<Public>, Full<Bytes>>,
+    /// Lets tests read pages from this phone.
+    is_local: bool,
+}
+
+/// An answer to a request for a page, whatever its status.
+pub struct Page {
+    pub status: u16,
+    pub location: Option<String>,
+    pub kind: String,
+    pub body: Vec<u8>,
+    pub is_cut: bool,
+}
 
 impl Http {
     pub fn new() -> Self {
-        let mut connector = HttpConnector::new();
-        connector.enforce_http(false);
-        connector.set_connect_timeout(Some(CONNECT));
-        connector.set_nodelay(true);
-        // The other providers need a C compiler setup that is hard to get right
-        // for Android.
-        #[expect(deprecated)]
-        let provider = ring::default_provider();
-        let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_webpki_roots(provider)
-            .expect("ring supports the default versions of TLS")
-            .https_or_http()
-            .enable_all_versions()
-            .wrap_connector(connector);
-        Self(
-            Client::builder(TokioExecutor::new())
+        let builder = || {
+            let mut builder = Client::builder(TokioExecutor::new());
+            builder
                 .pool_timer(TokioTimer::new())
-                .pool_idle_timeout(Duration::from_secs(60))
-                .build(connector),
-        )
+                .pool_idle_timeout(Duration::from_secs(60));
+            builder
+        };
+        Self {
+            services: builder().build(connector(HttpConnector::new())),
+            pages: builder().build(connector(HttpConnector::new_with_resolver(Public))),
+            is_local: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn reaching_local() -> Self {
+        Self {
+            is_local: true,
+            ..Self::new()
+        }
+    }
+
+    /// Checks an address that a model chose. Names are checked again when they
+    /// are looked up.
+    pub fn page_address(&self, url: &str) -> Result<Uri, String> {
+        let mut plain = String::with_capacity(url.len());
+        for byte in url.bytes() {
+            if byte.is_ascii_graphic() {
+                plain.push(char::from(byte));
+            } else {
+                plain += &format!("%{byte:02X}");
+            }
+        }
+        let uri: Uri = plain
+            .parse()
+            .map_err(|_| format!("{url} is not an address."))?;
+        let host = uri.host().unwrap_or_default();
+        if self.is_local && host == "127.0.0.1" {
+            return Ok(uri);
+        }
+        if uri.scheme_str() != Some("https") || host.is_empty() {
+            return Err("Only addresses that start with https:// can be read.".into());
+        }
+        if uri.authority().is_some_and(|it| it.as_str().contains('@')) {
+            return Err("The address must not contain a user or a password.".into());
+        }
+        let number = host.trim_start_matches('[').trim_end_matches(']');
+        match number.parse() {
+            Ok(address) if !is_public(address) => Err(NOT_PUBLIC.into()),
+            _ => Ok(uri),
+        }
+    }
+
+    /// Gets a page. The caller follows redirects, because each one can lead to
+    /// another site.
+    pub async fn page(&self, uri: Uri) -> Result<Page, ApiError> {
+        let request = Request::builder()
+            .uri(uri)
+            .header(header::USER_AGENT, "lace-code")
+            .header(header::ACCEPT, "text/html, text/*;q=0.9, */*;q=0.5")
+            .header(header::ACCEPT_ENCODING, "identity")
+            .body(Full::default())
+            .map_err(|error| ApiError::new(error.to_string()))?;
+        let mut answer = self
+            .pages
+            .request(request)
+            .await
+            .map_err(|error| ApiError::network(causes(&error)))?;
+        let text = |name| {
+            let value = answer.headers().get(name)?;
+            Some(String::from_utf8_lossy(value.as_bytes()).into_owned())
+        };
+        let location = text(header::LOCATION);
+        let kind = text(header::CONTENT_TYPE).unwrap_or_default();
+        if text(header::CONTENT_ENCODING).is_some_and(|it| !it.eq_ignore_ascii_case("identity")) {
+            return Err(ApiError::new("The server sends only packed content."));
+        }
+        let mut body = Vec::new();
+        let mut is_cut = false;
+        while let Some(part) = next_part(&mut answer).await? {
+            body.extend_from_slice(&part);
+            if body.len() > MAX_PAGE {
+                body.truncate(MAX_PAGE);
+                is_cut = true;
+                break;
+            }
+        }
+        Ok(Page {
+            status: answer.status().as_u16(),
+            location,
+            kind,
+            body,
+            is_cut,
+        })
     }
 
     pub async fn json(&self, call: Call) -> Result<Value, ApiError> {
@@ -223,7 +347,7 @@ impl Http {
         let request = request
             .body(Full::new(Bytes::from(body)))
             .map_err(|error| ApiError::new(error.to_string()))?;
-        let mut answer = timeout(SILENCE, self.0.request(request))
+        let mut answer = timeout(SILENCE, self.services.request(request))
             .await
             .map_err(|_| ApiError::network("the service did not answer"))?
             .map_err(|error| ApiError::network(causes(&error)))?;
@@ -242,6 +366,63 @@ impl Http {
 impl Default for Http {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+const NOT_PUBLIC: &str = "This address is not on the public web.";
+
+/// Looks up names, and leaves out addresses of this phone and its network. A
+/// page must not reach a router or a server of the user.
+#[derive(Clone)]
+struct Public;
+
+impl Service<Name> for Public {
+    type Response = std::vec::IntoIter<SocketAddr>;
+    type Error = io::Error;
+    type Future = Pin<Box<dyn Future<Output = io::Result<Self::Response>> + Send>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, name: Name) -> Self::Future {
+        Box::pin(async move {
+            let found = tokio::net::lookup_host((name.as_str(), 0)).await?;
+            let public: Vec<_> = found.filter(|it| is_public(it.ip())).collect();
+            if public.is_empty() {
+                return Err(io::Error::other(NOT_PUBLIC));
+            }
+            Ok(public.into_iter())
+        })
+    }
+}
+
+fn is_public(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => {
+            let [a, b, c, _] = address.octets();
+            !(address.is_private()
+                || address.is_loopback()
+                || address.is_link_local()
+                || address.is_documentation()
+                || matches!((a, b, c), (0, ..) | (192, 0, 0) | (224.., ..))
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 198 && (18..20).contains(&b)))
+        }
+        IpAddr::V6(address) => {
+            if let Some(inner) = address.to_ipv4_mapped() {
+                return is_public(inner.into());
+            }
+            let parts = address.segments();
+            // Networks without IPv4 reach it through these.
+            if parts[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [.., a, b, c, d] = address.octets();
+                return is_public(Ipv4Addr::new(a, b, c, d).into());
+            }
+            parts[0] & 0xe000 == 0x2000
+                && parts[0] != 0x2002
+                && !(parts[0] == 0x2001 && [0, 0xdb8].contains(&parts[1]))
+        }
     }
 }
 
@@ -423,6 +604,60 @@ mod tests {
         assert!(check("http://localhost@example.com/v1").is_err());
         assert!(check("ftp://example.com").is_err());
         assert!(check("example.com/v1").is_err());
+    }
+
+    #[test]
+    fn pages_come_only_from_the_public_web() {
+        for address in [
+            "1.1.1.1",
+            "2606:4700::1111",
+            "64:ff9b::101:101",
+            "172.32.0.1",
+        ] {
+            assert!(is_public(address.parse().unwrap()), "{address}");
+        }
+        for address in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "255.255.255.255",
+            "224.0.0.1",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+            "2001:db8::1",
+        ] {
+            assert!(!is_public(address.parse().unwrap()), "{address}");
+        }
+        let http = Http::new();
+        assert!(http.page_address("https://example.com/ü b?c#d").is_ok());
+        for url in [
+            "http://example.com",
+            "https://127.0.0.1/",
+            "https://[::1]/",
+            "file:///etc/passwd",
+            "https://a@example.com/",
+            "example.com",
+            "",
+        ] {
+            assert!(http.page_address(url).is_err(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_name_of_this_phone_is_not_looked_up_for_pages() {
+        let http = Http::new();
+        let uri = http.page_address("https://localhost:1/").unwrap();
+        let error = http.page(uri).await.err().unwrap();
+        assert!(error.message.contains(NOT_PUBLIC), "{error}");
     }
 
     #[test]

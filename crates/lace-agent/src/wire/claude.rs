@@ -14,7 +14,7 @@ pub fn request(ask: &Ask, author: &str) -> Value {
     let mut messages = Vec::new();
     for message in ask.history {
         let (role, content) = match message {
-            Message::User(parts) => ("user", parts.iter().map(part).collect()),
+            Message::User(parts) => ("user", parts.iter().filter_map(part).collect()),
             Message::Agent(reply) => (
                 "assistant",
                 match reply.raw_for(author) {
@@ -71,13 +71,14 @@ pub fn request(ask: &Ask, author: &str) -> Value {
     body
 }
 
-fn part(part: &Part) -> Value {
+fn part(part: &Part) -> Option<Value> {
     match part {
-        Part::Text(text) => json!({"type": "text", "text": text}),
-        Part::Image { mime, data } => json!({
+        Part::Text(text) => Some(json!({"type": "text", "text": text})),
+        Part::Image { mime, data } => Some(json!({
             "type": "image",
             "source": {"type": "base64", "media_type": mime, "data": data},
-        }),
+        })),
+        Part::Turn(_) => None,
     }
 }
 
