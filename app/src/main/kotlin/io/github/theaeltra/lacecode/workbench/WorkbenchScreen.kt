@@ -522,7 +522,7 @@ private fun Tab(
 private fun StatusBar(workbench: Workbench, project: Project) {
     val file = project.editors.active
     val branch = project.git.repository?.let { it.branch ?: it.commit?.take(7) }
-    if (file == null && branch == null) return
+    if (file == null && branch == null && workbench.server == null) return
     val color = LaceTheme.colors["statusBar.foreground"]
     val background = barColor("statusBar.background")
     val border = if (background.alpha > 0) LaceTheme.colors["statusBar.border"] else Color.Transparent
@@ -539,6 +539,25 @@ private fun StatusBar(workbench: Workbench, project: Project) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        workbench.server?.let { server ->
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable(role = Role.Button) { workbench.isServersOpen = true },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Glyph(Codicon.Remote, stringResource(R.string.connect_to_server), size = 12.dp, color = color)
+                Text(
+                    text = visibleProse(server),
+                    modifier = Modifier.widthIn(max = 120.dp),
+                    color = color,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (branch != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Glyph(Codicon.SourceControl, stringResource(R.string.branch), size = 12.dp, color = color)

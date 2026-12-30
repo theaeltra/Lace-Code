@@ -152,6 +152,14 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
         ) { workbench.openBrowser() },
         WorkbenchCommand("lace.newProject", R.string.new_project) { workbench.newProject() },
         WorkbenchCommand("git.clone", R.string.clone_repository) { workbench.isCloneOpen = true },
+        WorkbenchCommand("opensshremotes.openEmptyWindow", R.string.connect_to_server) {
+            workbench.isServersOpen = true
+        },
+        WorkbenchCommand(
+            "workbench.action.remote.close",
+            R.string.close_server,
+            isEnabled = { workbench.server != null },
+        ) { workbench.servers.switchTo(null) },
         WorkbenchCommand("workbench.action.closeFolder", R.string.close_folder, isEnabled = hasProject) {
             workbench.closeFolder()
         },

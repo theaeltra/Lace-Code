@@ -3,6 +3,9 @@ use std::fs::{DirBuilder, File, TryLockError};
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+const QUESTIONS: &str = "ssh-";
 
 /// Where the host keeps its own files.
 #[derive(Clone)]
@@ -34,6 +37,24 @@ impl Paths {
             .recursive(true)
             .mode(0o700)
             .create(&self.state)
+    }
+
+    /// A new socket for the questions of one `ssh`.
+    pub fn questions(&self) -> PathBuf {
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.state.join(format!("{QUESTIONS}{number}.sock"))
+    }
+
+    /// Removes what a host that was killed has left.
+    pub fn remove_questions(&self) -> io::Result<()> {
+        for entry in std::fs::read_dir(&self.state)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with(QUESTIONS) {
+                std::fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
     }
 
     fn data(&self) -> PathBuf {

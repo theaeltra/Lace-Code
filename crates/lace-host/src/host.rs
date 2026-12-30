@@ -19,7 +19,7 @@ use lace_proto::{
     GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, LspFind,
     LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult, PluginClone,
     PluginInstall, PluginLink, PluginList, PluginRemove, PtyAttach, PtyClose, PtyList, PtyOpen,
-    PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
+    PtyResize, RpcError, SshHosts, SshRun, WatchSet, WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -34,7 +34,7 @@ use crate::plugins::Plugins;
 use crate::start::{RETRY, SETTLE};
 use crate::terminals::Terminals;
 use crate::watch::Watch;
-use crate::{VERSION, control, files, find, git, lsp};
+use crate::{VERSION, control, files, find, git, lsp, ssh};
 
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
@@ -84,6 +84,7 @@ impl Host {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
+        let _ = paths.remove_questions();
         let listener = UnixListener::bind(&paths.socket)?;
         *guard(&self.0.lock) = Some(lock);
         *guard(&self.0.outdated) = None;
@@ -92,12 +93,18 @@ impl Host {
     }
 
     /// Connects to the app that started this process, then serves until there
-    /// is nothing left to do.
-    pub async fn run(self, port: u16, secret: Secret) -> io::Result<()> {
+    /// is nothing left to do. `connected` runs in between.
+    pub async fn run(
+        self,
+        port: u16,
+        secret: Secret,
+        connected: impl FnOnce() -> io::Result<()>,
+    ) -> io::Result<()> {
         let mut terminate = signal(SignalKind::terminate())?;
         let mut interrupt = signal(SignalKind::interrupt())?;
         let result = match self.attach(port, &secret).await {
             Ok(()) => {
+                connected()?;
                 tokio::task::spawn_blocking({
                     let host = self.clone();
                     move || host.clean_up()
@@ -741,6 +748,14 @@ impl Handler for Methods {
                 files::<PluginRemove>(params, move |params| {
                     host.0.plugins.remove(&params.id)?;
                     Ok(Empty {})
+                })
+                .await
+            }
+            SshHosts::NAME => files::<SshHosts>(params, move |_| Ok(ssh::hosts(host.home()))).await,
+            SshRun::NAME => {
+                answer::<SshRun, _>(params, |params| async move {
+                    let questions = host.0.paths.questions();
+                    ssh::run(&questions, &params, &cancel, input, &output).await
                 })
                 .await
             }

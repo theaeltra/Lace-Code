@@ -21,6 +21,13 @@ const MAX_ATTEMPTS: usize = 8;
 
 const SCRIPT: &str = include_str!("bootstrap.sh");
 
+const RUN: &str = r#"exec "$bin" connect <<<"$port $secret""#;
+
+/// The login shell gives the host and its terminals the user's `PATH`, which
+/// ssh does not set up for a command. It must not read the rest of stdin.
+const RUN_ON_SERVER: &str =
+    r#"exec bash -lc 'exec "$0" start <&3 3<&-' "$bin" </dev/null 3<<<"$port $secret""#;
+
 /// How far a start got.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
@@ -96,10 +103,36 @@ pub struct Launch {
 }
 
 struct Shared {
-    host: Arc<HostBinary>,
     secret: Secret,
+    offers: Vec<Offer>,
+    on_server: bool,
+}
+
+/// A program that whoever knows the token can fetch once.
+struct Offer {
+    host: Arc<HostBinary>,
     token: Secret,
-    token_used: AtomicBool,
+    used: AtomicBool,
+}
+
+impl Offer {
+    fn new(host: Arc<HostBinary>) -> Self {
+        Self {
+            host,
+            token: Secret::generate(),
+            used: AtomicBool::new(false),
+        }
+    }
+
+    fn variables(&self) -> String {
+        format!("token={} sha256={}", self.token.to_hex(), self.host.sha256)
+    }
+}
+
+/// The host for the systems a server can have. Both have the same version.
+pub struct ServerBinaries {
+    pub x86_64: Arc<HostBinary>,
+    pub aarch64: Arc<HostBinary>,
 }
 
 enum Outcome {
@@ -108,14 +141,25 @@ enum Outcome {
 }
 
 impl Launch {
+    /// A start in Termux.
     pub async fn bind(host: Arc<HostBinary>) -> io::Result<Self> {
+        Self::offer(vec![Offer::new(host)], false).await
+    }
+
+    /// A start on a server that reaches [`Launch::port`] through a tunnel. The
+    /// script expects the server's end of the tunnel in `LACE_PORT`.
+    pub async fn bind_for_server(hosts: ServerBinaries) -> io::Result<Self> {
+        let offers = vec![Offer::new(hosts.x86_64), Offer::new(hosts.aarch64)];
+        Self::offer(offers, true).await
+    }
+
+    async fn offer(offers: Vec<Offer>, on_server: bool) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Shared {
-            host,
             secret: Secret::generate(),
-            token: Secret::generate(),
-            token_used: AtomicBool::new(false),
+            offers,
+            on_server,
         });
         Ok(Self {
             listener,
@@ -124,15 +168,38 @@ impl Launch {
         })
     }
 
-    /// The Bash script for Termux, to be passed on stdin. It contains the
-    /// secret, so never log it.
+    /// Where the app waits for the host, on the loopback address.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// The Bash script that starts the host, to be passed on stdin. It
+    /// contains the secret, so never log it.
     pub fn script(&self) -> String {
+        let offers = &self.shared.offers;
+        let (port, program, run) = if self.shared.on_server {
+            let program = format!(
+                r#"case "$(uname -s) $(uname -m)" in
+    "Linux x86_64") {} ;;
+    "Linux aarch64" | "Linux arm64") {} ;;
+    *)
+      echo "lace: Lace Code does not run on $(uname -s) $(uname -m)" >&2
+      exit 23
+      ;;
+  esac"#,
+                offers[0].variables(),
+                offers[1].variables(),
+            );
+            ("$LACE_PORT".into(), program, RUN_ON_SERVER)
+        } else {
+            (self.port.to_string(), offers[0].variables(), RUN)
+        };
         SCRIPT
-            .replace("@PORT@", &self.port.to_string())
+            .replace("@PORT@", &port)
             .replace("@SECRET@", &self.shared.secret.to_hex())
-            .replace("@TOKEN@", &self.shared.token.to_hex())
-            .replace("@VERSION@", &self.shared.host.version)
-            .replace("@SHA256@", &self.shared.host.sha256)
+            .replace("@VERSION@", &offers[0].host.version)
+            .replace("@PROGRAM@", &program)
+            .replace("@RUN@", run)
     }
 
     /// Waits for the host. Connections that fail to authenticate are dropped
@@ -176,27 +243,28 @@ impl Launch {
 
 async fn attempt(mut stream: TcpStream, shared: Arc<Shared>) -> io::Result<Outcome> {
     stream.set_nodelay(true)?;
-    let version = handshake::limited(async {
+    let (version, offer) = handshake::limited(async {
         match handshake::read_hello(&mut stream).await? {
             Hello::Host { version, nonce } => {
                 handshake::as_app(&mut stream, &shared.secret, version, nonce).await?;
-                Ok(Some(version))
+                Ok((version, None))
             }
             Hello::Boot { token } => {
-                let valid = token.matches(&shared.token)
-                    && !shared.token_used.swap(true, Ordering::Relaxed);
-                valid
-                    .then_some(None)
+                let offer = shared.offers.iter().find(|offer| {
+                    token.matches(&offer.token) && !offer.used.swap(true, Ordering::Relaxed)
+                });
+                offer
+                    .map(|offer| (0, Some(offer)))
                     .ok_or_else(|| io::ErrorKind::PermissionDenied.into())
             }
         }
     })
     .await?;
-    match version {
-        Some(version) => Ok(Outcome::Connected { stream, version }),
-        None => {
+    match offer {
+        None => Ok(Outcome::Connected { stream, version }),
+        Some(offer) => {
             // No short limit here. The caller's deadline covers it.
-            stream.write_all(&shared.host.bytes).await?;
+            stream.write_all(&offer.host.bytes).await?;
             stream.shutdown().await?;
             Ok(Outcome::Installed)
         }
@@ -240,6 +308,28 @@ mod tests {
         let script = launch.script();
         assert!(!script.contains('@'), "a placeholder is left");
         assert!(script.contains(&launch.shared.secret.to_hex()));
+    }
+
+    #[tokio::test]
+    async fn a_server_gets_the_program_for_its_system() {
+        let host = |bytes: &[u8]| Arc::new(HostBinary::new("test", bytes.to_vec()).unwrap());
+        let launch = Launch::bind_for_server(ServerBinaries {
+            x86_64: host(b"intel"),
+            aarch64: host(b"arm"),
+        })
+        .await
+        .unwrap();
+        let script = launch.script();
+        assert!(!script.contains('@'), "a placeholder is left");
+        assert!(!script.contains(&launch.port.to_string()));
+
+        let port = launch.port;
+        let [intel, arm] = [0, 1].map(|index: usize| launch.shared.offers[index].token.clone());
+        let waiting = tokio::spawn(launch.accept(Duration::from_secs(1)));
+        assert_eq!(boot(port, &arm).await, b"arm");
+        assert_eq!(boot(port, &arm).await, b"");
+        assert_eq!(boot(port, &intel).await, b"intel");
+        assert!(waiting.await.unwrap().is_err());
     }
 
     #[tokio::test]
@@ -292,7 +382,7 @@ mod tests {
     #[tokio::test]
     async fn the_binary_is_sent_once_and_only_for_the_token() {
         let launch = launch().await;
-        let (port, token) = (launch.port, launch.shared.token.clone());
+        let (port, token) = (launch.port, launch.shared.offers[0].token.clone());
         let waiting = tokio::spawn(launch.accept(Duration::from_secs(1)));
         assert_eq!(boot(port, &Secret::generate()).await, b"");
         assert_eq!(boot(port, &token).await, b"program");

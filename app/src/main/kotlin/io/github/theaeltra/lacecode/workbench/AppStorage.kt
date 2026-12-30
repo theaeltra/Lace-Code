@@ -253,7 +253,7 @@ internal fun replace(file: File, vararg parts: ByteArray) {
 }
 
 /** Null when missing or damaged. */
-private fun readJson(file: File): JSONObject? = try {
+internal fun readJson(file: File): JSONObject? = try {
     JSONObject(file.readText())
 } catch (_: IOException) {
     null
