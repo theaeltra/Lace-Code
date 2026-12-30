@@ -129,15 +129,11 @@ private fun Header(workbench: Workbench, git: SourceControl, isTrusted: Boolean)
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "git.pull",
-                    "git.push",
-                    "git.fetch",
-                    "git.checkout",
-                    "git.commitAmend",
-                    "git.stageAll",
-                    "git.unstageAll",
-                    "workbench.trust.manage",
+                groups = listOf(
+                    listOf("git.pull", "git.push", "git.fetch"),
+                    listOf("git.checkout", "git.commitAmend"),
+                    listOf("git.stageAll", "git.unstageAll"),
+                    listOf("workbench.trust.manage"),
                 ),
             )
         }

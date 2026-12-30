@@ -26,6 +26,10 @@ private const val READABLE_CONTRAST = 4.5f
 /** More than this in one channel, and a part of the window has a color of its own. */
 private const val SAME_COLOR = 0.05f
 
+/** The edge of a card is there to be felt, not to be looked at. */
+private const val EDGE_CONTRAST = 1.5f
+private const val EDGE_STEP = 0.05f
+
 /**
  * The colors behind the cards, from the top left to the bottom right: [base] with a little of [accent].
  *
@@ -41,6 +45,14 @@ internal fun backdropColors(base: Color, accent: Color, texts: List<Color>, isLi
             ?: base
     }
 }
+
+/** [border] on [surface], weak enough for the edge of a card. Some themes draw all their borders in the accent color. */
+internal fun quietEdge(border: Color, surface: Color): Color =
+    generateSequence(border.alpha) { it - EDGE_STEP }
+        .takeWhile { it > EDGE_STEP }
+        .map { border.copy(alpha = it) }
+        .firstOrNull { contrast(it.compositeOver(surface), surface) <= EDGE_CONTRAST }
+        ?: border.copy(alpha = minOf(border.alpha, EDGE_STEP))
 
 /** High-contrast themes show the edges of things with lines, so they get no gradients. */
 internal val WorkbenchColors.hasOutlines get() = this["contrastBorder"].alpha > 0
@@ -89,18 +101,21 @@ internal fun barColor(id: String): Color {
     return if (colors.isFrame(id)) Color.Transparent else colors[id]
 }
 
+/** The edge of a card or a menu with the background [id]. */
 @Composable
-@ReadOnlyComposable
-internal fun cardBorder(): Color {
+internal fun cardBorder(id: String): Color {
     val colors = LaceTheme.colors
-    return colors["sideBar.border"].takeIf { it.alpha > 0 } ?: colors["panel.border"]
+    return remember(colors, id) {
+        val border = colors["sideBar.border"].takeIf { it.alpha > 0 } ?: colors["panel.border"]
+        if (colors.hasOutlines) border else quietEdge(border, colors[id])
+    }
 }
 
 /** A part of the workbench on the frame, with rounded corners and a thin edge. */
 @Composable
 internal fun Modifier.card(background: String): Modifier {
     val shape = MaterialTheme.shapes.medium
-    return clip(shape).background(LaceTheme.colors[background]).border(1.dp, cardBorder(), shape)
+    return clip(shape).background(LaceTheme.colors[background]).border(1.dp, cardBorder(background), shape)
 }
 
 /** Behind the name of the file in the title bar. Lighter than the frame, whether that is light or dark. */

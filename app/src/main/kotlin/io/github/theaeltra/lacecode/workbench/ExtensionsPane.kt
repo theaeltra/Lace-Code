@@ -92,14 +92,15 @@ private fun ColumnScope.Overview(workbench: Workbench, extensions: Extensions, l
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "workbench.extensions.action.installVSIX",
-                    "lace.newExtension",
-                    "lace.linkExtension",
-                    "lace.cloneExtension",
-                    "workbench.action.restartExtensionHost",
-                    "workbench.action.selectTheme",
-                    "workbench.action.selectIconTheme",
+                groups = listOf(
+                    listOf("workbench.extensions.action.installVSIX"),
+                    listOf(
+                        "lace.newExtension",
+                        "lace.linkExtension",
+                        "lace.cloneExtension",
+                        "workbench.action.restartExtensionHost",
+                    ),
+                    listOf("workbench.action.selectTheme", "workbench.action.selectIconTheme"),
                 ),
             )
         }

@@ -128,6 +128,21 @@ class WorkbenchDefaultsTest {
         assertFalse(colors.isFrame("statusBar.background"))
     }
 
+    @Test
+    fun aLoudBorderBecomesAQuietEdge() {
+        val surface = Color(0xFF282A36)
+        val edge = quietEdge(Color(0xFFBD93F9), surface)
+        assertTrue(edge.alpha > 0)
+        assertTrue(contrast(edge, surface) <= 1.5f)
+    }
+
+    @Test
+    fun aQuietBorderStaysAsItIs() {
+        val border = Color(0xFF2A2B2C)
+        assertEquals(border, quietEdge(border, Color(0xFF191A1B)))
+        assertEquals(Color.Transparent, quietEdge(Color.Transparent, Color(0xFF191A1B)))
+    }
+
     private fun themesOfTheApp() =
         BUILT_IN_THEMES.map { theme -> theme.load { File("src/main/assets/themes", it).readText() } } + LaceDark
 }

@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,8 +85,8 @@ import io.github.theaeltra.lacecode.theme.GAP
 import io.github.theaeltra.lacecode.theme.LaceTheme
 import io.github.theaeltra.lacecode.theme.barColor
 import io.github.theaeltra.lacecode.theme.card
-import io.github.theaeltra.lacecode.theme.cardBorder
 import io.github.theaeltra.lacecode.theme.frameBrush
+import io.github.theaeltra.lacecode.theme.isFrame
 import io.github.theaeltra.lacecode.theme.titleFieldColor
 
 private const val SHOW_MS = 260
@@ -249,7 +250,7 @@ private fun Drawer(workbench: Workbench, project: Project, lists: SideLists, wid
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f))
                     .pointerInput(workbench) { detectTapGestures { workbench.closeDrawer() } },
             )
         }
@@ -258,17 +259,23 @@ private fun Drawer(workbench: Workbench, project: Project, lists: SideLists, wid
             enter = slideInHorizontally(tween(SHOW_MS, easing = Arriving)) { -it },
             exit = slideOutHorizontally(tween(HIDE_MS, easing = Leaving)) { -it },
         ) {
-            // Touches between the controls must not reach what is below.
+            val colors = LaceTheme.colors
             val shape = MaterialTheme.shapes.large
+            // A strip with a color of its own gives it to the whole sheet. Otherwise the sheet is a piece of the frame.
+            val surface = if (colors.isFrame("activityBar.background")) {
+                Modifier.background(colors["titleBar.activeBackground"]).background(frameBrush())
+            } else {
+                Modifier.background(colors["activityBar.background"])
+            }
             Row(
                 Modifier
                     .width(width)
                     .fillMaxHeight()
                     .padding(GAP)
                     .clip(shape)
-                    .background(LaceTheme.colors["titleBar.activeBackground"])
-                    .background(frameBrush())
-                    .border(1.dp, cardBorder(), shape)
+                    .then(surface)
+                    .border(1.dp, colors["contrastBorder"], shape)
+                    // Touches between the controls must not reach what is below.
                     .pointerInput(Unit) {},
             ) {
                 ActivityBar(workbench)
@@ -357,23 +364,23 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                 workbench = workbench,
                 isOpen = isMenuOpen,
                 onClose = { isMenuOpen = false },
-                ids = listOf(
-                    "workbench.action.files.save",
-                    "workbench.action.files.saveAll",
-                    "workbench.files.action.compareWithSaved",
-                    "undo",
-                    "redo",
-                    "actions.find",
-                    "editor.action.startFindReplaceAction",
-                    "editor.action.toggleWordWrap",
-                    "markdown.showPreview",
-                    "git.openChange",
-                    "lace.extensionActions",
-                    "copyFilePath",
-                    "lace.shareFile",
-                    "workbench.action.closeActiveEditor",
-                    "workbench.action.closeFolder",
-                    "workbench.action.showCommands",
+                groups = listOf(
+                    listOf(
+                        "workbench.action.files.save",
+                        "workbench.action.files.saveAll",
+                        "workbench.files.action.compareWithSaved",
+                    ),
+                    listOf("undo", "redo"),
+                    listOf(
+                        "actions.find",
+                        "editor.action.startFindReplaceAction",
+                        "editor.action.toggleWordWrap",
+                        "markdown.showPreview",
+                    ),
+                    listOf("git.openChange", "lace.extensionActions"),
+                    listOf("copyFilePath", "lace.shareFile"),
+                    listOf("workbench.action.closeActiveEditor", "workbench.action.closeFolder"),
+                    listOf("workbench.action.showCommands"),
                 ),
             )
         }
@@ -503,11 +510,9 @@ private fun Tab(
             workbench = workbench,
             isOpen = isMenuOpen,
             onClose = { isMenuOpen = false },
-            ids = listOf(
-                "workbench.action.closeActiveEditor",
-                "workbench.action.closeUnmodifiedEditors",
-                "copyFilePath",
-                "copyRelativeFilePath",
+            groups = listOf(
+                listOf("workbench.action.closeActiveEditor", "workbench.action.closeUnmodifiedEditors"),
+                listOf("copyFilePath", "copyRelativeFilePath"),
             ),
         )
     }
@@ -598,7 +603,13 @@ private class SideLists {
 
 @Composable
 private fun SideBar(workbench: Workbench, project: Project, lists: SideLists, modifier: Modifier) {
-    when (workbench.sideView) {
+    // A long list takes a moment to build. The mark in the activity bar shows a frame earlier, so a tap never waits.
+    var shown by remember { mutableStateOf(workbench.sideView) }
+    LaunchedEffect(workbench.sideView) {
+        withFrameNanos {}
+        shown = workbench.sideView
+    }
+    when (shown) {
         SideView.Explorer -> ExplorerPane(workbench, project, lists.explorer, modifier)
         SideView.Search -> SearchPane(workbench, project, lists.search, modifier)
         SideView.SourceControl -> SourceControlPane(workbench, project, lists.sourceControl, modifier)
