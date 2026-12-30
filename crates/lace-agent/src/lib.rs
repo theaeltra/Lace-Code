@@ -21,6 +21,7 @@ pub mod place;
 mod prompt;
 pub mod rpc;
 mod server;
+pub mod skills;
 mod store;
 #[cfg(test)]
 mod tests;

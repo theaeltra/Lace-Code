@@ -379,6 +379,56 @@ async fn commands_are_announced_and_expanded() {
 }
 
 #[tokio::test]
+async fn skills_are_announced_started_and_read() {
+    let home = home();
+    let read = || calls(&[("read_skill", json!({"name": "principle-prove-it-works"}))]);
+    let fake = Fake::new([models(&["m"]), read(), says("Because.")]).await;
+    let mut app = App::start(&home);
+    let given = json!({
+        "methodId": "key",
+        "_meta": {"services": [service(&fake)], "skills": {"off": ["how"]}},
+    });
+    app.call("authenticate", given).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    let Incoming::Notification { params, .. } = app.until("available_commands_update").await else {
+        panic!("no announcement")
+    };
+    let names: Vec<_> = params["update"]["availableCommands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"why") && !names.contains(&"how"),
+        "{names:?}"
+    );
+
+    app.turn(&id, 1, "/why this file").await;
+    let asked = fake.body(1);
+    assert!(asked["tools"].to_string().contains("read_skill"));
+    assert!(asked["messages"].to_string().contains("this file"));
+    let guide = GUIDE.lines().next().unwrap();
+    let sent = fake.body(2)["messages"].to_string();
+    assert!(sent.contains("principle-prove-it-works"));
+    assert_eq!(sent.matches(guide).count(), 1, "the guide is sent once");
+}
+
+#[tokio::test]
+async fn skills_stay_away_when_they_are_off() {
+    let home = home();
+    let fake = Fake::new([models(&["m"]), says("Hello.")]).await;
+    let app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    app.turn(&id, 1, "/why this file").await;
+    let sent = fake.body(1);
+    assert!(!sent["tools"].to_string().contains("read_skill"));
+    let guide = GUIDE.lines().next().unwrap();
+    assert!(!sent["messages"].to_string().contains(guide));
+}
+
+#[tokio::test]
 async fn questions_need_an_app_that_shows_forms() {
     let home = home();
     let ask = || calls(&[("ask_user", json!({"question": "Which color?"}))]);

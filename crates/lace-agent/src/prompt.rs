@@ -7,13 +7,13 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use crate::{place::Project, tools::Mode};
+use crate::{place::Project, skills::Skills, tools::Mode};
 
 /// Rules and commands of the user, below the home folder.
 pub const OWN_FOLDER: &str = ".config/lace-code";
 const MAX_INSTRUCTIONS: u64 = 40 * 1024;
 
-pub fn system(project: &Project, mode: Mode) -> String {
+pub fn system(project: &Project, mode: Mode, skills: &Skills) -> String {
     let mode = match mode {
         Mode::Ask => "The user is asked before every change and every command.",
         Mode::Edit => {
@@ -46,6 +46,9 @@ pub fn system(project: &Project, mode: Mode) -> String {
         project.home.display(),
         date(),
     );
+    if let Some(skills) = skills.introduction() {
+        text += &skills;
+    }
     if let Some(rules) = read(&project.home.join(OWN_FOLDER).join("AGENTS.md")) {
         text += &format!("\nRules of the user for all projects:\n\n{rules}\n");
     }

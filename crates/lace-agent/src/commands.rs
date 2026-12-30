@@ -8,6 +8,7 @@ use crate::{
     cut,
     place::Project,
     prompt::{OWN_FOLDER, read},
+    skills::Skills,
 };
 
 /// Summarizes the conversation. The model gets no message for it.
@@ -112,10 +113,19 @@ fn parsed(content: &str) -> Command {
     }
 }
 
-/// The commands in the form of ACP.
-pub fn list(project: &Project) -> Value {
-    let commands = all(project).into_iter().map(|(name, command)| {
-        let mut entry = json!({"name": name, "description": command.description});
+/// The commands in the form of ACP. Skills come last.
+pub fn list(project: &Project, skills: &Skills) -> Value {
+    let commands = all(project);
+    let skills: Vec<_> = skills
+        .commands()
+        .filter(|(name, _)| !commands.contains_key(*name))
+        .map(|(name, about)| (name.to_owned(), about.to_owned()))
+        .collect();
+    let commands = commands
+        .into_iter()
+        .map(|(name, command)| (name, command.description));
+    let commands = commands.chain(skills).map(|(name, description)| {
+        let mut entry = json!({"name": name, "description": description});
         if name != COMPACT {
             entry["input"] = json!({"hint": ""});
         }
@@ -134,9 +144,11 @@ pub fn split(message: &str) -> Option<(&str, &str)> {
 
 /// What the model gets for a message. Nothing when it is no known command, so
 /// that a message can start with a path.
-pub fn expand(project: &Project, message: &str) -> Option<String> {
+pub fn expand(project: &Project, skills: &Skills, message: &str) -> Option<String> {
     let (name, arguments) = split(message)?;
-    let command = all(project).remove(name)?;
+    let Some(command) = all(project).remove(name) else {
+        return skills.start(name, arguments);
+    };
     let mut text = command.text.replace(ARGUMENTS, arguments);
     if !command.text.contains(ARGUMENTS) && !arguments.is_empty() {
         text += "\n\n";
@@ -177,7 +189,7 @@ mod tests {
         fs::write(home.path().join("secret"), "s3").unwrap();
         symlink(home.path().join("secret"), ours.join("link.md")).unwrap();
 
-        let listed = list(&project);
+        let listed = list(&project, &Skills::default());
         let names: Vec<_> = listed
             .as_array()
             .unwrap()
@@ -188,12 +200,31 @@ mod tests {
         assert_eq!(listed[1]["description"], "Fix it");
         assert_eq!(listed[4]["description"], "Tidy up");
 
-        let expand = |text: &str| expand(&project, text);
+        let expand = |text: &str| expand(&project, &Skills::default(), text);
         assert_eq!(expand("/fix  the bug ").unwrap(), "Fix the bug now.");
         assert_eq!(expand("/tidy a b").unwrap(), "# Tidy up\n\nMore.\n\na b");
         assert!(expand("/review").unwrap().starts_with("Review"));
         assert_eq!(expand("/etc/hosts is odd"), None);
         assert_eq!(expand("fix"), None);
+    }
+
+    #[test]
+    fn skills_give_way_to_files() {
+        let (home, project) = setup();
+        let skills = Skills::of(&json!({}));
+        fs::write(home.path().join("p/.lace/commands/how.md"), "Our way").unwrap();
+        let listed = list(&project, &skills);
+        let of = |name: &str| {
+            let found = listed.as_array().unwrap().iter();
+            let found: Vec<_> = found.filter(|it| it["name"] == name).collect();
+            assert_eq!(found.len(), 1);
+            found[0]["description"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(of("how"), "Our way");
+        assert!(!of("why").is_empty());
+        assert_eq!(expand(&project, &skills, "/how").unwrap(), "Our way");
+        let why = expand(&project, &skills, "/why this").unwrap();
+        assert!(why.contains("skill why") && why.ends_with("this"));
     }
 
     #[test]

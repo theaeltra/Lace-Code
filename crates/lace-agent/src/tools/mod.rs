@@ -3,6 +3,7 @@
 mod command;
 mod question;
 mod read;
+mod skill;
 mod web;
 mod write;
 
@@ -12,6 +13,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use serde_json::{Value, json};
@@ -22,6 +24,7 @@ use crate::{
     cut,
     http::Http,
     place::{Place, Project},
+    skills::Skills,
 };
 
 /// At most this much of a result is shown in the app.
@@ -73,6 +76,10 @@ pub struct Memory {
     commands: HashSet<String>,
     sites: HashSet<String>,
     may_edit: bool,
+    /// Set anew for each turn.
+    pub(crate) skills: Arc<Skills>,
+    /// The model was told how to follow skills here.
+    pub(crate) has_guide: bool,
     /// Numbers answers, and with them their actions.
     pub(crate) answers: u64,
     /// Tokens of the last request with its answer.
@@ -83,6 +90,7 @@ impl Memory {
     /// The model no longer sees what it has read. What the user allowed stays.
     pub(crate) fn forget(&mut self) {
         self.seen.clear();
+        self.has_guide = false;
         self.used = 0;
     }
 }
@@ -216,6 +224,7 @@ impl<F: Front> Action<'_, F> {
             "run_command" => self.run_command().await,
             "fetch_page" => self.fetch_page().await,
             "ask_user" => self.ask_user().await,
+            "read_skill" => self.read_skill(),
             "update_plan" => self.update_plan(),
             name => {
                 self.show(name, "other", None, None);
@@ -356,7 +365,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The tools for a mode.
-pub fn list(mode: Mode, can_question: bool) -> Vec<Tool> {
+pub fn list(mode: Mode, can_question: bool, has_skills: bool) -> Vec<Tool> {
     let object = |properties: Value, required: Value| {
         json!({
             "type": "object",
@@ -470,6 +479,24 @@ pub fn list(mode: Mode, can_question: bool) -> Vec<Tool> {
                     "multiple": {"type": "boolean", "description": "Several can be chosen."},
                 }),
                 json!(["question"]),
+            ),
+        });
+    }
+    if has_skills {
+        tools.push(Tool {
+            name: "read_skill",
+            description: "Reads a skill, which is a set of instructions for a kind of work, or \
+                          one of its files.",
+            input: object(
+                json!({
+                    "name": {"type": "string", "description": "Name of the skill."},
+                    "file": {
+                        "type": "string",
+                        "description": "A file that the skill names. The skill itself when left \
+                                        out."
+                    },
+                }),
+                json!(["name"]),
             ),
         });
     }

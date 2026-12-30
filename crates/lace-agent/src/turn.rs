@@ -216,8 +216,12 @@ impl<F: Front> Turn<'_, F> {
     /// Asks the model, and again when the service was only busy.
     async fn ask(&self, history: &[Message], is_shown: bool) -> Answer {
         let mode = self.front.mode();
-        let system = prompt::system(self.project, mode);
-        let tools = tools::list(mode, self.front.can_question());
+        let system = prompt::system(self.project, mode, &self.memory.skills);
+        let tools = tools::list(
+            mode,
+            self.front.can_question(),
+            !self.memory.skills.is_empty(),
+        );
         let ask = Ask {
             model: self.model,
             system: &system,

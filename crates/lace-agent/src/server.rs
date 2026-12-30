@@ -20,6 +20,7 @@ use crate::commands::{self, COMPACT};
 use crate::http::{ApiError, Http, Reason};
 use crate::place::Project;
 use crate::rpc::{AgentError, INVALID, Incoming, METHOD_NOT_FOUND, Peer};
+use crate::skills::{GUIDE, Skills};
 use crate::store::{Choice, Store};
 use crate::tools::{Front, Memory, Mode};
 use crate::turn::{Limits, Turn};
@@ -41,6 +42,7 @@ struct Shared {
     /// Whether the app can show a form.
     can_question: AtomicBool,
     offers: Mutex<Arc<Vec<Offer>>>,
+    skills: Mutex<Arc<Skills>>,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
 }
 
@@ -87,6 +89,7 @@ impl Server {
             version: version.into(),
             can_question: AtomicBool::new(false),
             offers: Mutex::default(),
+            skills: Mutex::default(),
             sessions: Mutex::default(),
         }))
     }
@@ -210,6 +213,7 @@ impl Shared {
             .as_array()
             .filter(|_| params["methodId"] == METHOD)
             .ok_or_else(|| error(INVALID, "services are missing"))?;
+        *lock(&self.skills) = Arc::new(Skills::of(&params["_meta"]["skills"]));
         let mut listing = JoinSet::new();
         for (index, given) in services.iter().enumerate() {
             let (name, service, wanted) = service_of(given)
@@ -424,6 +428,7 @@ impl Shared {
         };
         let mut talk = session.talk.lock().await;
         let Talk { memory, history } = &mut *talk;
+        memory.skills = lock(&self.skills).clone();
         let written = parts.iter_mut().find_map(|part| match part {
             Part::Text(text) => Some(text),
             _ => None,
@@ -433,8 +438,9 @@ impl Shared {
             .is_some_and(|text| commands::split(text).is_some_and(|(name, _)| name == COMPACT));
         if !is_compact {
             if let Some(text) = written
-                && let Some(expanded) = commands::expand(&session.project, text)
+                && let Some(expanded) = commands::expand(&session.project, &memory.skills, text)
             {
+                memory.has_guide |= expanded.contains(GUIDE);
                 *text = expanded;
             }
             let message = Message::User(parts);
@@ -514,7 +520,7 @@ impl Shared {
         }
         front.update(json!({
             "sessionUpdate": "available_commands_update",
-            "availableCommands": commands::list(&session.project),
+            "availableCommands": commands::list(&session.project, &lock(&self.skills)),
         }));
     }
 }
