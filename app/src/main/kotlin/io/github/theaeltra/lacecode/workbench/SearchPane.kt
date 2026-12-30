@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEvent
@@ -171,9 +173,11 @@ private fun FileRow(search: ProjectSearch, project: Project, row: SearchRow.File
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(MaterialTheme.shapes.small)
             .height(40.dp)
             .clickable { search.toggle(path) }
-            .padding(start = 8.dp),
+            .padding(start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph(if (row.isCollapsed) Codicon.ChevronRight else Codicon.ChevronDown)
@@ -219,9 +223,11 @@ private fun MatchRow(search: ProjectSearch, row: SearchRow.Match, onOpen: () -> 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(MaterialTheme.shapes.small)
             .height(40.dp)
             .clickable(onClick = onOpen)
-            .padding(start = 32.dp),
+            .padding(start = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

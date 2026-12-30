@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.barColor
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,7 +47,7 @@ internal fun KeyRow(keys: Keys, row: List<RowKey>) {
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .background(LaceTheme.colors["statusBar.background"])
+            .background(barColor("statusBar.background"))
             .horizontalScroll(rememberScrollState()),
     ) {
         for (key in row) {
@@ -71,6 +74,8 @@ private fun TextKey(
         modifier = modifier
             .fillMaxHeight()
             .widthIn(min = 44.dp)
+            .padding(vertical = 2.dp)
+            .clip(MaterialTheme.shapes.small)
             .background(background)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

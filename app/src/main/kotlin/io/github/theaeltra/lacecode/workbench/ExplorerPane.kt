@@ -1,6 +1,9 @@
 package io.github.theaeltra.lacecode.workbench
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -31,9 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -50,6 +57,8 @@ import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostText
 import io.github.theaeltra.lacecode.theme.LaceTheme
+import io.github.theaeltra.lacecode.theme.barColor
+import io.github.theaeltra.lacecode.theme.hasOutlines
 import kotlin.math.roundToInt
 
 private val ItemMenu = listOf(
@@ -72,6 +81,10 @@ private val ItemMenu = listOf(
     "lace.extensionActionsForFile",
 )
 
+/** The height of an [IconAction]. */
+private val ICON_SLOT = 48.dp
+private const val MARK_MS = 220
+
 private val SideViews = listOf(
     Triple(SideView.Explorer, Codicon.Files, R.string.explorer),
     Triple(SideView.Search, Codicon.Search, R.string.search),
@@ -83,21 +96,20 @@ private val SideViews = listOf(
 @Composable
 internal fun ActivityBar(workbench: Workbench) {
     var isMenuOpen by remember { mutableStateOf(false) }
-    val border = LaceTheme.colors["activityBar.border"]
     val isSideBarShown = if (workbench.isWide) workbench.isSideBarVisible else true
+    val views = SideViews.filter { (view) ->
+        // Only there while an extension has panels.
+        view != SideView.Panels || !workbench.project?.extensionHost?.trees?.views.isNullOrEmpty()
+    }
+    val shown = views.indexOfFirst { it.first == workbench.sideView }
     Column(
         modifier = Modifier
             .width(48.dp)
             .fillMaxHeight()
-            .background(LaceTheme.colors["activityBar.background"])
-            .drawBehind {
-                val thin = 1.dp.toPx()
-                drawRect(border, Offset(size.width - thin, 0f), Size(thin, size.height))
-            },
+            .background(barColor("activityBar.background"), MaterialTheme.shapes.medium)
+            .viewMark(shown.coerceAtLeast(0), isSideBarShown && shown >= 0),
     ) {
-        for ((view, icon, label) in SideViews) {
-            // Only there while an extension has panels.
-            if (view == SideView.Panels && workbench.project?.extensionHost?.trees?.views.isNullOrEmpty()) continue
+        for ((view, icon, label) in views) {
             val isShown = isSideBarShown && workbench.sideView == view
             Box {
                 IconAction(
@@ -123,6 +135,28 @@ internal fun ActivityBar(workbench: Workbench) {
                 color = LaceTheme.colors["activityBar.inactiveForeground"],
             ) { isMenuOpen = true }
             ManageMenu(workbench, isMenuOpen) { isMenuOpen = false }
+        }
+    }
+}
+
+/** The rounded mark behind the icon of the open view. It slides from one icon to the next. */
+@Composable
+private fun Modifier.viewMark(index: Int, isVisible: Boolean): Modifier {
+    val colors = LaceTheme.colors
+    val accent = MaterialTheme.colorScheme.primary
+    val outline = colors["focusBorder"]
+    val top = animateDpAsState(ICON_SLOT * index + 4.dp, tween(MARK_MS), label = "view mark place")
+    val alpha = animateFloatAsState(if (isVisible) 1f else 0f, tween(MARK_MS), label = "view mark")
+    return drawBehind {
+        val start = Offset(4.dp.toPx(), top.value.toPx())
+        val mark = Size(40.dp.toPx(), 40.dp.toPx())
+        val corner = CornerRadius(12.dp.toPx())
+        if (colors.hasOutlines) {
+            drawRoundRect(outline, start, mark, corner, Stroke(1.dp.toPx()), alpha.value)
+        } else {
+            val shades = (if (colors.isLight) listOf(0.24f, 0.10f) else listOf(0.50f, 0.20f)).map { accent.copy(alpha = it) }
+            val fill = Brush.verticalGradient(shades, start.y, start.y + mark.height)
+            drawRoundRect(fill, start, mark, corner, alpha.value)
         }
     }
 }
@@ -407,6 +441,8 @@ private fun ItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .clip(MaterialTheme.shapes.small)
                 .heightIn(min = 40.dp)
                 .then(if (background != null) Modifier.background(colors[background]) else Modifier)
                 .clickable(onClick = onClick)
@@ -417,7 +453,7 @@ private fun ItemRow(
                         true
                     }
                 }
-                .padding(start = indent(row.depth) - 4.dp, end = 8.dp),
+                .padding(start = indent(row.depth) - 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(

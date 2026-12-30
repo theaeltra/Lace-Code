@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
@@ -64,17 +65,13 @@ internal fun TerminalPanel(workbench: Workbench, terminals: Terminals, modifier:
 
 @Composable
 private fun Header(workbench: Workbench, terminals: Terminals) {
-    val border = LaceTheme.colors["panel.border"]
     val list = rememberLazyListState()
     val activeIndex = terminals.sessions.indexOf(terminals.active)
     LaunchedEffect(activeIndex, terminals.sessions.size) {
         if (activeIndex >= 0) list.animateScrollToItem(activeIndex)
     }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp)
-            .drawBehind { drawRect(border, size = Size(size.width, 1.dp.toPx())) },
+        modifier = Modifier.fillMaxWidth().height(40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LazyRow(Modifier.weight(1f).fillMaxHeight(), state = list) {
@@ -108,8 +105,11 @@ private fun Tab(session: TerminalSession, isActive: Boolean, onClick: () -> Unit
         modifier = Modifier
             .fillMaxHeight()
             .drawBehind {
-                val thickness = 2.dp.toPx()
-                if (isActive) drawRect(line, Offset(0f, size.height - thickness), Size(size.width, thickness))
+                if (!isActive) return@drawBehind
+                val inset = 12.dp.toPx()
+                val thick = 2.dp.toPx()
+                val start = Offset(inset, size.height - thick)
+                drawRoundRect(line, start, Size(size.width - 2 * inset, thick), CornerRadius(thick / 2))
             }
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = isActive }
