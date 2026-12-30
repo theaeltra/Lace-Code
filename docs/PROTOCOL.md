@@ -145,7 +145,8 @@ Implemented so far: the host, files, watching, terminals, finding, Git, agents, 
 | Terminals | `pty.open`, `pty.attach`, `pty.resize`, `pty.close`, `pty.list` |
 | Language servers | `lsp.find`, `lsp.run`, `lsp.rest` |
 | Extensions with a program | `plugin.list`, `plugin.install`, `plugin.link`, `plugin.clone`, `plugin.remove` |
-| Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.rewind`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
+| Agents | `agent.open`, `agent.resume`, `agent.authenticate`, `agent.attach`, `agent.prompt`, `agent.cancel`, `agent.answer`, `agent.set_option`, `agent.stop`, `agent.delete`, `agent.list`, `agent.original`, `agent.revert` |
+| Agents, earlier messages | `agent.rewind` |
 
 ### Rules by area
 

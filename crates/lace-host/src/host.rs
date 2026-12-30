@@ -11,15 +11,15 @@ use lace_proto::auth::Secret;
 use lace_proto::control::{Command, Status};
 use lace_proto::{
     AgentAnswer, AgentAttach, AgentAuthenticate, AgentCancel, AgentDelete, AgentId, AgentList,
-    AgentOpen, AgentOriginal, AgentPrompt, AgentResume, AgentRevert, AgentRewind, AgentSetOption,
-    AgentStop, Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy,
-    FsCreate, FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash,
-    FsTrashResult, FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit,
-    GitContent, GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent,
-    GitStatus, GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace,
-    HostShutdown, LspFind, LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult,
-    PluginClone, PluginInstall, PluginLink, PluginList, PluginRemove, PtyAttach, PtyClose, PtyList,
-    PtyOpen, PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
+    AgentOpen, AgentOriginal, AgentPrompt, AgentResume, AgentRevert, AgentSetOption, AgentStop,
+    Empty, ErrorCode, FindFiles, FindReplace, FindText, FindUndo, FsArchive, FsCopy, FsCreate,
+    FsList, FsMkdir, FsRead, FsRename, FsRestore, FsStage, FsStat, FsTrash, FsTrashResult,
+    FsUnstage, FsWrite, GitBranches, GitBranchesResult, GitClone, GitCommit, GitContent,
+    GitContentResult, GitDiscard, GitDiscardResult, GitRun, GitStage, GitStageContent, GitStatus,
+    GitSwitch, GitUnstage, HostInfo, HostInfoResult, HostPing, HostReplace, HostShutdown, LspFind,
+    LspFindResult, LspRest, LspRun, Method, PROTOCOL_VERSION, PathResult, PluginClone,
+    PluginInstall, PluginLink, PluginList, PluginRemove, PtyAttach, PtyClose, PtyList, PtyOpen,
+    PtyResize, RpcError, WatchSet, WatchSetResult, WirePath,
 };
 use serde_json::Value;
 use tokio::net::{TcpStream, UnixListener, UnixStream};
@@ -652,8 +652,8 @@ impl Handler for Methods {
                 })
                 .await
             }
-            AgentRewind::NAME => {
-                answer::<AgentRewind, _>(params, |params| async move {
+            lace_proto::AgentRewind::NAME => {
+                answer::<lace_proto::AgentRewind, _>(params, |params| async move {
                     host.0.agents.rewind(&params).await?;
                     Ok(Empty {})
                 })
