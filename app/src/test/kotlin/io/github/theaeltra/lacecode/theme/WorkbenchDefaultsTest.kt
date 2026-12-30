@@ -3,6 +3,7 @@ package io.github.theaeltra.lacecode.theme
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,7 +59,7 @@ class WorkbenchDefaultsTest {
 
     @Test
     fun theThemesOfTheAppLoadAndCanBeRead() {
-        val themes = BUILT_IN_THEMES.map { theme -> theme.load { File("src/main/assets/themes", it).readText() } } + LaceDark
+        val themes = themesOfTheApp()
         for (theme in themes) {
             val colors = theme.colors
             assertEquals(theme.kind.isLight, colors.isLight)
@@ -82,7 +83,51 @@ class WorkbenchDefaultsTest {
             }
         }
         val light = themes.first { it.id == "lace-light" }
-        assertEquals(Color(0xFF008000), light.tokens["comment"].color)
-        assertEquals(Color(0xFFA31515), light.tokens["string"].color)
+        assertEquals(Color(0xFF6E7781), light.tokens["comment"].color)
+        assertEquals(Color(0xFF0A3069), light.tokens["string"].color)
     }
+
+    @Test
+    fun textOnTheGradientBehindTheCardsCanBeRead() {
+        for (theme in themesOfTheApp()) {
+            val colors = theme.colors
+            val shades = colors.frameColors(colors["button.background"])
+            assertEquals("${theme.id}: flat", colors.hasOutlines, shades.distinct().size == 1)
+            val least = listOf(
+                "titleBar.activeForeground" to 4.4f,
+                "statusBar.foreground" to 4.4f,
+                "activityBar.inactiveForeground" to 3f,
+            )
+            for ((text, needed) in least) {
+                for (shade in shades) {
+                    val value = contrast(colors[text], shade)
+                    assertTrue("${theme.id}: $text has only $value", value >= needed)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theGradientStopsWhereTextWouldGetHardToRead() {
+        val base = Color(0xFF202020)
+        val shades = backdropColors(base, Color.White, listOf(Color(0xFF777777)), isLight = false)
+        assertEquals(listOf(base, base, base), shades)
+    }
+
+    @Test
+    fun aBarWithItsOwnColorIsNotPartOfTheFrame() {
+        val colors = workbenchColors(
+            ThemeKind.Dark,
+            mapOf(
+                "titleBar.activeBackground" to Color(0xFF3C3C3C),
+                "activityBar.background" to Color(0xFF333333),
+                "statusBar.background" to Color(0xFF007ACC),
+            ),
+        )
+        assertTrue(colors.isFrame("activityBar.background"))
+        assertFalse(colors.isFrame("statusBar.background"))
+    }
+
+    private fun themesOfTheApp() =
+        BUILT_IN_THEMES.map { theme -> theme.load { File("src/main/assets/themes", it).readText() } } + LaceDark
 }

@@ -32,7 +32,7 @@ internal class BuiltInTheme(val id: String, val label: String, val kind: ThemeKi
 }
 
 internal val BUILT_IN_THEMES = listOf(
-    BuiltInTheme("lace-light", "Lace Light", ThemeKind.Light, "light_modern.json"),
+    BuiltInTheme("lace-light", "Lace Light", ThemeKind.Light, "light_2026.json"),
     BuiltInTheme("high-contrast-dark", "High Contrast Dark", ThemeKind.HighContrastDark, "hc_black.json"),
     BuiltInTheme("high-contrast-light", "High Contrast Light", ThemeKind.HighContrastLight, "hc_light.json"),
 )
