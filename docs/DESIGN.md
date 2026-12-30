@@ -60,7 +60,7 @@ With the keyboard open, hide the status bar and the breadcrumbs. In landscape on
 └────┴─────────────────────┴───┘
 ```
 
-The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, and Settings at the bottom. The agent has its button in the title bar. A rounded mark in the accent color lies behind the icon of the open view and slides to the next one. The drawer is a rounded sheet with a small gap to the edges of the window, and the open view is a card in it. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
+The left strip is VS Code's activity bar, 48dp wide: Explorer, Search, Source Control, Extensions, and Settings at the bottom. The agent has its button in the title bar. A rounded mark in the accent color lies behind the icon of the open view. It is there the moment an icon is tapped, before the view is built. The settings menu opens beside the strip and does not cover it. The drawer is a rounded sheet with a small gap to the edges of the window, and the open view is a card in it. Only the card has an edge. The drawer remembers its last view. The drawing above uses placeholders. The app uses Codicons.
 
 Do not open the drawer with a swipe from the screen edge alone, because Android uses that for Back.
 
@@ -251,8 +251,9 @@ An extension with a program is installed in Termux too. It stays off until the u
 | Icons | Codicons (CC BY 4.0, credit in About) |
 | Spacing | Multiples of 4dp |
 | Corners | 8dp for controls and rows, 12dp for cards, menus, and dialogs, 16dp for the drawer |
-| Cards | The side bar, editor, terminal, and agent are cards with a thin border, 4dp apart |
-| Motion | 180 to 260 ms, quick at first and slow at the end. None when the system turns animations off. |
+| Cards | The side bar, editor, terminal, and agent are cards with a thin border, 4dp apart. The border stays quiet, even in a theme that draws its borders in a loud color. |
+| Menus | Rounded, with the edge of a card. Entries are rounded rows in groups, with a thin line between the groups. |
+| Motion | 180 to 260 ms for sheets, quick at first and slow at the end. The answer to a tap is shown at once. None when the system turns animations off. |
 | Touch targets | At least 48dp, even if the drawn part is smaller. Tree rows are 40dp by default, with a compact option. |
 
 One soft gradient lies behind the cards. It is the title bar color with a little of the theme's accent, so it fits every installed theme, and it gets weaker where text on it would be hard to read. The mark in the activity bar is the only other gradient. High contrast themes have neither, and show outlines instead.
