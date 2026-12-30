@@ -85,7 +85,8 @@ private class FakeAgents : HostAgents {
         check()
         calls += "open $command"
         val id = "new${entries.size}"
-        add(id, "starting")
+        entries += AgentEntry(id, folder, command, null, "starting", false, 0, 0)
+        event(id, """{"kind": "state", "state": "starting"}""")
         if (command == listOf("lace")) {
             event(id, if (hasKeys) READY else NEEDS_KEY)
         }
@@ -649,7 +650,7 @@ class AgentsTest {
         useBuiltIn("claude")
         val session = type("Hello")
         agents.send(session)
-        until { host.prompts == listOf("Hello") && !session.isSending }
+        until { session.isRunning && !session.isSending }
         host.event(session.id, END)
         until { !session.isRunning }
         host.calls.clear()
