@@ -24,6 +24,8 @@ use crate::{
 /// A user who answers questions in the order of a list.
 struct User {
     mode: Mode,
+    /// The mode that was chosen in a question.
+    switched: Mutex<Option<Mode>>,
     answers: Mutex<Vec<&'static str>>,
     asked: Mutex<Vec<(Value, Value)>>,
     /// Answers to forms, and the forms that were shown.
@@ -41,7 +43,11 @@ struct User {
 
 impl Front for User {
     fn mode(&self) -> Mode {
-        self.mode
+        self.switched.lock().unwrap().unwrap_or(self.mode)
+    }
+
+    fn switch(&self, mode: Mode) {
+        *self.switched.lock().unwrap() = Some(mode);
     }
 
     fn update(&self, update: Value) {
@@ -101,6 +107,7 @@ impl Setup {
             folder,
             user: User {
                 mode: Mode::Ask,
+                switched: Mutex::default(),
                 answers: Mutex::new(answers.to_vec()),
                 asked: Mutex::default(),
                 filled: Mutex::default(),
@@ -319,7 +326,9 @@ async fn what_is_always_allowed_is_not_asked_again() {
         .await;
     assert_eq!(setup.questions(), 4);
     let asked = setup.user.asked.lock().unwrap();
-    assert_eq!(asked[3].1.as_array().unwrap().len(), 2, "never always");
+    let is_always = |option: &Value| option["optionId"] == "always";
+    assert!(asked[2].1.as_array().unwrap().iter().any(is_always));
+    assert!(!asked[3].1.as_array().unwrap().iter().any(is_always));
 }
 
 #[tokio::test]
@@ -381,6 +390,37 @@ async fn full_access_never_asks() {
     }
     assert_eq!(setup.questions(), 0);
     assert!(!setup.path("../b").exists());
+}
+
+#[tokio::test]
+async fn a_question_can_switch_the_mode_and_the_work_goes_on() {
+    let mut setup = Setup::new(&["auto", "full"]);
+    setup.user.mode = Mode::Edit;
+    for command in ["echo a", "echo b", "rm -f x", "rm -f y"] {
+        let result = setup.call("run_command", json!({"command": command})).await;
+        assert!(!result.failed, "{}", result.output);
+    }
+    assert_eq!(setup.questions(), 2);
+    assert_eq!(setup.user.mode(), Mode::Full);
+    let asked = setup.user.asked.lock().unwrap();
+    let ids = |place: usize| -> Vec<String> {
+        let options = asked[place].1.as_array().unwrap().iter();
+        options
+            .map(|option| option["optionId"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(ids(0), ["once", "always", "auto", "full", "reject"]);
+    assert_eq!(ids(1), ["once", "always", "full", "reject"]);
+}
+
+#[tokio::test]
+async fn plan_mode_is_not_left_by_a_question() {
+    let mut setup = Setup::new(&["full"]);
+    setup.user.mode = Mode::Plan;
+    setup.put(".env", "KEY=1");
+    let result = setup.call("read_file", json!({"path": ".env"})).await;
+    assert!(result.failed);
+    assert_eq!(setup.user.mode(), Mode::Plan);
 }
 
 #[tokio::test]

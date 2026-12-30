@@ -79,7 +79,7 @@ The app brings `lace-host` with it and installs it. [Architecture](docs/ARCHITEC
 
 ## Project status
 
-The current version is 0.3.0. The app has been tested on one phone with Android 16, so problems on other devices are likely.
+The current version is 0.3.1. The app has been tested on one phone with Android 16, so problems on other devices are likely.
 
 Known limits:
 

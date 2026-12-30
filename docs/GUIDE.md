@@ -82,6 +82,8 @@ The mode decides how often Lace's agent asks. Every new chat starts with **Ask**
 | **Full access** | Everything | Nothing |
 | **Plan** | Reading in the project | Reading elsewhere. It changes nothing |
 
+A question can also switch the chat to **Auto** or **Full access**. The agent then goes on at once.
+
 "Always allow commands" in a question does the same for commands as **Auto**, in this chat only. Lace finds risky commands by their names. That prevents accidents, but a script can still do anything.
 
 With Lace you can also:

@@ -142,10 +142,12 @@ private fun PermissionCard(agents: Agents, session: AgentSession, permission: Pe
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Many buttons of different widths are hard to read side by side.
+            val width = if (permission.options.size > 3) Modifier.fillMaxWidth() else Modifier
             for (option in inOrder(permission.options)) {
                 OutlinedButton(
                     onClick = { agents.choose(session, permission, option) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = width.heightIn(min = 48.dp),
                     enabled = !isGuarded && session.answering == null,
                     shape = MaterialTheme.shapes.small,
                 ) { Text(visible(option.name)) }

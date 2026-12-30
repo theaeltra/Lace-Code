@@ -47,6 +47,9 @@ pub enum Mode {
 pub trait Front: Sync {
     fn mode(&self) -> Mode;
 
+    /// The user chose another mode while answering a question.
+    fn switch(&self, mode: Mode);
+
     /// An update of the session in the form of ACP.
     fn update(&self, update: Value);
 
@@ -278,9 +281,11 @@ impl<F: Front> Action<'_, F> {
     }
 
     /// Asks the user, unless nothing is ever asked. `always` says what would be
-    /// allowed from now on. Returns whether that was chosen.
+    /// allowed from now on. Returns whether that was chosen. The user can also
+    /// pick a mode that asks less, so that the work need not be stopped for it.
     async fn permit(&self, always: Option<&str>) -> Result<bool, Trouble> {
-        if self.front.mode() == Mode::Full {
+        let mode = self.front.mode();
+        if mode == Mode::Full {
             return Ok(false);
         }
         let mut options = vec![json!({
@@ -289,6 +294,23 @@ impl<F: Front> Action<'_, F> {
         if let Some(always) = always {
             options.push(json!({
                 "optionId": "always", "name": always, "kind": "allow_always"
+            }));
+        }
+        // Plan promises to change nothing, so it is not left by the way.
+        let has_auto = matches!(mode, Mode::Ask | Mode::Edit);
+        let has_full = mode != Mode::Plan;
+        if has_auto {
+            options.push(json!({
+                "optionId": "auto",
+                "name": "Allow, and switch to Auto: ask only before risky actions",
+                "kind": "allow_always",
+            }));
+        }
+        if has_full {
+            options.push(json!({
+                "optionId": "full",
+                "name": "Allow, and switch to Full access: never ask again",
+                "kind": "allow_always",
             }));
         }
         options.push(json!({
@@ -302,6 +324,14 @@ impl<F: Front> Action<'_, F> {
         match chosen.as_deref() {
             Some("once") => Ok(false),
             Some("always") if always.is_some() => Ok(true),
+            Some("auto") if has_auto => {
+                self.front.switch(Mode::Auto);
+                Ok(false)
+            }
+            Some("full") if has_full => {
+                self.front.switch(Mode::Full);
+                Ok(false)
+            }
             Some(_) => Err(Trouble::Rejected),
             None => Err(Trouble::Stopped),
         }

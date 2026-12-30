@@ -552,6 +552,28 @@ impl Front for Stage<'_> {
         self.session.mode()
     }
 
+    fn switch(&self, mode: Mode) {
+        let name = match mode {
+            Mode::Ask => "ask",
+            Mode::Edit => "edit",
+            Mode::Auto => "auto",
+            Mode::Full => "full",
+            Mode::Plan => "plan",
+        };
+        let choice = {
+            let mut choice = lock(&self.session.choice);
+            choice.mode = Some(name.into());
+            report(self.shared.store.choose(&self.session.id, &choice));
+            choice.clone()
+        };
+        if let Ok(offers) = self.shared.offers() {
+            self.update(json!({
+                "sessionUpdate": "config_option_update",
+                "configOptions": options(&offers, &choice),
+            }));
+        }
+    }
+
     fn update(&self, update: Value) {
         self.shared.peer.notify(
             "session/update",

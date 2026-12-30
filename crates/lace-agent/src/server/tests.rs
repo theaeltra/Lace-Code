@@ -177,8 +177,13 @@ async fn a_conversation_goes_on_after_a_restart() {
     };
     assert_eq!(params["toolCall"]["content"][0]["type"], "diff");
     assert!(!home.path().join("p/new.txt").exists());
-    let answer = json!({"outcome": {"outcome": "selected", "optionId": "once"}});
+    let answer = json!({"outcome": {"outcome": "selected", "optionId": "auto"}});
     app.peer.answer(&question, &answer);
+    let Incoming::Notification { params, .. } = app.until("config_option_update").await else {
+        panic!("no update")
+    };
+    let options = &params["update"]["configOptions"];
+    assert_eq!(option(options, "mode")["currentValue"], "auto");
     app.until("Written.").await;
     assert_eq!(ended(turn).await, "end_turn");
     let written = fs::read_to_string(home.path().join("p/new.txt")).unwrap();
@@ -188,7 +193,9 @@ async fn a_conversation_goes_on_after_a_restart() {
     let app = App::start(&home);
     app.sign_in(json!([service(&fake)])).await.unwrap();
     let params = json!({"sessionId": id, "cwd": home.path().join("p"), "mcpServers": []});
-    app.call("session/resume", params).await.unwrap();
+    let resumed = app.call("session/resume", params).await.unwrap();
+    let mode = option(&resumed["configOptions"], "mode");
+    assert_eq!(mode["currentValue"], "auto");
     assert_eq!(ended(app.prompt(&id, "What did I ask?")).await, "end_turn");
     assert!(
         fake.body(4)["messages"]
