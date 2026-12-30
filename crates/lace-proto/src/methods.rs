@@ -120,6 +120,11 @@ methods! {
     /// Stops a session and removes what is stored of it.
     AgentDelete = "agent.delete" (AgentId) -> Empty;
     AgentList = "agent.list" (AgentListParams) -> AgentListResult;
+    CopilotState = "copilot.state" (Empty) -> CopilotStateResult;
+    /// Downloads the engine of GitHub Copilot. The output is [`CopilotProgress`],
+    /// one per line.
+    CopilotInstall = "copilot.install" (Empty) -> CopilotStateResult;
+    CopilotRemove = "copilot.remove" (Empty) -> CopilotStateResult;
     /// Which of these programs are installed.
     LspFind = "lsp.find" (LspFindParams) -> LspFindResult;
     /// Runs a language server until it ends. Input and output are its
@@ -136,11 +141,6 @@ methods! {
     /// Installs an extension from a Git repository. The output is progress.
     PluginClone = "plugin.clone" (PluginCloneParams) -> PluginEntry;
     PluginRemove = "plugin.remove" (PluginRemoveParams) -> Empty;
-    CopilotState = "copilot.state" (Empty) -> CopilotStateResult;
-    /// Downloads the engine of GitHub Copilot. The output is [`CopilotProgress`],
-    /// one per line.
-    CopilotInstall = "copilot.install" (Empty) -> CopilotStateResult;
-    CopilotRemove = "copilot.remove" (Empty) -> CopilotStateResult;
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
@@ -976,6 +976,21 @@ pub struct LspRestParams {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CopilotStateResult {
+    /// Whether the engine exists for this system.
+    pub supported: bool,
+    pub installed: bool,
+    /// How many bytes installing it downloads.
+    pub download: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CopilotProgress {
+    pub done: u64,
+    pub total: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PluginListResult {
     pub plugins: Vec<PluginEntry>,
     /// What Node has to start.
@@ -1007,19 +1022,4 @@ pub struct PluginCloneParams {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct PluginRemoveParams {
     pub id: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct CopilotStateResult {
-    /// Whether the engine exists for this system.
-    pub supported: bool,
-    pub installed: bool,
-    /// How many bytes installing it downloads.
-    pub download: u64,
-}
-
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct CopilotProgress {
-    pub done: u64,
-    pub total: u64,
 }
