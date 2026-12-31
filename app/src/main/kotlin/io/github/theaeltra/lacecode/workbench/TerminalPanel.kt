@@ -100,7 +100,7 @@ private fun Header(workbench: Workbench, terminals: Terminals) {
 private fun Tab(session: TerminalSession, isActive: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
     val colors = LaceTheme.colors
     val line = colors["tab.activeBorderTop"]
-    val name = session.process ?: stringResource(R.string.terminal)
+    val name = session.name ?: stringResource(R.string.terminal)
     Row(
         modifier = Modifier
             .fillMaxHeight()
@@ -166,6 +166,7 @@ private fun EndBanner(terminals: Terminals, session: TerminalSession, end: Sessi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f).padding(vertical = 8.dp), color = colors["foreground"])
-        TextAction(R.string.new_terminal) { terminals.restart(session) }
+        val label = if (session.command == null) R.string.new_terminal else R.string.restart_task
+        TextAction(label) { terminals.restart(session) }
     }
 }

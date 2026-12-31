@@ -39,6 +39,7 @@ internal interface SessionEvents {
  * the main thread, and [scope] must run there.
  *
  * [isRestored]: it was opened before, so its old output may have been drawn for another size.
+ * [command]: what an agent runs in it. Null when it has the user's shell.
  */
 internal class TerminalSession(
     private val scope: CoroutineScope,
@@ -47,11 +48,13 @@ internal class TerminalSession(
     val grid: TerminalGrid,
     private val events: SessionEvents,
     private val isRestored: Boolean = false,
+    val command: String? = null,
 ) {
     private data class Size(val rows: Int, val columns: Int, val cellWidth: Int, val cellHeight: Int)
 
     var process by mutableStateOf<String?>(null)
     var directory: HostPath? = null
+    val name get() = command ?: process
 
     /** Something other than the shell runs in it. */
     var isBusy = false

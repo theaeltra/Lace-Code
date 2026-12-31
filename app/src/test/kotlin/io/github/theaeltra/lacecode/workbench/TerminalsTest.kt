@@ -1,5 +1,6 @@
 package io.github.theaeltra.lacecode.workbench
 
+import io.github.theaeltra.lacecode.R
 import io.github.theaeltra.lacecode.host.HostException
 import io.github.theaeltra.lacecode.host.HostPath
 import io.github.theaeltra.lacecode.host.HostTerminals
@@ -15,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -57,6 +59,12 @@ internal class FakeTerminals : HostTerminals {
 
     fun add(id: String, folder: String, exit: TerminalEnd.Exited? = null) {
         entries[id] = TerminalEntry(id, HostPath(folder), "zsh", HostPath(folder), isBusy = false, exit)
+    }
+
+    /** What an agent started. */
+    fun addCommand(id: String, command: String, exit: TerminalEnd.Exited? = null) {
+        add(id, "/p", exit)
+        entries[id] = entries.getValue(id).copy(process = "node", isBusy = exit == null, command = command)
     }
 
     fun runs(id: String, process: String, isBusy: Boolean) {
@@ -232,6 +240,90 @@ class TerminalsTest {
         terminals.openAgent("opencode", PanelHeight.Full)
         until { host.typed[session.id] == "opencode\r\u0015opencode\r" }
         assertEquals(2, terminals.sessions.size)
+    }
+
+    @Test
+    fun theCommandOfAnAgentGetsATabWithoutMovingTheScreen() = run { terminals ->
+        val shell = opened(terminals)
+        terminals.height = PanelHeight.Closed
+        var isRevealed = false
+        terminals.onReveal = { isRevealed = true }
+        host.addCommand("server", "npm run dev")
+        terminals.onAgentTerminals()
+        until { terminals.sessions.size == 2 }
+        val server = terminals.sessions.last()
+        assertEquals("npm run dev", server.name)
+        assertSame(shell, terminals.active)
+        assertEquals(PanelHeight.Closed, terminals.height)
+        until { notices.current != null }
+        val notice = notices.current!!
+        assertEquals(R.string.agent_started_command, notice.message.id)
+
+        // The same event again, for example after the conversation was opened anew.
+        notices.dismiss(notice)
+        terminals.onAgentTerminals()
+        delay(50)
+        assertEquals(2, terminals.sessions.size)
+        assertNull(notices.current)
+
+        notice.action!!.run()
+        assertSame(server, terminals.active)
+        assertEquals(PanelHeight.Half, terminals.height)
+        assertTrue(isRevealed)
+    }
+
+    @Test
+    fun aCommandThatTheAgentStoppedLosesItsTab() = run { terminals ->
+        val shell = opened(terminals)
+        host.addCommand("server", "npm run dev")
+        terminals.onAgentTerminals()
+        until { terminals.sessions.size == 2 }
+        host.entries -= "server"
+        terminals.onAgentTerminals()
+        until { terminals.sessions.size == 1 }
+        assertEquals(listOf(shell), terminals.sessions.toList())
+    }
+
+    @Test
+    fun aCommandThatStartsAgainTakesThePlaceOfTheOldOne() = run { terminals ->
+        host.addCommand("old", "npm run dev", TerminalEnd.Exited(1, null))
+        terminals.onConnected()
+        until { terminals.active?.id == "old" }
+        terminals.height = PanelHeight.Half
+        host.entries -= "old"
+        host.addCommand("new", "npm run dev")
+        terminals.onAgentTerminals()
+        until { terminals.active?.id == "new" }
+        assertEquals(listOf("new"), terminals.sessions.map { it.id })
+        assertEquals(PanelHeight.Half, terminals.height)
+        assertNull(notices.current)
+    }
+
+    @Test
+    fun anEndedCommandStaysForTheAgentToRead() = run { terminals ->
+        host.addCommand("build", "make")
+        terminals.onConnected()
+        until { terminals.sessions.isNotEmpty() }
+        val build = terminals.sessions.single()
+        attach(build)
+        host.ends.getValue("build").complete(TerminalEnd.Exited(0, null))
+        until { build.end != null }
+        delay(50)
+        assertEquals(listOf(build), terminals.sessions.toList())
+        assertTrue("build" in host.entries)
+    }
+
+    @Test
+    fun aClosedCommandDoesNotComeBack() = run { terminals ->
+        host.addCommand("server", "npm run dev")
+        terminals.onConnected()
+        until { terminals.sessions.isNotEmpty() }
+        terminals.onAgentTerminals()
+        terminals.closeNow(terminals.sessions.single())
+        until { host.entries.isEmpty() }
+        delay(50)
+        assertTrue(terminals.sessions.isEmpty())
+        assertNull(notices.current)
     }
 
     @Test

@@ -294,9 +294,11 @@
     <string name="could_not_open_terminal">Couldn\'t open a terminal. %1$s</string>
     <string name="could_not_close_terminal">Couldn\'t close the terminal. %1$s</string>
     <string name="terminal_is_gone">This terminal is gone. The system may have stopped it.</string>
-    <string name="terminal_exited">The shell ended with code %1$d.</string>
-    <string name="terminal_was_killed">The shell was killed. Android may have stopped it to free memory.</string>
-    <string name="terminal_was_stopped">The shell was stopped by signal %1$d.</string>
+    <string name="agent_started_command">The agent runs “%1$s” in a terminal.</string>
+    <string name="show_terminal">Show</string>
+    <string name="terminal_exited">The program ended with code %1$d.</string>
+    <string name="terminal_was_killed">The program was killed. Android may have stopped it to free memory.</string>
+    <string name="terminal_was_stopped">The program was stopped by signal %1$d.</string>
     <string name="stop_program">Stop %1$s?</string>
     <string name="stop_program_help">It is still running in this terminal.</string>
     <string name="stop">Stop</string>

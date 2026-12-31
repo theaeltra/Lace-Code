@@ -27,6 +27,8 @@ internal data class TerminalEntry(
     /** Something other than the shell is in the foreground. */
     val isBusy: Boolean,
     val exit: TerminalEnd.Exited?,
+    /** What an agent runs in it. Null in the terminals of the user. */
+    val command: String? = null,
 )
 
 /** The terminals inside Termux. They run on without the app. Every call can throw [HostException]. */
@@ -122,6 +124,7 @@ internal fun terminalEntries(answer: JSONObject): List<TerminalEntry> {
             directory = if (entry.isNull("directory")) null else HostPath(HostText.fromJson(entry.get("directory"))),
             isBusy = entry.optBoolean("busy"),
             exit = entry.optJSONObject("exit")?.let(::exited),
+            command = if (entry.isNull("command")) null else entry.getString("command"),
         )
     }
 }

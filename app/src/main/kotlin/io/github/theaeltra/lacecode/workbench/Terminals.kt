@@ -52,6 +52,12 @@ internal class Terminals(
     private val tasks = HashMap<String, String>()
     private var refreshing: Job? = null
 
+    /** Closed here, but the host may still list them. */
+    private val leaving = HashSet<String>()
+
+    /** The user wants to see a terminal, so nothing may cover it. */
+    var onReveal: () -> Unit = {}
+
     fun show() {
         if (height == PanelHeight.Closed) height = PanelHeight.Half
         scope.launch { turns.withLock { if (sessions.isEmpty()) add(null) } }
@@ -156,14 +162,8 @@ internal class Terminals(
 
     fun closeNow(session: TerminalSession) {
         closing = null
-        val index = sessions.indexOf(session)
-        if (index < 0) return
-        sessions.removeAt(index)
-        agents.remove(session.id)
-        tasks.remove(session.id)
-        if (active === session) active = sessions.getOrNull(index.coerceAtMost(sessions.lastIndex))
-        session.detach()
-        if (sessions.isEmpty()) height = PanelHeight.Closed
+        if (!remove(session)) return
+        leaving += session.id
         scope.launch {
             turns.withLock {
                 try {
@@ -173,14 +173,30 @@ internal class Terminals(
                     if (error.code != "not_found" && session.end == null) {
                         notices.show(Message(R.string.could_not_close_terminal, Message.reason(error)))
                     }
+                } finally {
+                    leaving -= session.id
                 }
             }
         }
     }
 
+    /** Takes the tab away. False when it was gone already. */
+    private fun remove(session: TerminalSession): Boolean {
+        val index = sessions.indexOf(session)
+        if (index < 0) return false
+        sessions.removeAt(index)
+        agents.remove(session.id)
+        tasks.remove(session.id)
+        if (closing === session) closing = null
+        if (active === session) active = sessions.getOrNull(index.coerceAtMost(sessions.lastIndex))
+        session.detach()
+        if (sessions.isEmpty()) height = PanelHeight.Closed
+        return true
+    }
+
     /** Replaces an ended terminal by a new one. */
     fun restart(session: TerminalSession) {
-        val command = agents[session.id]
+        val command = agents[session.id] ?: session.command
         val task = tasks[session.id]
         scope.launch {
             turns.withLock { add(command) }
@@ -203,15 +219,58 @@ internal class Terminals(
                         session.connect()
                     }
                 }
-                for (entry in entries) {
-                    if (entry.folder != root || entry.exit != null || sessions.any { it.id == entry.id }) continue
-                    val session = TerminalSession(scope, terminals, entry.id, newGrid(), this@Terminals, true)
-                    update(session, entry)
-                    sessions += session
-                }
+                find(entries)
                 if (active == null) active = sessions.firstOrNull()
             }
         }
+    }
+
+    /** Adds what is not known yet. An ended command of an agent is shown too, because it tells what went wrong. */
+    private fun find(entries: List<TerminalEntry>): List<TerminalSession> {
+        val new = entries.filter { entry ->
+            entry.folder == root && (entry.exit == null || entry.command != null) &&
+                entry.id !in leaving && sessions.none { it.id == entry.id }
+        }
+        val found = new.map { entry ->
+            TerminalSession(scope, terminals, entry.id, newGrid(), this, isRestored = true, command = entry.command)
+                .also { update(it, entry) }
+        }
+        sessions += found
+        return found
+    }
+
+    /**
+     * Shows the commands that agents started, and takes away those that they stopped. Nothing on the screen moves,
+     * because the user may be typing. A notice offers to go there.
+     */
+    fun onAgentTerminals() {
+        scope.launch {
+            turns.withLock {
+                val entries = list() ?: return@withLock
+                val found = find(entries).filter { it.command != null }
+                // One that the host lost stays, so that the user sees why.
+                val stopped = sessions.filter { session ->
+                    session.command != null && session.end != SessionEnd.Gone && entries.none { it.id == session.id }
+                }
+                for (session in stopped) {
+                    val next = found.firstOrNull { it.command == session.command }
+                    if (active === session && next != null) active = next
+                    remove(session)
+                }
+                if (active == null) active = sessions.firstOrNull()
+                val started = found.lastOrNull() ?: return@withLock
+                if (height != PanelHeight.Closed && active === started) return@withLock
+                val show = NoticeAction(R.string.show_terminal) { reveal(started) }
+                notices.show(Message(R.string.agent_started_command, started.command.orEmpty()), show)
+            }
+        }
+    }
+
+    private fun reveal(session: TerminalSession) {
+        if (session !in sessions) return
+        active = session
+        if (height == PanelHeight.Closed) height = PanelHeight.Half
+        onReveal()
     }
 
     /** Keeps the names of the running programs current while they are visible. */
@@ -250,11 +309,14 @@ internal class Terminals(
         }
     }
 
-    /** A terminal that the user left with `exit` goes away by itself. Others stay, so that he sees why. */
+    /**
+     * A terminal that the user left with `exit` goes away by itself. Others stay, so that he sees why, and so do the
+     * commands of agents, because the agent still reads them.
+     */
     override fun onEnded(session: TerminalSession) {
         if (closing === session) closing = null
         val end = session.end
-        if (end is SessionEnd.Exited && end.code == 0) closeNow(session)
+        if (session.command == null && end is SessionEnd.Exited && end.code == 0) closeNow(session)
     }
 
     /** The programs run on. */

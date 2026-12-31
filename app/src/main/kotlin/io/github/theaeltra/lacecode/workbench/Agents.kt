@@ -161,6 +161,8 @@ internal class Agents(
     private val renewKeys: suspend (Boolean) -> Unit = {},
     /** Does one step in the browser for an agent, and returns what the page looks like then. */
     private val browse: suspend (JSONObject) -> JSONObject = { JSONObject().put("error", "There is no browser here.") },
+    /** An agent started or stopped a command in a terminal. Also called for what happened long ago. */
+    private val onTerminals: () -> Unit = {},
 ) {
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
@@ -644,6 +646,7 @@ internal class Agents(
         session.transcript.apply(events)
         session.changes.value += events.count { it.optString("kind") == "state" }
         followSteps(session)
+        if (events.any { it.optString("kind") == "terminal" }) onTerminals()
         if (wasRunning && !session.transcript.isRunning) {
             // The agent may have been started before the keys were renewed.
             val end = session.transcript.items.lastOrNull() as? TurnEnd

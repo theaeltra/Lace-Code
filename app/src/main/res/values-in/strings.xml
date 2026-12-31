@@ -294,9 +294,11 @@
     <string name="could_not_open_terminal">Terminal tidak bisa dibuka. %1$s</string>
     <string name="could_not_close_terminal">Terminal tidak bisa ditutup. %1$s</string>
     <string name="terminal_is_gone">Terminal ini sudah tidak ada. Mungkin sistem menghentikannya.</string>
-    <string name="terminal_exited">Shell berakhir dengan kode %1$d.</string>
-    <string name="terminal_was_killed">Shell dihentikan paksa. Mungkin oleh Android untuk mengosongkan memori.</string>
-    <string name="terminal_was_stopped">Shell dihentikan oleh sinyal %1$d.</string>
+    <string name="agent_started_command">Agent menjalankan “%1$s” di terminal.</string>
+    <string name="show_terminal">Lihat</string>
+    <string name="terminal_exited">Program berakhir dengan kode %1$d.</string>
+    <string name="terminal_was_killed">Program dihentikan paksa. Mungkin oleh Android untuk mengosongkan memori.</string>
+    <string name="terminal_was_stopped">Program dihentikan oleh sinyal %1$d.</string>
     <string name="stop_program">Hentikan %1$s?</string>
     <string name="stop_program_help">Program ini masih berjalan di terminal.</string>
     <string name="stop">Hentikan</string>

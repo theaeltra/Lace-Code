@@ -34,14 +34,23 @@ class HostTerminalsTest {
         val answer = JSONObject(
             """{"terminals": [
                 {"id": "1", "folder": "/p", "process": "vim", "directory": "/p/src", "busy": true, "exit": null},
-                {"id": "2", "folder": "/p", "process": null, "directory": null, "busy": false, "exit": {"code": 1}}
+                {"id": "2", "folder": "/p", "process": null, "directory": null, "busy": false, "exit": {"code": 1},
+                 "command": "npm run dev"}
             ]}""",
         )
         val folder = HostPath("/p")
         assertEquals(
             listOf(
                 TerminalEntry("1", folder, "vim", folder.child("src"), isBusy = true, exit = null),
-                TerminalEntry("2", folder, null, null, isBusy = false, exit = TerminalEnd.Exited(1, null)),
+                TerminalEntry(
+                    id = "2",
+                    folder = folder,
+                    process = null,
+                    directory = null,
+                    isBusy = false,
+                    exit = TerminalEnd.Exited(1, null),
+                    command = "npm run dev",
+                ),
             ),
             terminalEntries(answer),
         )
