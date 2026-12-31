@@ -4,6 +4,7 @@
 mod baseline;
 mod process;
 mod session;
+mod terminal;
 
 use std::collections::HashMap;
 use std::fs::DirBuilder;
@@ -28,6 +29,7 @@ use process::{Agent, is_built_in};
 use session::Session;
 
 use crate::files::Trash;
+use crate::terminals::Terminals;
 
 /// How long an agent may take to end a turn after it was asked to.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -48,6 +50,7 @@ struct Shared {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     agents: Mutex<Vec<Arc<Agent>>>,
     running: Arc<watch::Sender<u32>>,
+    terminals: Arc<Terminals>,
 }
 
 /// Why an agent cannot be used. The code is for the app, the message comes
@@ -87,7 +90,12 @@ fn refused(error: AgentError) -> RpcError {
 }
 
 impl Agents {
-    pub fn new(root: PathBuf, conversations: PathBuf, home: PathBuf) -> Self {
+    pub fn new(
+        root: PathBuf,
+        conversations: PathBuf,
+        home: PathBuf,
+        terminals: Arc<Terminals>,
+    ) -> Self {
         Self(Arc::new(Shared {
             root,
             conversations,
@@ -95,6 +103,7 @@ impl Agents {
             sessions: Mutex::default(),
             agents: Mutex::default(),
             running: Arc::new(watch::Sender::new(0)),
+            terminals,
         }))
     }
 
@@ -185,7 +194,13 @@ impl Agents {
             Some(agent) => agent.clone(),
             None => {
                 let log = self.0.root.join("agent.log");
-                let agent = Agent::start(&session.folder, &session.command, &self.0.home, log)?;
+                let agent = Agent::start(
+                    &session.folder,
+                    &session.command,
+                    &self.0.home,
+                    log,
+                    self.0.terminals.clone(),
+                )?;
                 agents.push(agent.clone());
                 agent
             }

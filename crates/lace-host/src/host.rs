@@ -49,7 +49,7 @@ struct Shared {
     trash: files::Trash,
     staging: files::Staging,
     plugins: Plugins,
-    terminals: Terminals,
+    terminals: Arc<Terminals>,
     agents: Agents,
     lock: Mutex<Option<Lock>>,
     outdated: Mutex<Option<Status>>,
@@ -59,6 +59,7 @@ struct Shared {
 
 impl Host {
     pub fn new(paths: Paths, outdated: Option<Status>) -> Self {
+        let terminals = Arc::new(Terminals::new());
         Self(Arc::new(Shared {
             trash: files::Trash::new(paths.trash(), paths.protected()),
             staging: files::Staging::new(paths.staging()),
@@ -67,8 +68,13 @@ impl Host {
                 paths.extension_host(),
                 paths.extension_storage(),
             ),
-            terminals: Terminals::new(),
-            agents: Agents::new(paths.agents(), paths.conversations(), paths.home.clone()),
+            agents: Agents::new(
+                paths.agents(),
+                paths.conversations(),
+                paths.home.clone(),
+                terminals.clone(),
+            ),
+            terminals,
             paths,
             lock: Mutex::new(None),
             outdated: Mutex::new(outdated),

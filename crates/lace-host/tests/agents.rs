@@ -16,7 +16,8 @@ use lace_proto::{
     AgentListParams, AgentOpen, AgentOpenParams, AgentOriginal, AgentOriginalParams, AgentPrompt,
     AgentPromptParams, AgentResume, AgentRevert, AgentRevertParams, AgentRevertResult, AgentRewind,
     AgentRewindParams, AgentSecret, AgentSetOption, AgentSetOptionParams, AgentState, AgentStop,
-    Empty, ErrorCode, HostShutdown, Method,
+    Empty, ErrorCode, HostShutdown, Method, PtyAttach, PtyAttachParams, PtyEntry, PtyList, PtyOpen,
+    PtyOpenParams,
 };
 use phone::{Phone, TIMEOUT};
 use serde_json::{Value, json, to_value};
@@ -284,6 +285,61 @@ async fn a_page_goes_to_the_agent_but_is_not_stored() {
     let answered = rest.iter().find(|event| event["kind"] == "answered");
     assert_eq!(answered.unwrap()["request"], request["n"]);
     assert!(answered.unwrap().get("result").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_runs_a_command_in_a_terminal() {
+    let setup = Setup::new().await;
+    let session = setup.open(&[]).await;
+    let mut events = setup.follow(&session, 0);
+    events.state("ready").await;
+    setup.prompt(&session, "serve").await.unwrap();
+    let started = events.until("terminal").await.pop().unwrap();
+    let terminal = started["terminal"].as_str().unwrap().to_owned();
+    let list = || async { setup.call::<PtyList>(Empty {}).await.unwrap().terminals };
+    let [entry]: [PtyEntry; 1] = list().await.try_into().unwrap();
+    assert_eq!(entry.id, terminal);
+    assert!(entry.busy && entry.command.unwrap().contains("read line"));
+
+    // The user sees it, and types into it.
+    let params = PtyAttachParams {
+        id: terminal.clone(),
+        offset: None,
+    };
+    let link = &setup.connection.link;
+    let exchange = link.open(PtyAttach::NAME, to_value(params).unwrap());
+    let exchange = exchange.unwrap();
+    exchange.input.send(b"hi\r").await.unwrap();
+
+    let rest = events.until("turn_end").await;
+    let said = said(&rest);
+    assert!(said.contains("at p") && said.contains("got hi"), "{said}");
+    assert!(said.ends_with(" 3"), "{said}");
+    let shown: Vec<_> = rest.iter().filter(|it| it["kind"] == "terminal").collect();
+    // The ended one makes room for the second, which is stopped.
+    assert_eq!(shown.len(), 3);
+    assert_eq!(
+        (&shown[0]["terminal"], &shown[0]["closed"]),
+        (&json!(terminal), &json!(true))
+    );
+    assert!(shown[1].get("closed").is_none());
+    assert_eq!(shown[2]["terminal"], shown[1]["terminal"]);
+    assert_eq!(shown[2]["closed"], true);
+    assert_eq!(list().await, []);
+
+    // Terminals of the user are not for agents.
+    let params = PtyOpenParams {
+        folder: setup.phone.at("p").into(),
+        rows: 24,
+        columns: 80,
+    };
+    let own = setup.call::<PtyOpen>(params).await.unwrap().id;
+    setup
+        .prompt(&session, &format!("peek {own}"))
+        .await
+        .unwrap();
+    let end = events.until("turn_end").await.pop().unwrap();
+    assert_eq!(end["stop_reason"], "refusal");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -32,13 +32,16 @@ use tokio::sync::watch;
 use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
-use crate::{VERSION, files};
+use crate::{VERSION, files, paths::search_path};
 
 /// Output kept for an app that comes back.
 const KEPT: usize = 1024 * 1024;
 /// A program may be this far ahead of an attached app before it has to wait.
 const AHEAD: u64 = 128 * 1024;
 const PIECE: usize = 32 * 1024;
+/// Until an app shows the terminal of an agent.
+const ROWS: u16 = 24;
+const COLUMNS: u16 = 80;
 /// An app that takes nothing for this long was frozen by Android.
 const STUCK: Duration = Duration::from_secs(5);
 /// After the shell ended, its last output has arrived once it is quiet for this
@@ -48,6 +51,27 @@ const LAST_OUTPUT: usize = 256 * 1024;
 /// Programs get this long to end by themselves.
 const PATIENCE: Duration = Duration::from_secs(1);
 const ENDED_KEPT: usize = 16;
+/// As many commands may run for one agent session.
+const MAX_OWNED: usize = 5;
+/// At most this much of the newest output is read at once.
+const READ: u64 = 256 * 1024;
+
+/// A command that an agent runs in a terminal.
+pub struct Ran {
+    pub id: String,
+    /// It was still running, and nothing was started.
+    pub already: bool,
+    /// The ended terminal of the same command, which is gone now.
+    pub replaced: Option<String>,
+}
+
+/// A part of the output, from `start` to `end`.
+pub struct Part {
+    pub output: Vec<u8>,
+    pub start: u64,
+    pub end: u64,
+    pub exit: Option<PtyExit>,
+}
 
 pub struct Terminals {
     list: Mutex<Vec<Arc<Terminal>>>,
@@ -72,7 +96,102 @@ impl Terminals {
         if !fs::metadata(&folder)?.is_dir() {
             return Err(RpcError::new(ErrorCode::NotADirectory, "not a folder"));
         }
-        let (master, child) = start(&folder, size(params.rows, params.columns))?;
+        let id = self.add(folder, shell(), size(params.rows, params.columns), None)?;
+        Ok(PtyOpenResult { id })
+    }
+
+    /// Runs a command of an agent. The same command is not started twice.
+    pub fn run(
+        &self,
+        home: &Path,
+        folder: &Path,
+        line: &str,
+        owner: &str,
+    ) -> Result<Ran, RpcError> {
+        if line.trim().is_empty() {
+            return Err(RpcError::new(ErrorCode::Internal, "The command is empty."));
+        }
+        let mut replaced = None;
+        {
+            let mut list = guard(&self.list);
+            let same = list.iter().position(|terminal| {
+                terminal
+                    .job_of(owner)
+                    .is_some_and(|job| job.command == line)
+            });
+            if let Some(index) = same {
+                if !list[index].has_ended() {
+                    return Ok(Ran {
+                        id: list[index].id.clone(),
+                        already: true,
+                        replaced,
+                    });
+                }
+                replaced = Some(list.remove(index).id.clone());
+            }
+            let is_running = |terminal: &&Arc<Terminal>| {
+                terminal.job_of(owner).is_some() && !terminal.has_ended()
+            };
+            if list.iter().filter(is_running).count() >= MAX_OWNED {
+                let text = "Too many commands run in terminals. Stop one of them first.";
+                return Err(RpcError::new(ErrorCode::Conflict, text));
+            }
+        }
+        // Without a shell that stays, the end and its code are those of the command.
+        let mut command = Command::new("bash");
+        command.arg("-c").arg(line).env("PATH", search_path(home));
+        let job = Job {
+            command: line.into(),
+            owner: owner.into(),
+        };
+        let id = self.add(folder.into(), command, size(ROWS, COLUMNS), Some(job))?;
+        Ok(Ran {
+            id,
+            already: false,
+            replaced,
+        })
+    }
+
+    /// The output of a command that `owner` has started.
+    pub fn read(&self, id: &str, owner: &str, offset: u64) -> Result<Part, RpcError> {
+        let terminal = self.owned(id, owner)?;
+        let state = terminal.state.borrow();
+        let newest = state.total.saturating_sub(READ).max(state.oldest());
+        let start = offset.clamp(newest, state.total);
+        let skipped = (start - state.oldest()) as usize;
+        Ok(Part {
+            output: state.kept.range(skipped..).copied().collect(),
+            start,
+            end: state.total,
+            exit: state.exit,
+        })
+    }
+
+    pub async fn stop(&self, id: &str, owner: &str) -> Result<(), RpcError> {
+        self.owned(id, owner)?;
+        self.close(id).await
+    }
+
+    fn owned(&self, id: &str, owner: &str) -> Result<Arc<Terminal>, RpcError> {
+        let terminal = self.find(id).ok();
+        terminal
+            .filter(|terminal| terminal.job_of(owner).is_some())
+            .ok_or_else(|| {
+                RpcError::new(
+                    ErrorCode::NotFound,
+                    "This terminal is closed, or is not yours.",
+                )
+            })
+    }
+
+    fn add(
+        &self,
+        folder: PathBuf,
+        command: Command,
+        size: Winsize,
+        job: Option<Job>,
+    ) -> io::Result<String> {
+        let (master, child) = start(&folder, command, size)?;
         let master = Arc::new(master);
         let terminal = Arc::new(Terminal {
             id: files::random_name(),
@@ -80,6 +199,7 @@ impl Terminals {
             pid: child.id().and_then(|pid| Pid::from_raw(pid.cast_signed())),
             master: Mutex::new(Some(master.clone())),
             state: watch::Sender::new(State::default()),
+            job,
         });
         let id = terminal.id.clone();
         let mut list = guard(&self.list);
@@ -92,7 +212,7 @@ impl Terminals {
         list.push(terminal.clone());
         self.running.send_modify(|running| *running += 1);
         tokio::spawn(terminal.pump(master, child, self.running.clone()));
-        Ok(PtyOpenResult { id })
+        Ok(id)
     }
 
     pub async fn attach(
@@ -159,11 +279,19 @@ type Master = AsyncFd<OwnedFd>;
 struct Terminal {
     id: String,
     folder: PathBuf,
-    /// The shell, which leads its session and its own process group.
+    /// The shell or command, which leads its session and its own process group.
     pid: Option<Pid>,
     /// Closed when the shell has ended, so that nothing left behind can use it.
     master: Mutex<Option<Arc<Master>>>,
     state: watch::Sender<State>,
+    job: Option<Job>,
+}
+
+/// Why there is a command instead of the user's shell.
+struct Job {
+    command: String,
+    /// The agent session that started it.
+    owner: String,
 }
 
 #[derive(Default)]
@@ -210,6 +338,10 @@ impl State {
 }
 
 impl Terminal {
+    fn job_of(&self, owner: &str) -> Option<&Job> {
+        self.job.as_ref().filter(|job| job.owner == owner)
+    }
+
     fn has_ended(&self) -> bool {
         self.state.borrow().exit.is_some()
     }
@@ -322,7 +454,8 @@ impl Terminal {
             directory: process
                 .and_then(|process| fs::read_link(format!("{process}/cwd")).ok())
                 .map(Into::into),
-            busy: foreground.is_some() && foreground != self.pid,
+            busy: foreground.is_some() && (self.job.is_some() || foreground != self.pid),
+            command: self.job.as_ref().map(|job| job.command.clone()),
             exit: self.state.borrow().exit,
         }
     }
@@ -412,7 +545,7 @@ impl Drop for Attached<'_> {
     }
 }
 
-fn start(folder: &Path, size: Winsize) -> io::Result<(Master, Child)> {
+fn start(folder: &Path, mut command: Command, size: Winsize) -> io::Result<(Master, Child)> {
     let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
     let master = openpt(flags)?;
     grantpt(&master)?;
@@ -429,7 +562,6 @@ fn start(folder: &Path, size: Winsize) -> io::Result<(Master, Child)> {
     tcsetwinsize(&terminal, size)?;
     fcntl_setfl(&master, fcntl_getfl(&master)? | OFlags::NONBLOCK)?;
 
-    let mut command = shell();
     command
         .current_dir(folder)
         .env("TERM", "xterm-256color")

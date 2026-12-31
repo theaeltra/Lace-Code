@@ -430,6 +430,15 @@ impl Session {
         );
     }
 
+    /// The app shows the terminal, or takes it away.
+    pub fn on_terminal(&self, id: &str, is_closed: bool) {
+        let mut fields = json!({"terminal": id});
+        if is_closed {
+            fields["closed"] = true.into();
+        }
+        let _ = self.append(&mut self.lock(), "terminal", fields);
+    }
+
     pub fn on_fault(&self, text: &str) {
         let _ = self.append(&mut self.lock(), "fault", json!({"message": text}));
     }
