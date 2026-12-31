@@ -33,6 +33,7 @@ The editor and the terminal are native views, not a web page inside an app.
 | **Git** | Staging of files or single changes, commits, branches, sync, clone, and change marks in the editor |
 | **Language support** | Completion, problems, Go to Definition, rename, formatting, and quick fixes through language servers |
 | **AI agents** | Chat with the built-in agent, using your own API key or GitHub Copilot plan, or with OpenCode or Gemini CLI. The built-in agent brings skills that you can turn on and off. Review or revert the changed files after each turn |
+| **Websites** | A preview of the website you build. The built-in agent can start its server in a terminal tab, read the errors, and test the page |
 | **Customization** | Color themes, icon themes, and snippets from [Open VSX](https://open-vsx.org), a settings screen, `settings.json`, and custom shortcuts |
 | **Servers** | Projects, terminals, Git, and agents on a Linux server over SSH, with your own keys and `~/.ssh/config` |
 | **Extensions** | JavaScript extensions, compatible with a part of the VS Code extension API |
@@ -79,7 +80,7 @@ The app brings `lace-host` with it and installs it. [Architecture](docs/ARCHITEC
 
 ## Project status
 
-The current version is 0.3.1. The app has been tested on one phone with Android 16, so problems on other devices are likely.
+The current version is 0.4.0. The app has been tested on one phone with Android 16, so problems on other devices are likely.
 
 Known limits:
 
