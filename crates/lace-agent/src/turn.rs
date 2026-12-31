@@ -115,6 +115,16 @@ impl<F: Front> Turn<'_, F> {
                             return Ok(End::Stopped);
                         }
                     }
+                    // Few services tell before whether a model can see.
+                    Answer::Failed(text, error)
+                        if error.reason == Reason::Other
+                            && !error.can_retry
+                            && text.is_empty()
+                            && drop_images(self.history) =>
+                    {
+                        self.memory.blind = Some(self.model.id.clone());
+                        self.front.rewritten(self.history);
+                    }
                     Answer::Failed(text, error) => {
                         self.keep_part(text);
                         return Err(error);
@@ -145,6 +155,7 @@ impl<F: Front> Turn<'_, F> {
                         id: call.id.clone(),
                         output: tools::STOPPED.into(),
                         failed: true,
+                        image: None,
                     });
                     continue;
                 }
@@ -162,12 +173,20 @@ impl<F: Front> Turn<'_, F> {
                 .await;
                 results.push(result);
             }
-            self.keep(Message::Results(results));
+            let mut results = Message::Results(results);
+            if self.is_blind() {
+                drop_images(std::slice::from_mut(&mut results));
+            }
+            self.keep(results);
             if is_stopped {
                 return Ok(End::Stopped);
             }
         }
         Ok(End::Steps)
+    }
+
+    fn is_blind(&self) -> bool {
+        self.model.images == Some(false) || self.memory.blind.as_ref() == Some(&self.model.id)
     }
 
     /// Only summarizes, because the user asked for it.
@@ -220,6 +239,7 @@ impl<F: Front> Turn<'_, F> {
         let tools = tools::list(
             mode,
             self.front.can_question(),
+            self.front.can_browse(),
             !self.memory.skills.is_empty(),
         );
         let ask = Ask {
@@ -294,6 +314,7 @@ impl<F: Front> Turn<'_, F> {
             "The agent goes on with the summary. You can still read everything here.",
         );
         let mut old = self.history.clone();
+        drop_images(&mut old);
         for message in &mut old {
             if let Message::Results(results) = message {
                 for result in results {
@@ -340,6 +361,23 @@ impl<F: Front> Turn<'_, F> {
         self.front.rewritten(self.history);
         Ok(true)
     }
+}
+
+/// Leaves out the pictures that tools have made. Those of the user stay.
+fn drop_images(history: &mut [Message]) -> bool {
+    let mut has_changed = false;
+    for message in history {
+        let Message::Results(results) = message else {
+            continue;
+        };
+        for result in results {
+            if result.image.take().is_some() {
+                result.output += "\n\n[The picture was left out.]";
+                has_changed = true;
+            }
+        }
+    }
+    has_changed
 }
 
 /// The text of a message, for titles and lists.

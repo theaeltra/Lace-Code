@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{Reader, add_text, data_of};
 use crate::{
-    chat::{Ask, Delta, Message, Model, Part, Reply, Stop, ToolCall},
+    chat::{Ask, Delta, Image, Message, Model, Part, Reply, Stop, ToolCall, ToolResult},
     http::ApiError,
 };
 
@@ -30,7 +30,7 @@ pub fn request(ask: &Ask, author: &str) -> Value {
                         json!({
                             "type": "tool_result",
                             "tool_use_id": clean(&result.id),
-                            "content": result.output,
+                            "content": output(result),
                             "is_error": result.failed,
                         })
                     })
@@ -80,6 +80,19 @@ fn part(part: &Part) -> Option<Value> {
         })),
         Part::Turn(_) => None,
     }
+}
+
+fn output(result: &ToolResult) -> Value {
+    let Some(Image { mime, data }) = &result.image else {
+        return result.output.as_str().into();
+    };
+    json!([
+        {"type": "text", "text": result.output},
+        {
+            "type": "image",
+            "source": {"type": "base64", "media_type": mime, "data": data},
+        },
+    ])
 }
 
 /// An answer of another model, or one that was cut off.

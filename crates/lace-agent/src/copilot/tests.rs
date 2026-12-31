@@ -173,6 +173,7 @@ fn results(outputs: &[(&str, &str, bool)]) -> Message {
         id: (*id).into(),
         output: (*output).into(),
         failed: *failed,
+        image: None,
     };
     Message::Results(outputs.iter().map(result).collect())
 }

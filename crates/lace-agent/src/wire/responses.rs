@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{Reader, data_url};
 use crate::{
-    chat::{Ask, Delta, Message, Part, Reply, Stop, ToolCall},
+    chat::{Ask, Delta, Image, Message, Part, Reply, Stop, ToolCall, ToolResult},
     http::ApiError,
 };
 
@@ -39,7 +39,7 @@ pub fn request(ask: &Ask, author: &str) -> Value {
                 json!({
                     "type": "function_call_output",
                     "call_id": result.id,
-                    "output": result.output,
+                    "output": output(result),
                 })
             })),
         }
@@ -71,6 +71,16 @@ pub fn request(ask: &Ask, author: &str) -> Value {
         body["reasoning"] = json!({"effort": effort, "summary": "auto"});
     }
     body
+}
+
+fn output(result: &ToolResult) -> Value {
+    let Some(Image { mime, data }) = &result.image else {
+        return result.output.as_str().into();
+    };
+    json!([
+        {"type": "input_text", "text": result.output},
+        {"type": "input_image", "image_url": data_url(mime, data)},
+    ])
 }
 
 fn part(part: &Part) -> Option<Value> {

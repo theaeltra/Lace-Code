@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::{
-    chat::{Message, Part, Stop, Tool, ToolResult, Usage},
+    chat::{Image, Message, Part, Stop, Tool, ToolCall, ToolResult, Usage},
     fake::{Answer, Fake, KEY, answer, events},
     http::Reason,
 };
@@ -64,6 +64,7 @@ impl Turn {
                 id: call.id.clone(),
                 output: "found".into(),
                 failed: false,
+                image: None,
             })
             .collect();
         self.history.push(Message::Agent(reply));
@@ -324,6 +325,62 @@ async fn text_shows_while_the_service_still_writes() {
     let asked = tokio::time::timeout(std::time::Duration::from_millis(500), turn.ask()).await;
     assert!(asked.is_err());
     assert_eq!(turn.shown, "wait");
+}
+
+#[tokio::test]
+async fn pictures_of_tools_are_sent() {
+    let result = |id: &str, image: Option<Image>| ToolResult {
+        id: id.into(),
+        output: "found".into(),
+        failed: false,
+        image,
+    };
+    for (id, wire) in [
+        ("claude", Wire::Claude),
+        ("openai", Wire::Responses),
+        ("other", Wire::Completions),
+    ] {
+        let mut turn = Turn::new(id, wire, [events(&[])]).await;
+        let calls = ["a", "b"].map(|id| ToolCall::new(id, "read", "{}"));
+        turn.history.push(Message::Agent(Reply {
+            calls: calls.into(),
+            ..Reply::default()
+        }));
+        let image = Image {
+            mime: "image/jpeg".into(),
+            data: "AAAA".into(),
+        };
+        turn.history.push(Message::Results(vec![
+            result("a", Some(image)),
+            result("b", None),
+        ]));
+        let _ = turn.ask().await;
+        let body = turn.fake.body(0);
+        let url = "data:image/jpeg;base64,AAAA";
+        match wire {
+            Wire::Claude => {
+                let results = &body["messages"].as_array().unwrap().last().unwrap()["content"];
+                assert_eq!(results[0]["content"][1]["source"]["data"], "AAAA");
+                assert_eq!(results[1]["content"], "found");
+            }
+            Wire::Responses => {
+                let input = body["input"].as_array().unwrap();
+                let results = &input[input.len() - 2..];
+                assert_eq!(results[0]["output"][1]["image_url"], url);
+                assert_eq!(results[1]["output"], "found");
+            }
+            _ => {
+                let messages = body["messages"].as_array().unwrap();
+                let end = &messages[messages.len() - 3..];
+                assert_eq!(
+                    (&end[0]["role"], &end[1]["role"]),
+                    (&json!("tool"), &json!("tool"))
+                );
+                assert_eq!(end[2]["role"], "user");
+                assert_eq!(end[2]["content"][1]["image_url"]["url"], url);
+            }
+        }
+    }
 }
 
 /// Costs nothing, because no service accepts the key.

@@ -470,6 +470,43 @@ async fn questions_need_an_app_that_shows_forms() {
     assert!(sent.contains("The user answered: red"));
 }
 
+#[tokio::test]
+async fn the_browser_needs_an_app_that_has_one() {
+    let home = home();
+    let open = || {
+        calls(&[(
+            "browser",
+            json!({"action": "open", "url": "localhost:3000"}),
+        )])
+    };
+    let fake = Fake::new([models(&["m"]), says("Fine."), open(), says("Works.")]).await;
+    let mut app = App::start(&home);
+    app.sign_in(json!([service(&fake)])).await.unwrap();
+    let (id, _) = app.open(&home).await;
+    app.turn(&id, 1, "Hello.").await;
+    assert!(!fake.body(1)["tools"].to_string().contains("browser"));
+
+    let params = json!({"clientCapabilities": {"_meta": {"lace": {"browser": true}}}});
+    app.call("initialize", params).await.unwrap();
+    let mode = json!({"sessionId": id, "configId": "mode", "value": "full"});
+    app.call("session/set_config_option", mode).await.unwrap();
+    let turn = app.prompt(&id, "Test it.");
+    let Incoming::Request {
+        id: request,
+        params,
+        ..
+    } = app.until("_lace/browser").await
+    else {
+        panic!("no request")
+    };
+    assert_eq!(params["sessionId"], id);
+    assert_eq!(params["url"], "http://localhost:3000");
+    let page = json!({"url": "http://localhost:3000/", "text": "Welcome"});
+    app.peer.answer(&request, &page);
+    assert_eq!(ended(turn).await, "end_turn");
+    assert!(fake.body(3)["messages"].to_string().contains("Welcome"));
+}
+
 #[test]
 fn attachments_become_text() {
     let parts = parts(&json!([

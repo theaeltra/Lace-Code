@@ -56,7 +56,7 @@ impl<F: Front> Action<'_, F> {
         failed("The page keeps moving.")
     }
 
-    async fn permit_site(&mut self, uri: &Uri) -> Result<(), Trouble> {
+    pub(super) async fn permit_site(&mut self, uri: &Uri) -> Result<(), Trouble> {
         let site = site(uri);
         if self.front.mode() == Mode::Auto || self.memory.sites.contains(&site) {
             return Ok(());
@@ -70,7 +70,7 @@ impl<F: Front> Action<'_, F> {
 }
 
 /// The host, and a port that is not the usual one.
-fn site(uri: &Uri) -> String {
+pub(super) fn site(uri: &Uri) -> String {
     let host = uri.host().unwrap_or_default().to_lowercase();
     let host = host.trim_end_matches('.');
     let host = host.strip_prefix("www.").unwrap_or(host);

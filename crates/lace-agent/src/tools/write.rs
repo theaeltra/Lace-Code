@@ -195,6 +195,7 @@ impl<F: Front> Action<'_, F> {
         Ok(Done {
             output: if is_new { "Created." } else { "Changed." }.into(),
             shown: None,
+            image: None,
         })
     }
 }
