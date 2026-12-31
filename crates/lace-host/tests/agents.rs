@@ -263,6 +263,30 @@ async fn a_turn_asks_changes_a_file_and_ends() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_page_goes_to_the_agent_but_is_not_stored() {
+    let setup = Setup::new().await;
+    let session = setup.open(&[]).await;
+    let mut events = setup.follow(&session, 0);
+    events.state("ready").await;
+    setup.prompt(&session, "browse").await.unwrap();
+    let request = events.until("request").await.pop().unwrap();
+    assert_eq!(request["method"], "_lace/browser");
+    // Nobody has to answer it, so the app must not say so.
+    assert_eq!(setup.list().await[0].waiting, 0);
+    let answer = AgentAnswerParams {
+        id: session.clone(),
+        request: request["n"].as_u64().unwrap(),
+        result: json!({"text": "Welcome", "image": {"data": "AAAA"}}),
+    };
+    setup.call::<AgentAnswer>(answer).await.unwrap();
+    let rest = events.until("turn_end").await;
+    assert_eq!(said(&rest), "Welcome");
+    let answered = rest.iter().find(|event| event["kind"] == "answered");
+    assert_eq!(answered.unwrap()["request"], request["n"]);
+    assert!(answered.unwrap().get("result").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_turn_goes_on_without_the_app_and_is_replayed() {
     let mut setup = Setup::new().await;
     let session = setup.open(&[]).await;

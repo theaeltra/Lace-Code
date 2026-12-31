@@ -196,10 +196,12 @@ impl Session {
 
     pub fn describe(&self) -> AgentEntry {
         let inner = self.lock();
+        // The app answers requests to the browser without the user.
+        let questions = inner.requests.values().filter(|it| it.method != BROWSER);
         AgentEntry {
             state: inner.state,
             running: inner.turn.is_some(),
-            waiting: inner.requests.len() as u32,
+            waiting: questions.count() as u32,
             ..entry(&self.id, &inner.info)
         }
     }
@@ -634,7 +636,11 @@ impl Session {
         if open.method == "session/request_permission" && !is_offered(&open.params, result) {
             return Err(RpcError::new(ErrorCode::Internal, "not an offered answer"));
         }
-        let fields = json!({"request": request, "result": result});
+        let mut fields = json!({"request": request});
+        // A page with its picture is large, and nobody reads it again.
+        if open.method != BROWSER {
+            fields["result"] = result.clone();
+        }
         self.append(&mut inner, "answered", fields)?;
         if let Some(open) = inner.requests.remove(&request) {
             agent.peer.answer(&open.id, result);
@@ -822,11 +828,15 @@ impl Inner {
     }
 }
 
+/// Does something in the website that the app shows.
+const BROWSER: &str = "_lace/browser";
+
 /// The answer that grants nothing. `None` for requests that Lace does not know.
 pub fn refusal(method: &str) -> Option<Value> {
     match method {
         "session/request_permission" => Some(json!({"outcome": {"outcome": "cancelled"}})),
         "elicitation/create" => Some(json!({"action": "cancel"})),
+        BROWSER => Some(json!({"error": "The app does not show the page anymore."})),
         _ => None,
     }
 }
