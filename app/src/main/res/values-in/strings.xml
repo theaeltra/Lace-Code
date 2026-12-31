@@ -918,6 +918,20 @@
     <string name="show_text">Tampilkan sebagai teks</string>
     <string name="preview_too_large">Berkas ini terlalu besar untuk ditampilkan sebagai preview.</string>
 
+    <!-- Website preview -->
+    <string name="show_website">Website: Preview</string>
+    <string name="website_address">Alamat</string>
+    <string name="website_back">Halaman sebelumnya</string>
+    <string name="website_reload">Muat ulang halaman</string>
+    <string name="website_hint">Jalankan server website Anda di terminal, lalu isi alamatnya di sini, misalnya localhost:3000.</string>
+    <string name="website_failed">%1$s tidak terbuka: %2$s\n\nApakah servernya sudah berjalan?</string>
+    <string name="website_only_local">Hanya website di HP ini yang bisa dibuka di sini: %1$s</string>
+    <string name="website_unavailable">Android System WebView tidak ada atau dimatikan.</string>
+    <string name="website_crashed">Website berhenti bekerja dan ditutup.</string>
+    <string name="website_says">Pesan dari website</string>
+    <string name="website_answer">Jawaban</string>
+    <string name="ok">OK</string>
+
     <!-- Servers -->
     <string name="connect_to_server">Hubungkan ke Server SSH…</string>
     <string name="close_server">Tutup Koneksi SSH</string>

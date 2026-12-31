@@ -161,7 +161,8 @@ private fun Shell(
     LaunchedEffect(active) {
         if (workbench.reviewedFrom !== active) workbench.closeReview()
     }
-    BackHandler(enabled = review != null) { workbench.leaveReview() }
+    val isWebOpen = workbench.web.isOpen && workbench.reviewedFrom === active
+    BackHandler(enabled = review != null || isWebOpen) { workbench.leaveReview() }
     BackHandler(enabled = isPanelOpen) { workbench.closePanel() }
 
     Column(Modifier.fillMaxSize()) {
@@ -191,6 +192,8 @@ private fun Shell(
                     Column(Modifier.fillMaxWidth().weight(1f).card("editor.background")) {
                         if (review != null) {
                             ReviewPane(workbench, review, Modifier.weight(1f))
+                        } else if (isWebOpen) {
+                            WebPane(workbench, workbench.web, Modifier.weight(1f))
                         } else {
                             if (project.editors.open.isNotEmpty()) {
                                 Row(
@@ -376,6 +379,7 @@ private fun TitleBar(workbench: Workbench, project: Project) {
                         "editor.action.startFindReplaceAction",
                         "editor.action.toggleWordWrap",
                         "markdown.showPreview",
+                        "simpleBrowser.show",
                     ),
                     listOf("git.openChange", "lace.extensionActions"),
                     listOf("copyFilePath", "lace.shareFile"),

@@ -250,6 +250,23 @@ class TranscriptTest {
     }
 
     @Test
+    fun aStepInTheBrowserWaitsForTheApp() {
+        val step = """{"kind":"request","method":"_lace/browser","params":{"action":"read"}}"""
+        apply(prompt("Look"))
+        val first = apply(step)
+        assertEquals(listOf(first), transcript.steps.map { it.key })
+        assertEquals("read", transcript.steps[0].params.getString("action"))
+        // The user has nothing to answer.
+        assertTrue(transcript.waiting.isEmpty())
+        assertEquals(1, transcript.items.size)
+
+        val second = apply("""{"kind":"answered","request":$first}""", step)
+        assertEquals(listOf(second), transcript.steps.map { it.key })
+        apply("""{"kind":"turn_end","stop_reason":"cancelled"}""")
+        assertTrue(transcript.steps.isEmpty())
+    }
+
+    @Test
     fun aMissingSignInIsShown() {
         apply(
             """{"kind":"state","state":"failed","code":"auth_required","message":"log in","auth_methods":[

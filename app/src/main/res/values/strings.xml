@@ -918,6 +918,20 @@
     <string name="show_text">Show as text</string>
     <string name="preview_too_large">This file is too large to preview.</string>
 
+    <!-- Website preview -->
+    <string name="show_website">Website: Preview</string>
+    <string name="website_address">Address</string>
+    <string name="website_back">Previous page</string>
+    <string name="website_reload">Reload page</string>
+    <string name="website_hint">Start the server of your website in the terminal, then enter its address here, for example localhost:3000.</string>
+    <string name="website_failed">%1$s did not open: %2$s\n\nIs the server running?</string>
+    <string name="website_only_local">Only websites on this phone open here: %1$s</string>
+    <string name="website_unavailable">Android System WebView is missing or turned off.</string>
+    <string name="website_crashed">The website stopped working and was closed.</string>
+    <string name="website_says">The website says</string>
+    <string name="website_answer">Answer</string>
+    <string name="ok">OK</string>
+
     <!-- Servers -->
     <string name="connect_to_server">Connect to SSH Server…</string>
     <string name="close_server">Close SSH Connection</string>

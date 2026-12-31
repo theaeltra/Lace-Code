@@ -311,6 +311,11 @@ internal fun commands(workbench: Workbench): List<WorkbenchCommand> {
             isEnabled = { workbench.canPreview },
         ) { workbench.togglePreview() },
         WorkbenchCommand(
+            "simpleBrowser.show",
+            R.string.show_website,
+            isEnabled = { workbench.canShowWeb },
+        ) { workbench.openWeb() },
+        WorkbenchCommand(
             "editor.action.nextMatchFindAction",
             R.string.find_next,
             Shortcut("F3", KeyEvent.KEYCODE_F3),
