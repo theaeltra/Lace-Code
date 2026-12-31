@@ -595,6 +595,60 @@ async fn the_built_in_agent_works_with_a_key() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_built_in_agent_keeps_a_server_running() {
+    let setup = Setup::new().await;
+    let call = json!({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {
+        "name": "terminal",
+        "arguments": json!({
+            "action": "start",
+            "command": "echo open http://localhost:1/; sleep 60",
+        }).to_string(),
+    }}]});
+    let url = provider(vec![
+        json!({"data": [{"id": "m"}]}).to_string(),
+        streamed(&call, "tool_calls"),
+        streamed(&json!({"content": "It runs."}), "stop"),
+    ])
+    .await;
+    let session = setup.open_command(vec!["lace".into()]).await.unwrap();
+    let mut events = setup.follow(&session, 0);
+    events.state("failed").await;
+    let services = json!([{
+        "id": "own", "name": "Own", "wire": "completions", "url": url, "key": "sk-secret",
+    }]);
+    let params = AgentAuthenticateParams {
+        id: session.clone(),
+        method: "key".into(),
+        secret: Some(AgentSecret(json!({"services": services}))),
+    };
+    setup.call::<AgentAuthenticate>(params).await.unwrap();
+    events.state("ready").await;
+    setup.prompt(&session, "Start it.").await.unwrap();
+    let request = events.until("request").await.pop().unwrap();
+    assert!(
+        setup
+            .call::<PtyList>(Empty {})
+            .await
+            .unwrap()
+            .terminals
+            .is_empty()
+    );
+    setup.answer(&session, &request, "once").await.unwrap();
+    let turn = events.until("turn_end").await;
+    assert!(turn.iter().any(|event| event["kind"] == "terminal"));
+    let shown = json!(turn).to_string();
+    assert!(
+        shown.contains(": running") && shown.contains("open http://localhost:1/"),
+        "{shown}"
+    );
+    assert_eq!(said(&turn), "It runs.");
+    // The end of the agent does not end the server.
+    setup.call::<AgentStop>(id(&session)).await.unwrap();
+    let list = setup.call::<PtyList>(Empty {}).await.unwrap().terminals;
+    assert!(list.len() == 1 && list[0].busy);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn options_are_changed_and_sessions_deleted() {
     let setup = Setup::new().await;
     let session = setup.open(&[]).await;
