@@ -9,6 +9,9 @@ use crate::chat::ToolResult;
 use crate::fake::{Answer, Fake, answer, events as stream};
 use crate::rpc::{Incoming, Peer};
 
+/// A picture of one pixel.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 /// An engine that answers from a script: one list of events for each time that it is asked.
 #[derive(Clone, Default)]
 struct Played(Arc<Play>);
@@ -467,7 +470,10 @@ async fn the_real_engine_keeps_to_this() {
             "name": "byok", "type": "openai", "baseUrl": fake.url,
             "wireApi": "completions", "apiKey": "k",
         }],
-        "models": [{"id": "m", "provider": "byok", "maxContextWindowTokens": 100_000}],
+        "models": [{
+            "id": "m", "provider": "byok", "maxContextWindowTokens": 100_000,
+            "capabilities": {"supports": {"vision": true}},
+        }],
     });
     let folder = own.path().to_owned();
     let copilot = Copilot::starting(Box::new(move || {
@@ -490,8 +496,15 @@ async fn the_real_engine_keeps_to_this() {
     assert_eq!(first["tools"].as_array().unwrap().len(), 2);
 
     // The failed result goes to the model, the unknown tool is answered by the engine.
-    let failed = results(&[("call_1", "no such file", true)]);
+    let mut failed = results(&[("call_1", "no such file", true)]);
+    if let Message::Results(results) = &mut failed {
+        results[0].image = Some(Image {
+            mime: "image/png".into(),
+            data: PIXEL.into(),
+        });
+    }
     let reply = chat.say(failed).await.unwrap();
+    assert!(fake.body(1).to_string().contains(PIXEL), "{}", fake.body(1));
     assert_eq!((&*reply.text, reply.calls.len()), ("Done.", 0));
     assert!(
         fake.body(1)["messages"]
