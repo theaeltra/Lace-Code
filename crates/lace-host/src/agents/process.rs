@@ -17,9 +17,11 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::session::{Session, refusal};
+use super::terminal::{self, TERMINAL};
 use super::{Failure, guard};
 use crate::VERSION;
 use crate::paths::search_path;
+use crate::terminals::Terminals;
 use lace_agent::group::Group;
 use lace_agent::rpc::{AgentError, GONE, Incoming, METHOD_NOT_FOUND, Peer};
 
@@ -53,6 +55,8 @@ pub struct Agent {
     /// The end of what it wrote to its error output.
     words: Mutex<VecDeque<u8>>,
     ended: CancellationToken,
+    home: PathBuf,
+    terminals: Arc<Terminals>,
 }
 
 impl Agent {
@@ -61,6 +65,7 @@ impl Agent {
         command: &[String],
         home: &Path,
         log: PathBuf,
+        terminals: Arc<Terminals>,
     ) -> Result<Arc<Self>, Failure> {
         let line: Vec<OsString> = if is_built_in(command) {
             let itself = std::env::current_exe()
@@ -103,6 +108,8 @@ impl Agent {
             faults: AtomicU32::new(0),
             words: Mutex::default(),
             ended: CancellationToken::new(),
+            home: home.into(),
+            terminals,
         });
         let introduced = agent.clone();
         agent.peer.send("initialize", introduction(), move |about| {
@@ -152,7 +159,7 @@ impl Agent {
         }
     }
 
-    fn receive(&self, incoming: Incoming) {
+    fn receive(self: &Arc<Self>, incoming: Incoming) {
         match incoming {
             Incoming::Notification { method, params } => {
                 if method == "$/cancel_request" {
@@ -165,6 +172,18 @@ impl Agent {
                 {
                     session.on_update(params);
                 }
+            }
+            Incoming::Request { id, method, params } if method == TERMINAL => {
+                let agent = self.clone();
+                tokio::spawn(async move {
+                    let answer = match agent.of(&params) {
+                        Some(session) => {
+                            terminal::answer(&agent.terminals, &agent.home, &session, &params).await
+                        }
+                        None => json!({"error": "There is no such session."}),
+                    };
+                    agent.peer.answer(&id, &answer);
+                });
             }
             Incoming::Request { id, method, params } => match refusal(&method) {
                 None => {

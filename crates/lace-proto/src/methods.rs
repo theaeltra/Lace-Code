@@ -468,6 +468,9 @@ pub struct PtyEntry {
     /// Something other than the shell runs in the foreground.
     #[serde(default)]
     pub busy: bool,
+    /// What an agent runs in it, in the place of a shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<PtyExit>,
 }

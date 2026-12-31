@@ -89,6 +89,7 @@ internal class Project(
         secret = agentKeys,
         renewKeys = renewAgentKeys,
         browse = browse,
+        onTerminals = terminals::onAgentTerminals,
     )
     val servers = LanguageServers(
         scope,
@@ -131,6 +132,7 @@ internal class Project(
         editors.expanded = { explorer.expanded }
         explorer.alsoWatched = { git.watched() + listOfNotNull(settingsFile.parent) }
         git.onRepositoryMoved = explorer::follow
+        terminals.onReveal = { agents.isOpen = false }
     }
 
     fun start() {

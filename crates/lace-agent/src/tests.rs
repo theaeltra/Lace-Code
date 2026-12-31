@@ -34,6 +34,9 @@ struct User {
     /// Answers of the browser, and what it was told. Without any there is none.
     pages: Mutex<Vec<Value>>,
     steps: Mutex<Vec<Value>>,
+    /// What a terminal answers, and what was asked of it.
+    outputs: Mutex<Vec<Value>>,
+    typed: Mutex<Vec<Value>>,
     updates: Mutex<Vec<Value>>,
     kept: Mutex<usize>,
     rewritten: Mutex<usize>,
@@ -97,6 +100,17 @@ impl Front for User {
         Some(page)
     }
 
+    async fn terminal(&self, step: Value) -> Option<Value> {
+        self.typed.lock().unwrap().push(step);
+        let mut outputs = self.outputs.lock().unwrap();
+        // The last one stays as it is.
+        match outputs.len() {
+            0 => None,
+            1 => Some(outputs[0].clone()),
+            _ => Some(outputs.remove(0)),
+        }
+    }
+
     fn kept(&self, _: &Message) {
         *self.kept.lock().unwrap() += 1;
     }
@@ -130,6 +144,8 @@ impl Setup {
                 forms: Mutex::default(),
                 pages: Mutex::default(),
                 steps: Mutex::default(),
+                outputs: Mutex::default(),
+                typed: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
                 rewritten: Mutex::default(),
@@ -949,4 +965,81 @@ async fn pictures_go_only_to_models_that_take_them() {
     let fake = Fake::new([open(), says("ok")]).await;
     setup.run(&fake).await.unwrap();
     assert!(!fake.body(1)["messages"].to_string().contains("AAAA"));
+}
+
+#[tokio::test]
+async fn a_server_runs_in_a_terminal() {
+    let mut setup = Setup::new(&["once", "reject"]);
+    let address = "\u{1b}[32mLocal\u{1b}[0m: http://localhost:5173/\r\n";
+    let set = |setup: &Setup, outputs: Value| {
+        *setup.user.outputs.lock().unwrap() = outputs.as_array().unwrap().clone();
+        setup.user.typed.lock().unwrap().clear();
+    };
+    set(
+        &setup,
+        json!([
+            {"terminal": "t1", "already": false},
+            {"output": "", "start": 0, "offset": 0, "exit": null},
+            {"output": address, "start": 0, "offset": 40, "exit": null},
+        ]),
+    );
+    let start = json!({"action": "start", "command": "npm run dev"});
+    let begun = Instant::now();
+    let result = setup.call("terminal", start.clone()).await;
+    assert!(
+        begun.elapsed() < Duration::from_secs(8),
+        "waited to the end"
+    );
+    assert_eq!(
+        result.output,
+        "Terminal t1: running\nLocal: http://localhost:5173/\n"
+    );
+    assert_eq!(setup.questions(), 1);
+    assert_eq!(setup.updates("tool_call")[0]["title"], "npm run dev");
+    assert_eq!(setup.user.typed.lock().unwrap()[0], start);
+
+    // Only what is new, and without a question.
+    let read = json!({"action": "read", "terminal": "t1"});
+    set(
+        &setup,
+        json!([{"output": "Error: x", "start": 40, "offset": 48, "exit": {"code": 1}}]),
+    );
+    let result = setup.call("terminal", read.clone()).await;
+    assert_eq!(
+        result.output,
+        "Terminal t1: ended with exit code 1\nError: x"
+    );
+    assert_eq!(setup.user.typed.lock().unwrap()[0]["offset"], 40);
+    set(&setup, json!([{"error": "This terminal is closed."}]));
+    let result = setup.call("terminal", read).await;
+    assert!(result.failed && result.output == "This terminal is closed.");
+    set(&setup, json!([{}]));
+    let stop = json!({"action": "stop", "terminal": "t1"});
+    assert!(!setup.call("terminal", stop).await.failed);
+    assert_eq!(setup.questions(), 1);
+
+    set(&setup, json!([]));
+    let result = setup.call("terminal", start.clone()).await;
+    assert_eq!(result.output, "The user rejected this.");
+    setup.user.mode = Mode::Plan;
+    assert!(setup.call("terminal", start).await.failed);
+    assert!(setup.user.typed.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn waiting_for_a_server_can_be_stopped() {
+    let mut setup = Setup::new(&[]);
+    setup.user.mode = Mode::Full;
+    *setup.user.outputs.lock().unwrap() = vec![
+        json!({"terminal": "t1", "already": false}),
+        json!({"output": "building", "start": 0, "offset": 8, "exit": null}),
+    ];
+    let stopped = setup.user.stopped.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        stopped.cancel();
+    });
+    let start = json!({"action": "start", "command": "npm start", "wait_seconds": 60});
+    let fake = Fake::new([calls(&[("terminal", start)])]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
 }

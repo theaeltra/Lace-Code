@@ -5,6 +5,7 @@ mod command;
 mod question;
 mod read;
 mod skill;
+mod terminal;
 mod web;
 mod write;
 
@@ -75,6 +76,10 @@ pub trait Front: Sync {
     /// there was no answer.
     fn browse(&self, step: Value) -> impl Future<Output = Option<Value>> + Send;
 
+    /// Starts, reads, or stops a program in a terminal that the user sees.
+    /// Returns nothing when there was no answer.
+    fn terminal(&self, step: Value) -> impl Future<Output = Option<Value>> + Send;
+
     /// A message became part of the conversation.
     fn kept(&self, message: &Message);
 
@@ -92,6 +97,8 @@ pub struct Memory {
     may_run: bool,
     sites: HashSet<String>,
     page: browser::Shown,
+    /// How much of the output of each terminal the model has seen.
+    terminals: HashMap<String, u64>,
     /// The model that refused pictures.
     pub(crate) blind: Option<String>,
     may_edit: bool,
@@ -109,6 +116,7 @@ impl Memory {
     /// The model no longer sees what it has read. What the user allowed stays.
     pub(crate) fn forget(&mut self) {
         self.seen.clear();
+        self.terminals.clear();
         self.has_guide = false;
         self.used = 0;
     }
@@ -233,7 +241,7 @@ impl<F: Front> Action<'_, F> {
         }
         let is_writing = matches!(
             &*call.name,
-            "write_file" | "edit_file" | "run_command" | "browser"
+            "write_file" | "edit_file" | "run_command" | "terminal" | "browser"
         );
         if is_writing && self.front.mode() == Mode::Plan {
             self.show(&call.name, "other", None, None);
@@ -247,6 +255,7 @@ impl<F: Front> Action<'_, F> {
             "write_file" => self.write_file().await,
             "edit_file" => self.edit_file().await,
             "run_command" => self.run_command().await,
+            "terminal" => self.terminal().await,
             "fetch_page" => self.fetch_page().await,
             "browser" if self.front.can_browse() => self.browser().await,
             "ask_user" => self.ask_user().await,
@@ -573,9 +582,8 @@ pub fn list(mode: Mode, can_question: bool, can_browse: bool, has_skills: bool) 
                           the visible part. `click` needs `element`, a number of the last result. \
                           `type` needs `element` and `text`, and replaces what is in the field. \
                           A line break at the end presses Enter there. \
-                          `scroll` moves by one screen. The server has to run already, and \
-                          run_command cannot keep it running: ask the user to start it in the \
-                          terminal of Lace, and give the command.",
+                          `scroll` moves by one screen. The server has to run already: start \
+                          it with the tool `terminal`.",
             input: object(
                 json!({
                     "action": {
@@ -619,7 +627,7 @@ pub fn list(mode: Mode, can_question: bool, can_browse: bool, has_skills: bool) 
             name: "run_command",
             description: "Runs a command with Bash in the project folder, without a terminal and \
                           without input. Everything that it started is stopped when it ends, so \
-                          it cannot leave a server running.",
+                          it cannot leave a server running. Use the tool `terminal` for that.",
             input: object(
                 json!({
                     "command": {"type": "string"},
@@ -629,6 +637,32 @@ pub fn list(mode: Mode, can_question: bool, can_browse: bool, has_skills: bool) 
                     },
                 }),
                 json!(["command"]),
+            ),
+        },
+        Tool {
+            name: "terminal",
+            description: "Runs a program that does not end by itself, such as the server of a \
+                          website or a watcher, in a terminal tab that the user sees and can \
+                          stop. It runs on after your turn. `start` needs `command`, runs it with \
+                          Bash in the project folder, and returns the name of the terminal \
+                          with the first output, as soon as a local address shows up. Do not put \
+                          the command in the background. The same command is not started twice. \
+                          `read` returns what is new since you looked last, such as errors of \
+                          the server, and `stop` ends the program. Both need `terminal`. You \
+                          reach only terminals that you have started, and cannot type into them. \
+                          Use run_command for everything that ends.",
+            input: object(
+                json!({
+                    "action": {"type": "string", "enum": ["start", "read", "stop"]},
+                    "command": {"type": "string"},
+                    "terminal": {"type": "string", "description": "As `start` returned it."},
+                    "wait_seconds": {
+                        "type": "integer",
+                        "description": "How long to wait for output, at most 60. When left out, \
+                                        10 for `start` and 0 for `read`."
+                    },
+                }),
+                json!(["action"]),
             ),
         },
     ]);

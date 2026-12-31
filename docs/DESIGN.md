@@ -88,6 +88,8 @@ Terminal, Problems, and Output share a bottom panel with three heights: closed, 
 
 A terminal tab shows the running program. Its header has a keyboard button, because a tap belongs to the program when it uses the mouse. A terminal that ends with code 0 closes by itself. Others stay and say why they ended.
 
+A command that an agent started gets a tab with the command as its name. The panel does not open by itself, because the user may be typing. A notice offers to go there. Such a tab stays when the command ends, whatever its code, and goes away when the agent stops it.
+
 ### Agent panel
 
 A second side bar. Full screen on a phone, a right column on wide screens. It works like Copilot Chat: it opens with the input ready, and the first message starts the session.

@@ -628,6 +628,11 @@ impl Front for Stage<'_> {
         self.shared.peer.call("_lace/browser", step).await.ok()
     }
 
+    async fn terminal(&self, mut step: Value) -> Option<Value> {
+        step["sessionId"] = self.session.id.as_str().into();
+        self.shared.peer.call("_lace/terminal", step).await.ok()
+    }
+
     fn kept(&self, message: &Message) {
         report(self.shared.store.append(&self.session.id, message));
     }

@@ -200,6 +200,9 @@ class AgentsTest {
 
     private var browse: suspend (JSONObject) -> JSONObject = { JSONObject() }
 
+    /** How often the terminals had to be looked at. */
+    private var looks = 0
+
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
     @After
@@ -226,6 +229,7 @@ class AgentsTest {
                 isRenewed = false
             },
             browse = { browse(it) },
+            onTerminals = { looks++ },
         )
         try {
             editors.restore(storage.session())
@@ -256,6 +260,15 @@ class AgentsTest {
         val file = editors.active!!
         (file.text as FakeText).type(text)
         editors.onChanged(file)
+    }
+
+    @Test
+    fun aCommandInATerminalIsPassedOn() = run {
+        host.add("a", "ready")
+        openFirst()
+        assertEquals(0, looks)
+        host.event("a", """{"kind": "terminal", "terminal": "7"}""")
+        until { looks == 1 }
     }
 
     @Test

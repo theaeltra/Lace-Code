@@ -148,6 +148,51 @@ fn turn(shared: &Shared, text: &str) -> &'static str {
                 let page = request(shared, "_lace/browser", &step);
                 say(page["text"].as_str().unwrap_or("nothing"));
             }
+            "serve" => {
+                let step = |fields: Value| {
+                    let mut step = json!({"sessionId": "s1"});
+                    step.as_object_mut()
+                        .unwrap()
+                        .extend(fields.as_object().unwrap().clone());
+                    request(shared, "_lace/terminal", &step)
+                };
+                let command = "echo at $(basename $PWD); read line; echo got $line; exit 3";
+                let start = json!({"action": "start", "command": command});
+                let first = step(start.clone());
+                assert_eq!(first["already"], false);
+                let again = step(start.clone());
+                assert_eq!(again["already"], true);
+                assert_eq!(first["terminal"], again["terminal"]);
+                let id = &first["terminal"];
+                say(id.as_str().unwrap());
+                let read = json!({"action": "read", "terminal": id, "offset": 0});
+                let end = loop {
+                    let part = step(read.clone());
+                    if part["exit"].is_object() {
+                        break part;
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                };
+                say(&format!("{} {}", end["output"], end["exit"]["code"]));
+                let rest = json!({"action": "read", "terminal": id, "offset": end["offset"]});
+                assert_eq!(step(rest)["output"], "");
+                let other = step(start);
+                assert_ne!(other["terminal"], *id);
+                assert!(step(read)["error"].is_string());
+                let stop = json!({"action": "stop", "terminal": other["terminal"]});
+                assert_eq!(step(stop.clone()), json!({}));
+                assert!(step(stop)["error"].is_string());
+            }
+            "peek" => {
+                let id = text.split_whitespace().last().unwrap();
+                let read = json!({"sessionId": "s1", "action": "read", "terminal": id});
+                let part = request(shared, "_lace/terminal", &read);
+                return if part["error"].is_string() {
+                    "refusal"
+                } else {
+                    "end_turn"
+                };
+            }
             "write" => std::fs::write("made.txt", "by the agent").unwrap(),
             "edit" => {
                 std::fs::write("changed.txt", "one\n2\nthree\nfour\n").unwrap();

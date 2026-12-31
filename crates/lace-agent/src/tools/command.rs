@@ -104,7 +104,7 @@ impl<F: Front> Action<'_, F> {
         })
     }
 
-    async fn permit_command(&mut self, command: &str) -> Result<(), Trouble> {
+    pub(super) async fn permit_command(&mut self, command: &str) -> Result<(), Trouble> {
         if self.memory.commands.contains(command) {
             return Ok(());
         }

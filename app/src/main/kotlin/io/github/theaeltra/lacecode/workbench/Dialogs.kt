@@ -321,7 +321,7 @@ private fun TrustDialog(workbench: Workbench, project: Project) {
 private fun StopDialog(terminals: Terminals, session: TerminalSession) {
     CardDialog(
         onDismissRequest = { terminals.closing = null },
-        title = { Text(stringResource(R.string.stop_program, session.process.orEmpty())) },
+        title = { Text(stringResource(R.string.stop_program, session.name.orEmpty())) },
         text = { Text(stringResource(R.string.stop_program_help)) },
         confirmButton = { TextAction(R.string.stop) { terminals.closeNow(session) } },
         dismissButton = { TextAction(R.string.cancel) { terminals.closing = null } },
