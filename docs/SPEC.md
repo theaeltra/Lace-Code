@@ -129,6 +129,7 @@ When two goals conflict, the higher one wins.
 | AGT-14 | The built-in agent brings skills (pstack by Lauren Tan) that work with every model. The user can turn off single ones or all. | 9 |
 | AGT-15 | The user decides how much the built-in agent asks, from every change to nothing at all. A new conversation starts with asking. | 9 |
 | AGT-16 | The user sees the website of a server on the phone inside the app. The built-in agent can open it, read it with its errors, take pictures, click, type, and scroll. It asks once per site, and only `localhost` opens. | 9 |
+| AGT-17 | The built-in agent can start a command that keeps running, such as a development server, in a terminal tab that the user sees and can close. It reads the output and can stop it. Starting asks like any other command. | 9 |
 
 ### Appearance, extensions, language features
 
