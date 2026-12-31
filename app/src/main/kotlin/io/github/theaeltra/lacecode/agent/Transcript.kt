@@ -10,6 +10,9 @@ import java.net.URLDecoder
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** One thing to do in the browser. [key] is the number of its event, and [at] the time in milliseconds. */
+internal class BrowserStep(val key: Long, val at: Long, val params: JSONObject)
+
 /**
  * The conversation with an agent, built from the events that the host stores.
  * Agents may send kinds and fields that Lace does not know. Those are left out.
@@ -63,6 +66,11 @@ internal class Transcript {
         private set
 
     val waiting: List<AgentRequest> get() = list.filterIsInstance<AgentRequest>().filter { it.answer == null }
+
+    private val wanted = LinkedHashMap<Long, BrowserStep>()
+
+    /** What the agent waits for the app to do in the browser. The user has nothing to answer there. */
+    val steps: List<BrowserStep> get() = wanted.values.toList()
 
     private val tools = HashMap<String, Int>()
     private var plan: Int? = null
@@ -234,11 +242,13 @@ internal class Transcript {
             "elicitation/create" -> {
                 add(Question(number, params.text("message").orEmpty(), fieldsOf(params.optJSONObject("requestedSchema"))))
             }
+            "_lace/browser" -> wanted[number] = BrowserStep(number, event.optLong("at"), params)
         }
     }
 
     private fun onAnswered(event: JSONObject) {
         val request = event.optLong("request")
+        if (wanted.remove(request) != null) return
         val index = list.indexOfLast { it.key == request && it is AgentRequest }
         if (index < 0) return
         val result = event.optJSONObject("result")
@@ -254,6 +264,7 @@ internal class Transcript {
 
     private fun onTurnEnd(number: Long, event: JSONObject) {
         isRunning = false
+        wanted.clear()
         for (index in tools.values) {
             val tool = list[index] as ToolCall
             if (tool.status == ToolStatus.Waiting || tool.status == ToolStatus.Running) {
@@ -269,6 +280,7 @@ internal class Transcript {
     private fun onRewound(turn: Long) {
         settle()
         list.removeAll { it.key >= turn }
+        wanted.clear()
         tools.clear()
         plan = null
         growing.setLength(0)

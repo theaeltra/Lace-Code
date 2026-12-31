@@ -129,6 +129,18 @@ internal class Workbench(
     /** On a phone the agent panel is hidden while a review that came from it is open. */
     private var returnsToAgents = false
 
+    /** The website that the user is building. Covers the editor as well, and closes like a review. */
+    val web = WebPreview(
+        context = context,
+        scope = scope,
+        notices = notices,
+        onShow = ::makeRoomForWeb,
+        openOutside = { transfers.system?.openLink(it) },
+    )
+
+    /** `localhost` is this phone, so a server's websites cannot be shown. */
+    val canShowWeb get() = project != null && server == null
+
     var isStatusOpen by mutableStateOf(false)
     var isAboutOpen by mutableStateOf(false)
     var isKeyRowOpen by mutableStateOf(false)
@@ -522,6 +534,9 @@ internal class Workbench(
             panelAgent = { settings.values[Settings.AgentCommand] },
             agentKeys = { services.secret()?.withSkills(state.hasSkills, state.skillsOff) },
             renewAgentKeys = copilot::renew,
+            browse = { step ->
+                if (canShowWeb) web.perform(step) else JSONObject().put("error", "Websites cannot be shown here.")
+            },
             isTrusted = { state.trusts(root) },
             isConnected = { isConnected },
             settings = { settings.values },
@@ -582,6 +597,7 @@ internal class Workbench(
         tools.close()
         suggestions.hide()
         closeReview()
+        web.forget()
         quick?.stop()
         quick = null
         view?.show(null, null)
@@ -835,6 +851,29 @@ internal class Workbench(
         review?.stop()
         review = null
         reviewedFrom = null
+        web.close()
+    }
+
+    /** Shows the website in the place of the editor. Without an [address] it is the last one. */
+    fun openWeb(address: String? = null) {
+        val project = project ?: return
+        if (!canShowWeb) return
+        hideKeyboard()
+        closeDrawer()
+        val returns = project.agents.isOpen && !hasRoom
+        web.open(address)
+        returnsToAgents = returns
+        makeRoom()
+    }
+
+    /** An agent opens pages too, so the agent panel stays as it is. */
+    private fun makeRoomForWeb() {
+        val project = project ?: return
+        if (!web.isOpen) {
+            closeReview()
+            reviewedFrom = activeFile
+        }
+        if (project.terminals.height == PanelHeight.Full) project.terminals.height = PanelHeight.Half
     }
 
     fun goBack() {
@@ -1273,7 +1312,9 @@ internal class Workbench(
             // The address is shown first, because a program can write anything there.
             is TerminalLink.Url -> notices.show(
                 Message(R.string.link_to, link.url),
-                NoticeAction(R.string.open_link) { transfers.system?.openLink(link.url) },
+                NoticeAction(R.string.open_link) {
+                    if (canShowWeb && isLocal(link.url)) openWeb(link.url) else transfers.system?.openLink(link.url)
+                },
             )
             is TerminalLink.File -> scope.launch {
                 val project = project ?: return@launch

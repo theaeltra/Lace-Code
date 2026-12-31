@@ -39,6 +39,7 @@ internal class Project(
     panelAgent: () -> String,
     agentKeys: suspend () -> JSONObject?,
     renewAgentKeys: suspend (Boolean) -> Unit,
+    browse: suspend (JSONObject) -> JSONObject,
     isTrusted: () -> Boolean,
     isConnected: () -> Boolean,
     settings: () -> SettingValues,
@@ -87,6 +88,7 @@ internal class Project(
         openTerminal = terminals::openWith,
         secret = agentKeys,
         renewKeys = renewAgentKeys,
+        browse = browse,
     )
     val servers = LanguageServers(
         scope,

@@ -55,6 +55,15 @@ pub struct ToolResult {
     pub output: String,
     #[serde(default)]
     pub failed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
+}
+
+/// `data` is Base64.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Image {
+    pub mime: String,
+    pub data: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default, Debug)]

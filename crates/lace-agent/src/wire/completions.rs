@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::{Reader, add_text, data_url};
 use crate::{
-    chat::{Ask, Delta, Message, Part, Reply, Stop, ToolCall},
+    chat::{Ask, Delta, Image, Message, Part, Reply, Stop, ToolCall},
     http::ApiError,
 };
 
@@ -25,13 +25,27 @@ pub fn request(ask: &Ask, author: &str) -> Value {
                 None if reply.is_empty() => {}
                 None => messages.push(rebuilt(reply)),
             },
-            Message::Results(results) => messages.extend(results.iter().map(|result| {
-                json!({
-                    "role": "tool",
-                    "tool_call_id": result.id,
-                    "content": result.output,
-                })
-            })),
+            Message::Results(results) => {
+                messages.extend(results.iter().map(|result| {
+                    json!({
+                        "role": "tool",
+                        "tool_call_id": result.id,
+                        "content": result.output,
+                    })
+                }));
+                // Results hold only text here, and nothing may stand between them.
+                let images = results.iter().filter_map(|result| result.image.as_ref());
+                let mut content: Vec<Value> = images
+                    .map(|Image { mime, data }| {
+                        json!({"type": "image_url", "image_url": {"url": data_url(mime, data)}})
+                    })
+                    .collect();
+                if !content.is_empty() {
+                    let about = "The picture that the tool made.";
+                    content.insert(0, json!({"type": "text", "text": about}));
+                    messages.push(json!({"role": "user", "content": content}));
+                }
+            }
         }
     }
     let mut body = json!({

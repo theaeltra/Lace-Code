@@ -73,6 +73,7 @@ impl Store {
                 id: call.id.clone(),
                 output: STOPPED.into(),
                 failed: true,
+                image: None,
             });
             history.push(Message::Results(results.collect()));
             is_broken = true;

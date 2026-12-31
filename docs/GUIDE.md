@@ -41,6 +41,7 @@ After an update of the app, a line may ask you to **Close terminals and update**
 - Tap the file name at the top for Quick Open. `:12` goes to a line, `@` to a symbol, `>` to a command.
 - When a file changes on disk while you have unsaved text, Lace Code asks. **Compare** shows both versions.
 - A Markdown file has a preview: tap the button at the right end of the tabs, or press Ctrl+Shift+V. It shows headings, tables, code, and pictures from the project, also from text you have not saved yet. Links open the file or the heading they name. Pictures from the web are shown as links and are not loaded.
+- **See your website:** start its server in the terminal, then tap the `localhost` link it prints, or choose **Website: Preview** in the menu. Only websites on this phone open there. The link button opens the page in your browser.
 
 ## Suggestions and problems
 
@@ -90,6 +91,7 @@ With Lace you can also:
 
 - **Edit or resend a message** with the menu beside it. The chat goes on from there. Files stay as they are.
 - **Let it read a web page** by giving it the address. It asks before it opens a site.
+- **Let it test your website:** start the server in the terminal, then ask the agent to look at the page. It can open it, read errors, take a picture, click, and type, and you see the same page. Lace Code has to stay open meanwhile. Other agents do not have this.
 - **Use commands:** `/init` writes an `AGENTS.md` for the project, `/review` looks at your uncommitted changes, `/compact` shortens a long chat. Your own commands are Markdown files in `.lace/commands` of the project or in `~/.config/lace-code/commands`. `deploy.md` becomes `/deploy`, and `$ARGUMENTS` stands for the text after it.
 - **Use skills:** 29 ways of working come with Lace, for every model. Type `/` to see them. `/how` explains how code works, `/interrogate` tries to break a change, and `/poteto-mode` works through a task from the plan to the report. Lace uses some of them by itself when they fit. The menu of the panel has **Agent skills**, where you turn off single ones or all. They make the agent do more, so they use more tokens.
 - **Give it rules** in `AGENTS.md` of the project, and in `~/.config/lace-code/AGENTS.md` for all projects.

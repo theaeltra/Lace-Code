@@ -31,6 +31,9 @@ struct User {
     /// Answers to forms, and the forms that were shown.
     filled: Mutex<Vec<Value>>,
     forms: Mutex<Vec<(String, Value)>>,
+    /// Answers of the browser, and what it was told. Without any there is none.
+    pages: Mutex<Vec<Value>>,
+    steps: Mutex<Vec<Value>>,
     updates: Mutex<Vec<Value>>,
     kept: Mutex<usize>,
     rewritten: Mutex<usize>,
@@ -81,6 +84,19 @@ impl Front for User {
         self.filled.lock().unwrap().pop()
     }
 
+    fn can_browse(&self) -> bool {
+        !self.pages.lock().unwrap().is_empty()
+    }
+
+    async fn browse(&self, step: Value) -> Option<Value> {
+        self.steps.lock().unwrap().push(step);
+        let page = self.pages.lock().unwrap().remove(0);
+        if page == "wait" {
+            std::future::pending::<()>().await;
+        }
+        Some(page)
+    }
+
     fn kept(&self, _: &Message) {
         *self.kept.lock().unwrap() += 1;
     }
@@ -112,6 +128,8 @@ impl Setup {
                 asked: Mutex::default(),
                 filled: Mutex::default(),
                 forms: Mutex::default(),
+                pages: Mutex::default(),
+                steps: Mutex::default(),
                 updates: Mutex::default(),
                 kept: Mutex::default(),
                 rewritten: Mutex::default(),
@@ -805,4 +823,130 @@ async fn a_stop_ends_a_page() {
     let fake = Fake::new([calls(&[("fetch_page", json!({"url": web.url}))])]).await;
     assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
     assert_eq!(setup.results().len(), 1);
+}
+
+fn shop(more: Value) -> Value {
+    let mut page = json!({
+        "url": "http://localhost:3000/",
+        "title": "Shop",
+        "text": "Welcome",
+        "elements": ["button \"Buy\"", "field \"Name\""],
+    });
+    page.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    page
+}
+
+fn picture() -> Value {
+    shop(json!({"image": {"mime": "image/jpeg", "data": "AAAA"}}))
+}
+
+#[tokio::test]
+async fn a_website_is_opened_and_used() {
+    let mut setup = Setup::new(&["always"]);
+    *setup.user.pages.lock().unwrap() = vec![
+        shop(json!({"console": ["error: x"]})),
+        shop(json!({})),
+        shop(json!({})),
+        json!({"error": "The element is gone."}),
+        json!({}),
+    ];
+    let early = setup.call("browser", json!({"action": "read"})).await;
+    assert_eq!(early.output, "Open a page first.");
+    let outside = json!({"action": "open", "url": "https://example.com"});
+    assert!(setup.call("browser", outside).await.failed);
+    assert_eq!(setup.questions(), 0);
+
+    let open = json!({"action": "open", "url": "localhost:3000"});
+    let result = setup.call("browser", open).await;
+    assert!(result.output.contains("error: x") && result.output.contains("[2] field"));
+    let click = json!({"action": "click", "element": 1});
+    assert!(!setup.call("browser", click.clone()).await.failed);
+    let write = json!({"action": "type", "element": "2", "text": ""});
+    assert!(!setup.call("browser", write).await.failed);
+    let missing = json!({"action": "click", "element": 3});
+    assert!(setup.call("browser", missing).await.failed);
+    let gone = setup.call("browser", click).await;
+    assert_eq!(gone.output, "The element is gone.");
+
+    assert_eq!(setup.questions(), 1);
+    let steps = setup.user.steps.lock().unwrap();
+    assert_eq!(steps[0]["url"], "http://localhost:3000");
+    assert_eq!(steps[1], json!({"action": "click", "element": 1}));
+    assert_eq!(steps[2]["text"], "");
+    assert_eq!(steps.len(), 4);
+    drop(steps);
+    let titles = setup.updates("tool_call").into_iter();
+    let titles: Vec<Value> = titles.map(|card| card["title"].clone()).collect();
+    assert_eq!(titles[2], "Open http://localhost:3000");
+    assert_eq!(titles[3], "Press button \"Buy\"");
+}
+
+#[tokio::test]
+async fn another_site_is_asked_for_again() {
+    let mut setup = Setup::new(&["once", "reject"]);
+    let moved = json!({"url": "http://localhost:9000/", "text": "secret"});
+    let outside = json!({"url": "https://example.com/", "text": "secret"});
+    *setup.user.pages.lock().unwrap() = vec![moved, outside, json!({})];
+    let open = json!({"action": "open", "url": "localhost:3000"});
+    let result = setup.call("browser", open.clone()).await;
+    assert_eq!(result.output, "The user rejected this.");
+    setup.user.mode = Mode::Full;
+    let result = setup.call("browser", open).await;
+    assert!(result.failed && !result.output.contains("secret"));
+}
+
+#[tokio::test]
+async fn the_browser_can_be_missing_forbidden_or_stopped() {
+    let mut setup = Setup::new(&[]);
+    let open = json!({"action": "open", "url": "localhost:3000"});
+    let result = setup.call("browser", open.clone()).await;
+    assert_eq!(result.output, "There is no tool named browser.");
+
+    *setup.user.pages.lock().unwrap() = vec![json!("wait"), json!({})];
+    setup.user.mode = Mode::Plan;
+    assert!(setup.call("browser", open.clone()).await.failed);
+    assert_eq!(setup.user.steps.lock().unwrap().len(), 0);
+
+    setup.user.mode = Mode::Auto;
+    let stopped = setup.user.stopped.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        stopped.cancel();
+    });
+    let fake = Fake::new([calls(&[("browser", open)])]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Stopped);
+    assert_eq!(
+        setup.results().pop().unwrap().output,
+        "The user stopped this."
+    );
+}
+
+#[tokio::test]
+async fn pictures_go_only_to_models_that_take_them() {
+    let open = || {
+        calls(&[(
+            "browser",
+            json!({"action": "open", "url": "localhost:3000"}),
+        )])
+    };
+    let mut setup = Setup::new(&[]);
+    setup.user.mode = Mode::Full;
+    *setup.user.pages.lock().unwrap() = vec![picture(), picture(), picture(), json!({})];
+    let refusal = answer(400, "", json!({"error": {"message": "no pictures"}}));
+    let fake = Fake::new([open(), refusal, open(), says("ok")]).await;
+    assert_eq!(setup.run(&fake).await.unwrap(), End::Done);
+    let sent = |index: usize| fake.body(index)["messages"].to_string();
+    assert!(sent(1).contains("data:image/jpeg;base64,AAAA"));
+    // Refused once, and never sent again.
+    assert!(!sent(2).contains("AAAA") && sent(2).contains("left out"));
+    assert!(!sent(3).contains("AAAA"));
+    assert_eq!(*setup.user.rewritten.lock().unwrap(), 1);
+
+    setup.model.id = "other".into();
+    setup.model.images = Some(false);
+    let fake = Fake::new([open(), says("ok")]).await;
+    setup.run(&fake).await.unwrap();
+    assert!(!fake.body(1)["messages"].to_string().contains("AAAA"));
 }

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex as AsyncMutex, mpsc};
 use tokio::time::{Instant, sleep, timeout};
 
-use crate::chat::{Ask, Delta, Message, Model, Part, Reply, Tool, ToolCall, Usage};
+use crate::chat::{Ask, Delta, Image, Message, Model, Part, Reply, Tool, ToolCall, Usage};
 use crate::http::{ApiError, Reason};
 use engine::Engine;
 pub use install::{Install, Trouble};
@@ -333,10 +333,18 @@ impl Talk {
                 for result in results {
                     let request = self.waiting.remove(&result.id);
                     let kind = if result.failed { "failure" } else { "success" };
+                    let mut given = json!({
+                        "textResultForLlm": result.output,
+                        "resultType": kind,
+                    });
+                    if let Some(Image { mime, data }) = &result.image {
+                        given["binaryResultsForLlm"] =
+                            json!([{"type": "image", "data": data, "mimeType": mime}]);
+                    }
                     let params = json!({
                         "sessionId": self.id,
                         "requestId": request,
-                        "result": {"textResultForLlm": result.output, "resultType": kind},
+                        "result": given,
                     });
                     self.engine
                         .call("session.tools.handlePendingToolCall", params)

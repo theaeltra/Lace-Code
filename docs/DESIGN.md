@@ -219,6 +219,10 @@ After a move or delete, show Undo for 8 seconds.
 
 The button at the right end of the tab row switches a Markdown file between its text and its preview. Both belong to the same tab, and Back returns to the text. The preview follows unsaved text. Native views draw it, without HTML or scripts. Pictures come only from the project, and a picture from the web is a link. Wide tables scroll sideways.
 
+### Website preview
+
+"Website: Preview" in the menu, or a tap on a `localhost` link, shows the website in the place of the editor. Close and Back return to the code, and the address stays for the next time. The bar has the previous page, the address, reload, and the browser of the phone. When the page does not open, a note says why, with "Try again". When an agent opens a page, the agent panel stays where it is, and the page is behind it. Questions of the page (`alert` and the like) use the dialogs of Lace. While an agent works they are accepted, and the agent is told.
+
 ### Language help
 
 - Suggestions appear in a list below the cursor's line, or above it when there is no room. It shows up to five rows and never covers the line being typed. A tap, Enter, or Tab takes one. Enter only takes a suggestion that changes the text, so a finished word still gets its new line.

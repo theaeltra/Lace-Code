@@ -29,6 +29,7 @@ impl<F: Front> Action<'_, F> {
         Ok(Done {
             output,
             shown: None,
+            image: None,
         })
     }
 }

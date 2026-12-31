@@ -159,6 +159,8 @@ internal class Agents(
     private val secret: suspend () -> JSONObject? = { null },
     /** Renews keys that end soon. Learns whether a turn runs, which still needs the old ones. */
     private val renewKeys: suspend (Boolean) -> Unit = {},
+    /** Does one step in the browser for an agent, and returns what the page looks like then. */
+    private val browse: suspend (JSONObject) -> JSONObject = { JSONObject().put("error", "There is no browser here.") },
 ) {
     /** The latest first. */
     val sessions = mutableStateListOf<AgentSession>()
@@ -195,6 +197,9 @@ internal class Agents(
     private var hasOldKeys = false
 
     private var hasListed = false
+
+    /** Steps in the browser, by the conversation and the request. */
+    private val browsing = HashMap<Pair<String, Long>, Job>()
 
     /** Keeps a new session from being missed by a list that was asked for before. */
     private val turns = Mutex()
@@ -638,12 +643,34 @@ internal class Agents(
         val wasRunning = session.transcript.isRunning
         session.transcript.apply(events)
         session.changes.value += events.count { it.optString("kind") == "state" }
+        followSteps(session)
         if (wasRunning && !session.transcript.isRunning) {
             // The agent may have been started before the keys were renewed.
             val end = session.transcript.items.lastOrNull() as? TurnEnd
             if (session.isBuiltIn && end?.reason == "auth_required") hasOldKeys = true
             editors.check(null)
             refresh()
+        }
+    }
+
+    /** Starts each step once, and ends those that the agent no longer waits for. */
+    private fun followSteps(session: AgentSession) {
+        val steps = session.transcript.steps
+        for (place in browsing.keys.filter { (id, key) -> id == session.id && steps.none { it.key == key } }) {
+            browsing.remove(place)?.cancel()
+        }
+        for (step in steps) {
+            val place = session.id to step.key
+            // The agent has given up on an old one, for example after the app was closed.
+            if (place in browsing || System.currentTimeMillis() - step.at > STEP_MS) continue
+            browsing[place] = scope.launch {
+                val result = browse(step.params)
+                try {
+                    agents.answer(session.id, step.key, result)
+                } catch (_: HostException) {
+                    // Withdrawn, or the connection is lost. The agent goes on without an answer.
+                }
+            }
         }
     }
 
@@ -664,5 +691,8 @@ internal class Agents(
     private companion object {
         /** Text arrives in many small pieces, so they are shown together. */
         const val BATCH_MS = 50L
+
+        /** How long an agent waits for a step in the browser. */
+        const val STEP_MS = 60_000L
     }
 }

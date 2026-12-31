@@ -1,5 +1,6 @@
 //! What the model can do, and what the user is asked before.
 
+mod browser;
 mod command;
 mod question;
 mod read;
@@ -20,7 +21,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    chat::{Message, Tool, ToolCall, ToolResult},
+    chat::{Image, Message, Tool, ToolCall, ToolResult},
     cut,
     http::Http,
     place::{Place, Project},
@@ -67,6 +68,13 @@ pub trait Front: Sync {
         schema: Value,
     ) -> impl Future<Output = Option<Value>> + Send;
 
+    /// Whether the app can show a website on this phone.
+    fn can_browse(&self) -> bool;
+
+    /// Does one thing in the website that the app shows. Returns nothing when
+    /// there was no answer.
+    fn browse(&self, step: Value) -> impl Future<Output = Option<Value>> + Send;
+
     /// A message became part of the conversation.
     fn kept(&self, message: &Message);
 
@@ -83,6 +91,9 @@ pub struct Memory {
     commands: HashSet<String>,
     may_run: bool,
     sites: HashSet<String>,
+    page: browser::Shown,
+    /// The model that refused pictures.
+    pub(crate) blind: Option<String>,
     may_edit: bool,
     /// Set anew for each turn.
     pub(crate) skills: Arc<Skills>,
@@ -123,6 +134,7 @@ struct Done {
     output: String,
     /// For the app. Changes are shown already.
     shown: Option<String>,
+    image: Option<Image>,
 }
 
 impl Done {
@@ -134,6 +146,7 @@ impl Done {
         Self {
             output,
             shown: Some(shown),
+            image: None,
         }
     }
 }
@@ -174,32 +187,33 @@ pub async fn run<F: Front>(
         is_shown: false,
     };
     let done = action.run(call).await;
-    let (output, is_failed) = match done {
+    let (output, image, is_failed) = match done {
         Ok(done) => {
             let mut fields = json!({"status": "completed"});
             if let Some(shown) = done.shown {
                 fields["content"] = text_content(&shown);
             }
             action.change(fields);
-            (done.output, false)
+            (done.output, done.image, false)
         }
         Err(Trouble::Failed(message)) => {
             action.change(json!({"status": "failed", "content": text_content(&message)}));
-            (message, true)
+            (message, None, true)
         }
         Err(Trouble::Rejected) => {
             action.change(json!({"status": "failed"}));
-            ("The user rejected this.".into(), true)
+            ("The user rejected this.".into(), None, true)
         }
         Err(Trouble::Stopped) => {
             action.change(json!({"status": "failed"}));
-            (STOPPED.into(), true)
+            (STOPPED.into(), None, true)
         }
     };
     let result = ToolResult {
         id: call.id.clone(),
         output,
         failed: is_failed,
+        image,
     };
     (result, stopped.is_cancelled())
 }
@@ -217,7 +231,10 @@ impl<F: Front> Action<'_, F> {
                 cut(broken, 200)
             ));
         }
-        let is_writing = matches!(&*call.name, "write_file" | "edit_file" | "run_command");
+        let is_writing = matches!(
+            &*call.name,
+            "write_file" | "edit_file" | "run_command" | "browser"
+        );
         if is_writing && self.front.mode() == Mode::Plan {
             self.show(&call.name, "other", None, None);
             return failed("Plan mode: nothing can be changed or run now.");
@@ -231,6 +248,7 @@ impl<F: Front> Action<'_, F> {
             "edit_file" => self.edit_file().await,
             "run_command" => self.run_command().await,
             "fetch_page" => self.fetch_page().await,
+            "browser" if self.front.can_browse() => self.browser().await,
             "ask_user" => self.ask_user().await,
             "read_skill" => self.read_skill(),
             "update_plan" => self.update_plan(),
@@ -382,6 +400,7 @@ impl<F: Front> Action<'_, F> {
         Ok(Done {
             output: "The plan is shown to the user.".into(),
             shown: None,
+            image: None,
         })
     }
 }
@@ -404,7 +423,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// The tools for a mode.
-pub fn list(mode: Mode, can_question: bool, has_skills: bool) -> Vec<Tool> {
+pub fn list(mode: Mode, can_question: bool, can_browse: bool, has_skills: bool) -> Vec<Tool> {
     let object = |properties: Value, required: Value| {
         json!({
             "type": "object",
@@ -541,6 +560,36 @@ pub fn list(mode: Mode, can_question: bool, has_skills: bool) -> Vec<Tool> {
     }
     if mode == Mode::Plan {
         return tools;
+    }
+    if can_browse {
+        tools.push(Tool {
+            name: "browser",
+            description: "Opens a website that runs on this phone, such as \
+                          http://localhost:3000, in a view that the user sees too, and tests it. \
+                          Each action returns the address, the title, messages of the console and \
+                          failed requests since the last action, the elements with their numbers, \
+                          and the text. `open` needs `url`, and opening the same address again \
+                          loads it anew. `read` changes nothing. `screenshot` adds a picture of \
+                          the visible part. `click` needs `element`, a number of the last result. \
+                          `type` needs `element` and `text`, and replaces what is in the field. \
+                          A line break at the end presses Enter there. \
+                          `scroll` moves by one screen. The server has to run already, and \
+                          run_command cannot keep it running: ask the user to start it in the \
+                          terminal of Lace, and give the command.",
+            input: object(
+                json!({
+                    "action": {
+                        "type": "string",
+                        "enum": ["open", "read", "screenshot", "click", "type", "scroll"]
+                    },
+                    "url": {"type": "string", "description": "Only on localhost."},
+                    "element": {"type": "integer", "description": "Number of the element."},
+                    "text": {"type": "string"},
+                    "direction": {"type": "string", "enum": ["down", "up"]},
+                }),
+                json!(["action"]),
+            ),
+        });
     }
     tools.extend([
         Tool {

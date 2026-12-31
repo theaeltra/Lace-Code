@@ -143,6 +143,11 @@ fn turn(shared: &Shared, text: &str) -> &'static str {
                 }
                 say(outcome["optionId"].as_str().unwrap());
             }
+            "browse" => {
+                let step = json!({"sessionId": "s1", "action": "read"});
+                let page = request(shared, "_lace/browser", &step);
+                say(page["text"].as_str().unwrap_or("nothing"));
+            }
             "write" => std::fs::write("made.txt", "by the agent").unwrap(),
             "edit" => {
                 std::fs::write("changed.txt", "one\n2\nthree\nfour\n").unwrap();
@@ -169,22 +174,23 @@ fn turn(shared: &Shared, text: &str) -> &'static str {
 }
 
 fn ask(shared: &Shared) -> Value {
-    let mut state = shared.state.lock().unwrap();
-    state.next += 1;
-    let id = state.next;
     let options = json!([
         {"optionId": "once", "name": "Once", "kind": "allow_once"},
         {"optionId": "no", "name": "Reject", "kind": "reject_once"},
     ]);
     let call = json!({"toolCallId": "t1", "title": "rm -rf target", "kind": "execute"});
     let params = json!({"sessionId": "s1", "toolCall": call, "options": options});
-    send(
-        json!({"jsonrpc": "2.0", "id": id, "method": "session/request_permission",
-        "params": params}),
-    );
+    request(shared, "session/request_permission", &params)["outcome"].clone()
+}
+
+fn request(shared: &Shared, method: &str, params: &Value) -> Value {
+    let mut state = shared.state.lock().unwrap();
+    state.next += 1;
+    let id = state.next;
+    send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
     loop {
         if let Some(answer) = state.answers.remove(&id) {
-            return answer["outcome"].clone();
+            return answer;
         }
         state = shared.changed.wait(state).unwrap();
     }

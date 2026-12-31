@@ -26,6 +26,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -51,6 +52,7 @@ private class FakeAgents : HostAgents {
     val calls = mutableListOf<String>()
     val prompts = mutableListOf<String>()
     var lastPrompt: JSONArray? = null
+    val answers = mutableListOf<JSONObject>()
     val attached = mutableListOf<Long>()
     var failure: HostException? = null
     var promptFailure: HostException? = null
@@ -73,7 +75,8 @@ private class FakeAgents : HostAgents {
 
     fun event(id: String, json: String) {
         val events = events.getOrPut(id, ::mutableListOf)
-        events += JSONObject(json).put("n", events.size + 1).put("at", 0)
+        val event = JSONObject(json)
+        events += event.put("n", events.size + 1).put("at", event.optLong("at"))
     }
 
     private fun check() {
@@ -144,6 +147,7 @@ private class FakeAgents : HostAgents {
 
     override suspend fun answer(id: String, request: Long, result: JSONObject) {
         calls += "answer $request"
+        answers += result
         event(id, JSONObject().put("kind", "answered").put("request", request).put("result", result).toString())
     }
 
@@ -194,6 +198,8 @@ class AgentsTest {
     private val renewals = mutableListOf<Boolean>()
     private var isRenewed = false
 
+    private var browse: suspend (JSONObject) -> JSONObject = { JSONObject() }
+
     private class Setup(val scope: CoroutineScope, val agents: Agents, val editors: Editors)
 
     @After
@@ -219,6 +225,7 @@ class AgentsTest {
                 if (isRenewed) agents.onKeysRenewed()
                 isRenewed = false
             },
+            browse = { browse(it) },
         )
         try {
             editors.restore(storage.session())
@@ -825,6 +832,51 @@ class AgentsTest {
         assertTrue(review.actions(review.diff!!.changes.single()).isEmpty())
         review.revertFile()
         until { "revert 2 [new]" in host.calls }
+    }
+
+    private fun step(at: Long) =
+        """{"kind": "request", "method": "_lace/browser", "at": $at, "params": {"action": "read"}}"""
+
+    @Test
+    fun aStepInTheBrowserIsDoneOnce() = run {
+        val steps = mutableListOf<String>()
+        browse = {
+            steps += it.getString("action")
+            JSONObject().put("title", "Shop")
+        }
+        host.add("a", "ready")
+        // The agent no longer waits for the first one.
+        host.event("a", step(at = 1))
+        host.event("a", step(System.currentTimeMillis()))
+        val session = openFirst()
+        until { session.transcript.steps.size == 1 }
+        host.event("a", READY)
+        until { session.transcript.last == 5L }
+        assertEquals(listOf("read"), steps)
+        assertEquals(listOf("answer 3"), host.calls)
+        assertEquals("Shop", host.answers.single().getString("title"))
+        assertFalse(session.isWaiting)
+    }
+
+    @Test
+    fun aStepThatIsWithdrawnEnds() = run {
+        var hasBegun = false
+        var hasEnded = false
+        browse = {
+            hasBegun = true
+            try {
+                awaitCancellation()
+            } finally {
+                hasEnded = true
+            }
+        }
+        host.add("a", "ready")
+        host.event("a", step(System.currentTimeMillis()))
+        openFirst()
+        until { hasBegun }
+        host.event("a", """{"kind": "answered", "request": 2, "withdrawn": true}""")
+        until { hasEnded }
+        assertTrue(host.answers.isEmpty())
     }
 
     @Test

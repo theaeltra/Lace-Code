@@ -264,12 +264,15 @@ impl Agent {
 }
 
 fn introduction() -> Value {
+    // On a server, localhost would be another machine than for the app.
+    let has_browser = std::env::var_os("PREFIX").is_some();
     json!({
         "protocolVersion": 1,
         "clientCapabilities": {
             "auth": {"terminal": true},
             "elicitation": {"form": {}},
             "session": {"notices": {}, "compaction": {}, "configOptions": {"boolean": {}}},
+            "_meta": {"lace": {"browser": has_browser}},
         },
         "clientInfo": {"name": "lace-code", "title": "Lace Code", "version": VERSION},
     })

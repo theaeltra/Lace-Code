@@ -100,6 +100,7 @@ impl<F: Front> Action<'_, F> {
         Ok(Done {
             shown: Some(text.clone()),
             output: text,
+            image: None,
         })
     }
 

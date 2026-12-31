@@ -41,6 +41,8 @@ struct Shared {
     version: String,
     /// Whether the app can show a form.
     can_question: AtomicBool,
+    /// Whether the app can show a website on this phone.
+    can_browse: AtomicBool,
     offers: Mutex<Arc<Vec<Offer>>>,
     skills: Mutex<Arc<Skills>>,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
@@ -88,6 +90,7 @@ impl Server {
             home,
             version: version.into(),
             can_question: AtomicBool::new(false),
+            can_browse: AtomicBool::new(false),
             offers: Mutex::default(),
             skills: Mutex::default(),
             sessions: Mutex::default(),
@@ -178,6 +181,8 @@ impl Shared {
                 let forms = &params["clientCapabilities"]["elicitation"];
                 self.can_question
                     .store(forms.is_object(), Ordering::Relaxed);
+                let browser = &params["clientCapabilities"]["_meta"]["lace"]["browser"];
+                self.can_browse.store(browser == true, Ordering::Relaxed);
                 Ok(self.introduction())
             }
             "authenticate" => self.authenticate(params).await,
@@ -612,6 +617,15 @@ impl Front for Stage<'_> {
         });
         let peer = &self.shared.peer;
         peer.call("elicitation/create", params).await.ok()
+    }
+
+    fn can_browse(&self) -> bool {
+        self.shared.can_browse.load(Ordering::Relaxed)
+    }
+
+    async fn browse(&self, mut step: Value) -> Option<Value> {
+        step["sessionId"] = self.session.id.as_str().into();
+        self.shared.peer.call("_lace/browser", step).await.ok()
     }
 
     fn kept(&self, message: &Message) {
